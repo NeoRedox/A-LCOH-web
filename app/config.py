@@ -1,0 +1,66 @@
+"""Application configuration.
+
+All settings are read from environment variables with sensible defaults.
+Never hardcode credentials or infrastructure details — use env vars.
+"""
+
+import os
+from dataclasses import dataclass, field
+
+
+@dataclass(frozen=True)
+class Settings:
+    """Immutable application settings loaded from environment variables.
+
+    # Cyclomatic complexity: 1 (no branching)
+    """
+
+    database_url: str = field(
+        default_factory=lambda: os.environ.get(
+            "LCOH_DATABASE_URL",
+            "postgresql+asyncpg://lcoh_user:lcoh_pass@db_postgres:5432/lcoh_db",
+        )
+    )
+    redis_url: str = field(
+        default_factory=lambda: os.environ.get(
+            "LCOH_REDIS_URL",
+            "redis://lcoh-redis:6379/0",
+        )
+    )
+    secret_key: str = field(
+        default_factory=lambda: os.environ.get(
+            "LCOH_SECRET_KEY",
+            "change-me-in-production",
+        )
+    )
+    artifacts_path: str = field(
+        default_factory=lambda: os.environ.get(
+            "LCOH_ARTIFACTS_PATH",
+            "/data/artifacts",
+        )
+    )
+    engine_base_path: str = field(
+        default_factory=lambda: os.environ.get(
+            "LCOH_ENGINE_BASE_PATH",
+            "/app/engine",
+        )
+    )
+    debug: bool = field(
+        default_factory=lambda: os.environ.get(
+            "LCOH_DEBUG",
+            "false",
+        ).lower() in ("true", "1", "yes")
+    )
+    session_max_age: int = field(
+        default_factory=lambda: int(
+            os.environ.get("LCOH_SESSION_MAX_AGE", "86400")
+        )
+    )
+
+
+def get_settings() -> Settings:
+    """Return a Settings instance populated from the environment.
+
+    # Cyclomatic complexity: 1
+    """
+    return Settings()

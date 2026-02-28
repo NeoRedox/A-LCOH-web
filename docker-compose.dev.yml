@@ -1,0 +1,53 @@
+services:
+  lcoh-web:
+    build: .
+    ports:
+      - "6010:8000"
+    environment:
+      - LCOH_DATABASE_URL=postgresql+asyncpg://lcoh_user:lcoh_pass@db_postgres:5432/lcoh_db
+      - LCOH_REDIS_URL=redis://lcoh-redis:6379/0
+      - LCOH_SECRET_KEY=dev-secret-key-change-in-prod
+      - LCOH_ARTIFACTS_PATH=/data/artifacts
+      - LCOH_ENGINE_BASE_PATH=/app/base_refcode_doNotModify
+      - LCOH_DEBUG=true
+    volumes:
+      - ./app:/app/app
+      - ./base_refcode_doNotModify:/app/base_refcode_doNotModify:ro
+      - neoredox_apps_lcoh_artifacts:/data/artifacts
+    networks:
+      - neoredox_net
+    depends_on:
+      - lcoh-redis
+
+  lcoh-worker:
+    build: .
+    command: celery -A app.worker worker --loglevel=info --concurrency=2
+    environment:
+      - LCOH_DATABASE_URL=postgresql+asyncpg://lcoh_user:lcoh_pass@db_postgres:5432/lcoh_db
+      - LCOH_REDIS_URL=redis://lcoh-redis:6379/0
+      - LCOH_SECRET_KEY=dev-secret-key-change-in-prod
+      - LCOH_ARTIFACTS_PATH=/data/artifacts
+      - LCOH_ENGINE_BASE_PATH=/app/base_refcode_doNotModify
+    volumes:
+      - ./app:/app/app
+      - ./base_refcode_doNotModify:/app/base_refcode_doNotModify:ro
+      - neoredox_apps_lcoh_artifacts:/data/artifacts
+    networks:
+      - neoredox_net
+    depends_on:
+      - lcoh-redis
+
+  lcoh-redis:
+    image: redis:7-alpine
+    volumes:
+      - neoredox_apps_lcoh_redis_data:/data
+    networks:
+      - neoredox_net
+
+volumes:
+  neoredox_apps_lcoh_artifacts:
+  neoredox_apps_lcoh_redis_data:
+
+networks:
+  neoredox_net:
+    external: true

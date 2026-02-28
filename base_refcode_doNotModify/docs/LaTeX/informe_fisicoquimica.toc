@@ -1,0 +1,27 @@
+\babel@toc {spanish}{}\relax 
+\contentsline {section}{\numberline {1}Introducción: El Principio de la Electrólisis}{3}{section.1}%
+\contentsline {section}{\numberline {2}Termodinámica:}{4}{section.2}%
+\contentsline {subsection}{\numberline {2.1}El Mínimo Teórico}{4}{subsection.2.1}%
+\contentsline {subsection}{\numberline {2.2}Ecuación de Nernst para OCV}{4}{subsection.2.2}%
+\contentsline {subsection}{\numberline {2.3}Demostración: ¿Por qué calentar el agua reduce el OCV?}{4}{subsection.2.3}%
+\contentsline {section}{\numberline {3}Cinética de los Electrodos}{5}{section.3}%
+\contentsline {subsection}{\numberline {3.1}Sobrepotenciales de Activación}{5}{subsection.3.1}%
+\contentsline {subsection}{\numberline {3.2}La Ecuación de Tafel}{5}{subsection.3.2}%
+\contentsline {subsection}{\numberline {3.3}Ley de Arrhenius y el Catalizador}{5}{subsection.3.3}%
+\contentsline {section}{\numberline {4}Transporte de Masa y Resistencia Óhmica ($\eta _{\text {óhmica}}$)}{6}{section.4}%
+\contentsline {subsection}{\numberline {4.1}Cruce de Hidrógeno (Seguridad y Fugas)}{6}{subsection.4.1}%
+\contentsline {section}{\numberline {5}Mecanismos de Degradación (Envejecimiento)}{7}{section.5}%
+\contentsline {section}{\numberline {6}Manejo Térmico y Balance de Planta (BOP)}{8}{section.6}%
+\contentsline {subsection}{\numberline {6.1}El Circuito de Enfriamiento (Módulo \texttt {BOP\_modeling.py})}{8}{subsection.6.1}%
+\contentsline {section}{\numberline {7}Ingeniería Aplicada: Diseño, Decisiones y Compromisos}{9}{section.7}%
+\contentsline {subsection}{\numberline {7.1}Compresión Multi-Etapa vs Electrólisis Presurizada}{9}{subsection.7.1}%
+\contentsline {subsection}{\numberline {7.2}El Mito del Catalizador Eterno}{9}{subsection.7.2}%
+\contentsline {section}{\numberline {8}Flujos del Sistema y Arquitectura de Software}{10}{section.8}%
+\contentsline {subsection}{\numberline {8.1}Stage 0: Generación de Sesión}{10}{subsection.8.1}%
+\contentsline {subsection}{\numberline {8.2}Stage 1: Perfil de Potencia}{10}{subsection.8.2}%
+\contentsline {subsection}{\numberline {8.3}Stage 2: Diseño de la Celda}{10}{subsection.8.3}%
+\contentsline {subsection}{\numberline {8.4}Stage 3: Diseño de Planta y BOP}{10}{subsection.8.4}%
+\contentsline {subsection}{\numberline {8.5}Stage 4: CAPEX}{10}{subsection.8.5}%
+\contentsline {subsection}{\numberline {8.6}Stage 5: Escenario LCOH (Costo Nivelado)}{11}{subsection.8.6}%
+\contentsline {subsection}{\numberline {8.7}Stage 6: Consolidación y Almacenamiento}{11}{subsection.8.7}%
+\contentsline {section}{\numberline {9}Conclusión}{12}{section.9}%

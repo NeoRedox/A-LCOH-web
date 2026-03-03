@@ -6,9 +6,17 @@
         <h4 class="mb-0">Step 6: Consolidation</h4>
     </div>
     <div class="card-body">
-        {% if step.status == 'locked' %}
-        <div class="alert alert-success">
-            <i class="bi bi-check-circle-fill"></i> This step is committed. Scenario complete.
+        {% if step.status == 'locked' and not editing %}
+        <div class="alert alert-success d-flex justify-content-between align-items-center">
+            <span><i class="bi bi-check-circle-fill"></i> This step is committed. Scenario complete.</span>
+            <a href="/scenarios/{{ scenario_id }}/steps/{{ step_number }}?edit=1"
+               class="btn btn-sm btn-outline-warning">
+                <i class="bi bi-pencil-square"></i> Edit
+            </a>
+        </div>
+        {% elif editing %}
+        <div class="alert alert-warning">
+            <i class="bi bi-pencil-square"></i> Editing mode — changes will invalidate subsequent steps when committed.
         </div>
         {% endif %}
 
@@ -18,18 +26,30 @@
         </div>
 
         <form id="step-form">
-            {% if step.status != 'locked' %}
+            {% if step.status not in ('locked', 'disabled') or editing %}
             <div class="d-flex gap-2 mt-3">
                 <button type="button" class="btn btn-primary"
-                        hx-post="/scenarios/{{ scenario.id }}/steps/6/run"
+                        hx-post="/scenarios/{{ scenario.id }}/steps/{{ step_number }}/run"
                         hx-include="#step-form"
                         hx-target="#step-results"
                         hx-swap="innerHTML">
                     Run Step
                 </button>
+                {% if editing %}
+                <a href="/scenarios/{{ scenario_id }}/steps/{{ step_number }}"
+                   class="btn btn-outline-secondary">
+                    Cancel
+                </a>
+                {% endif %}
             </div>
+            {% else %}
+            {% include "components/edit_controls.html" %}
             {% endif %}
         </form>
+        {# Re-commit confirmation modal (triggered from step_results partial) #}
+        {% if step.status == 'ready_to_commit' and step.committed_at %}
+        {% include "components/edit_controls.html" %}
+        {% endif %}
 
         <div id="step-results" class="step-results mt-3">
             {% if step.output_summary %}

@@ -7,9 +7,17 @@
         <h4 class="mb-0">Step 3: Plant Design</h4>
     </div>
     <div class="card-body">
-        {% if step.status == 'locked' %}
-        <div class="alert alert-success">
-            <i class="bi bi-check-circle-fill"></i> This step is committed.
+        {% if step.status == 'locked' and not editing %}
+        <div class="alert alert-success d-flex justify-content-between align-items-center">
+            <span><i class="bi bi-check-circle-fill"></i> This step is committed.</span>
+            <a href="/scenarios/{{ scenario_id }}/steps/{{ step_number }}?edit=1"
+               class="btn btn-sm btn-outline-warning">
+                <i class="bi bi-pencil-square"></i> Edit
+            </a>
+        </div>
+        {% elif editing %}
+        <div class="alert alert-warning">
+            <i class="bi bi-pencil-square"></i> Editing mode — changes will invalidate subsequent steps when committed.
         </div>
         {% endif %}
 
@@ -22,7 +30,7 @@
                            name="electrode_area_cm2"
                            value="{{ draft.get('electrode_area_cm2', 1000) }}"
                            step="any" min="0"
-                           {% if step.status == 'locked' %}disabled{% endif %}>
+                           {% if step.status == 'locked' and not editing %}disabled{% endif %}>
                 </div>
                 <div class="col-md-6 mb-3">
                     <label for="n_cells_per_stack" class="form-label">Cells per Stack</label>
@@ -30,7 +38,7 @@
                            name="n_cells_per_stack"
                            value="{{ draft.get('n_cells_per_stack', 80) }}"
                            step="1" min="1"
-                           {% if step.status == 'locked' %}disabled{% endif %}>
+                           {% if step.status == 'locked' and not editing %}disabled{% endif %}>
                 </div>
             </div>
 
@@ -41,7 +49,7 @@
                            name="n_stacks_per_train"
                            value="{{ draft.get('n_stacks_per_train', 10) }}"
                            step="1" min="1"
-                           {% if step.status == 'locked' %}disabled{% endif %}>
+                           {% if step.status == 'locked' and not editing %}disabled{% endif %}>
                 </div>
                 <div class="col-md-4 mb-3">
                     <label for="n_trains" class="form-label">Number of Trains</label>
@@ -49,7 +57,7 @@
                            name="n_trains"
                            value="{{ draft.get('n_trains', 1) }}"
                            step="1" min="1"
-                           {% if step.status == 'locked' %}disabled{% endif %}>
+                           {% if step.status == 'locked' and not editing %}disabled{% endif %}>
                 </div>
                 <div class="col-md-4 mb-3">
                     <label for="plant_pressure_target_bar" class="form-label">Plant Pressure Target (bar)</label>
@@ -57,30 +65,42 @@
                            name="plant_pressure_target_bar"
                            value="{{ draft.get('plant_pressure_target_bar', 100) }}"
                            step="any" min="0"
-                           {% if step.status == 'locked' %}disabled{% endif %}>
+                           {% if step.status == 'locked' and not editing %}disabled{% endif %}>
                 </div>
             </div>
 
-            {% if step.status != 'locked' %}
+            {% if step.status not in ('locked', 'disabled') or editing %}
             <div class="d-flex gap-2 mt-3">
                 <button type="button" class="btn btn-outline-secondary"
-                        hx-post="/scenarios/{{ scenario.id }}/steps/3/draft"
+                        hx-post="/scenarios/{{ scenario.id }}/steps/{{ step_number }}/draft"
                         hx-include="#step-form"
                         hx-target="#draft-status"
                         hx-swap="innerHTML">
                     Save Draft
                 </button>
                 <button type="button" class="btn btn-primary"
-                        hx-post="/scenarios/{{ scenario.id }}/steps/3/run"
+                        hx-post="/scenarios/{{ scenario.id }}/steps/{{ step_number }}/run"
                         hx-include="#step-form"
                         hx-target="#step-results"
                         hx-swap="innerHTML">
                     Run Step
                 </button>
+                {% if editing %}
+                <a href="/scenarios/{{ scenario_id }}/steps/{{ step_number }}"
+                   class="btn btn-outline-secondary">
+                    Cancel
+                </a>
+                {% endif %}
             </div>
             <div id="draft-status" class="mt-2"></div>
+            {% else %}
+            {% include "components/edit_controls.html" %}
             {% endif %}
         </form>
+        {# Re-commit confirmation modal (triggered from step_results partial) #}
+        {% if step.status == 'ready_to_commit' and step.committed_at %}
+        {% include "components/edit_controls.html" %}
+        {% endif %}
 
         <div id="step-results" class="step-results mt-3">
             {% include "components/step_results.html" %}

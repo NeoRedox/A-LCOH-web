@@ -7,9 +7,17 @@
         <h4 class="mb-0">Step 2: Cell Design</h4>
     </div>
     <div class="card-body">
-        {% if step.status == 'locked' %}
-        <div class="alert alert-success">
-            <i class="bi bi-check-circle-fill"></i> This step is committed.
+        {% if step.status == 'locked' and not editing %}
+        <div class="alert alert-success d-flex justify-content-between align-items-center">
+            <span><i class="bi bi-check-circle-fill"></i> This step is committed.</span>
+            <a href="/scenarios/{{ scenario_id }}/steps/{{ step_number }}?edit=1"
+               class="btn btn-sm btn-outline-warning">
+                <i class="bi bi-pencil-square"></i> Edit
+            </a>
+        </div>
+        {% elif editing %}
+        <div class="alert alert-warning">
+            <i class="bi bi-pencil-square"></i> Editing mode — changes will invalidate subsequent steps when committed.
         </div>
         {% endif %}
 
@@ -22,12 +30,12 @@
                            name="operating_temperature_C"
                            value="{{ draft.get('operating_temperature_C', 60) }}"
                            step="any"
-                           {% if step.status == 'locked' %}disabled{% endif %}>
+                           {% if step.status == 'locked' and not editing %}disabled{% endif %}>
                 </div>
                 <div class="col-md-6 mb-3">
                     <label for="membrane_name" class="form-label">Membrane</label>
                     <select class="form-select" id="membrane_name" name="membrane_name"
-                            {% if step.status == 'locked' %}disabled{% endif %}>
+                            {% if step.status == 'locked' and not editing %}disabled{% endif %}>
                         {% set current_membrane = draft.get('membrane_name', 'Nafion 117') %}
                         <option value="Nafion 115" {% if current_membrane == 'Nafion 115' %}selected{% endif %}>Nafion 115</option>
                         <option value="Nafion 117" {% if current_membrane == 'Nafion 117' %}selected{% endif %}>Nafion 117</option>
@@ -40,7 +48,7 @@
                 <div class="col-md-6 mb-3">
                     <label for="catalyst_name" class="form-label">Catalyst</label>
                     <select class="form-select" id="catalyst_name" name="catalyst_name"
-                            {% if step.status == 'locked' %}disabled{% endif %}>
+                            {% if step.status == 'locked' and not editing %}disabled{% endif %}>
                         {% set current_catalyst = draft.get('catalyst_name', 'Iridium') %}
                         <option value="Defended Iridium" {% if current_catalyst == 'Defended Iridium' %}selected{% endif %}>Defended Iridium</option>
                         <option value="Iridium" {% if current_catalyst == 'Iridium' %}selected{% endif %}>Iridium</option>
@@ -53,7 +61,7 @@
                            name="initial_loading_mg_per_cm2"
                            value="{{ draft.get('initial_loading_mg_per_cm2', 2) }}"
                            step="any" min="0"
-                           {% if step.status == 'locked' %}disabled{% endif %}>
+                           {% if step.status == 'locked' and not editing %}disabled{% endif %}>
                 </div>
             </div>
 
@@ -64,12 +72,12 @@
                            name="cathode_pressure_bar"
                            value="{{ draft.get('cathode_pressure_bar', 30) }}"
                            step="any" min="0"
-                           {% if step.status == 'locked' %}disabled{% endif %}>
+                           {% if step.status == 'locked' and not editing %}disabled{% endif %}>
                 </div>
                 <div class="col-md-6 mb-3">
                     <label for="add_recombination_catalyst" class="form-label">Add Recombination Catalyst</label>
                     <select class="form-select" id="add_recombination_catalyst" name="add_recombination_catalyst"
-                            {% if step.status == 'locked' %}disabled{% endif %}>
+                            {% if step.status == 'locked' and not editing %}disabled{% endif %}>
                         {% set current_recat = draft.get('add_recombination_catalyst', 'Yes') %}
                         <option value="Yes" {% if current_recat == 'Yes' %}selected{% endif %}>Yes</option>
                         <option value="No" {% if current_recat == 'No' %}selected{% endif %}>No</option>
@@ -77,26 +85,38 @@
                 </div>
             </div>
 
-            {% if step.status != 'locked' %}
+            {% if step.status not in ('locked', 'disabled') or editing %}
             <div class="d-flex gap-2 mt-3">
                 <button type="button" class="btn btn-outline-secondary"
-                        hx-post="/scenarios/{{ scenario.id }}/steps/2/draft"
+                        hx-post="/scenarios/{{ scenario.id }}/steps/{{ step_number }}/draft"
                         hx-include="#step-form"
                         hx-target="#draft-status"
                         hx-swap="innerHTML">
                     Save Draft
                 </button>
                 <button type="button" class="btn btn-primary"
-                        hx-post="/scenarios/{{ scenario.id }}/steps/2/run"
+                        hx-post="/scenarios/{{ scenario.id }}/steps/{{ step_number }}/run"
                         hx-include="#step-form"
                         hx-target="#step-results"
                         hx-swap="innerHTML">
                     Run Step
                 </button>
+                {% if editing %}
+                <a href="/scenarios/{{ scenario_id }}/steps/{{ step_number }}"
+                   class="btn btn-outline-secondary">
+                    Cancel
+                </a>
+                {% endif %}
             </div>
             <div id="draft-status" class="mt-2"></div>
+            {% else %}
+            {% include "components/edit_controls.html" %}
             {% endif %}
         </form>
+        {# Re-commit confirmation modal (triggered from step_results partial) #}
+        {% if step.status == 'ready_to_commit' and step.committed_at %}
+        {% include "components/edit_controls.html" %}
+        {% endif %}
 
         <div id="step-results" class="step-results mt-3">
             {% include "components/step_results.html" %}

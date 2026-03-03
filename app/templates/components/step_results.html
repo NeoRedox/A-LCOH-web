@@ -7,9 +7,17 @@
     </div>
 </div>
 {% if step.status == 'ready_to_commit' %}
-<form method="post" action="/scenarios/{{ scenario_id }}/steps/{{ step.step_number }}/commit" class="mt-2">
-    <button type="submit" class="btn btn-success">Commit &amp; Next</button>
-</form>
+    {% if step.committed_at %}
+    {# Re-commit: show modal confirmation #}
+    <button type="button" class="btn btn-warning mt-2" data-bs-toggle="modal" data-bs-target="#reCommitModal">
+        <i class="bi bi-exclamation-triangle"></i> Re-commit &amp; Invalidate subsequent steps
+    </button>
+    {% else %}
+    {# First commit: direct #}
+    <form method="post" action="/scenarios/{{ scenario_id }}/steps/{{ step.step_number }}/commit" class="mt-2">
+        <button type="submit" class="btn btn-success">Commit &amp; Next</button>
+    </form>
+    {% endif %}
 {% endif %}
 {% else %}
 <div class="text-muted mt-3">No results yet. Run the step to see results.</div>

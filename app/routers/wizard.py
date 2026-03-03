@@ -82,12 +82,16 @@ async def view_step(
     request: Request,
     scenario_id: uuid.UUID,
     step_number: int,
+    edit: int = 0,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> HTMLResponse:
     """Render the wizard step template.
 
-    # Cyclomatic complexity: 4
+    Query params:
+        edit: if 1, unlocks a locked step for editing.
+
+    # Cyclomatic complexity: 5
     """
     if step_number < 1 or step_number > _MAX_STEP:
         raise HTTPException(status_code=404, detail="Invalid step number")
@@ -100,8 +104,20 @@ async def view_step(
     if step is None:
         raise HTTPException(status_code=404, detail="Step not found")
 
+    editing = bool(edit) and step.status in ("locked", "dirty")
+
     template_name = _STEP_TEMPLATES[step_number]
-    draft: dict[str, Any] = step.input_draft or {}
+
+    # When editing a locked step, prefer input_draft (cached edits) over
+    # input_snapshot.  input_draft may contain modifications the user
+    # started but didn't commit; falling back to input_snapshot shows the
+    # last committed values.
+    if editing and step.input_draft:
+        draft: dict[str, Any] = step.input_draft
+    elif step.status == "locked" and not editing:
+        draft = step.input_snapshot or step.input_draft or {}
+    else:
+        draft = step.input_draft or {}
 
     return templates.TemplateResponse(
         template_name,
@@ -114,6 +130,7 @@ async def view_step(
             "step_number": step_number,
             "scenario_id": scenario_id,
             "draft": draft,
+            "editing": editing,
         },
     )
 

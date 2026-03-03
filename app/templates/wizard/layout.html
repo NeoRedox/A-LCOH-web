@@ -26,3 +26,45 @@
     </div>
 </div>
 {% endblock %}
+
+{% block extra_js %}
+{{ super() }}
+<script>
+    /**
+     * Auto-save draft when navigating away from a step with a form.
+     * Uses navigator.sendBeacon so the request completes during navigation.
+     *
+     * Cyclomatic complexity: 4
+     */
+    (function() {
+        var form = document.getElementById('step-form');
+        if (!form) return;
+
+        /* Only auto-save when the form is in an editable state.
+         * Locked read-only forms have all fields disabled and FormData
+         * would be empty, which could overwrite a valid draft. */
+        var editable = {{ 'true' if (step.status not in ('locked', 'disabled') or editing) else 'false' }};
+        if (!editable) return;
+
+        var scenarioId = '{{ scenario.id }}';
+        var stepNumber = '{{ step_number }}';
+        var draftUrl = '/scenarios/' + scenarioId + '/steps/' + stepNumber + '/draft';
+        var saved = false;
+
+        function autoSave() {
+            if (saved) return;
+            saved = true;
+            var fd = new FormData(form);
+            var params = new URLSearchParams();
+            for (var pair of fd.entries()) {
+                params.append(pair[0], pair[1]);
+            }
+            if (params.toString()) {
+                navigator.sendBeacon(draftUrl, params);
+            }
+        }
+
+        window.addEventListener('beforeunload', autoSave);
+    })();
+</script>
+{% endblock %}

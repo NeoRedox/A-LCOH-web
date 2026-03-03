@@ -6,7 +6,7 @@ Steps 1-4 are fast (<2s) and run synchronously in the web process.
 Celery workers use synchronous SQLAlchemy (not async) since Celery
 does not natively support asyncio event loops.
 
-Cyclomatic complexity: run_step_task = 5
+Cyclomatic complexity: run_step_task = 7
 """
 from __future__ import annotations
 
@@ -50,11 +50,11 @@ def _get_sync_session() -> SASession:
     return _SyncSession()
 
 
-@celery_app.task(bind=True, name="run_step_task", max_retries=0)
+@celery_app.task(bind=True, name="run_step_task", max_retries=3, default_retry_delay=10)
 def run_step_task(self, scenario_id: str, step_number: int) -> dict:  # type: ignore[type-arg]
     """Execute a simulation step in a Celery worker.
 
-    Cyclomatic complexity: 5
+    Cyclomatic complexity: 7
 
     Args:
         scenario_id: UUID string of the scenario.
@@ -103,6 +103,7 @@ def run_step_task(self, scenario_id: str, step_number: int) -> dict:  # type: ig
             result = executor.run_step(step_number, inputs_by_step)
             output_summary: dict = result.output_summary  # type: ignore[type-arg]
         except NotImplementedError:
+            # Engine not connected — don't retry, this is expected in dev
             output_summary = {"status": "mock", "message": "Engine not yet connected"}
 
         # Persist success
@@ -113,12 +114,19 @@ def run_step_task(self, scenario_id: str, step_number: int) -> dict:  # type: ig
 
         return {"status": "success", "output_summary": output_summary}
 
+    except NotImplementedError:
+        raise
     except Exception as exc:
         logger.exception(
             "Step %d failed for scenario %s", step_number, scenario_id
         )
         db.rollback()
-        # Persist error state
+
+        # Retry transient errors with exponential backoff
+        if self.request.retries < self.max_retries:
+            raise self.retry(exc=exc, countdown=10 * (self.request.retries + 1))
+
+        # Final failure — persist error state
         step_err: ScenarioStep = db.execute(
             select(ScenarioStep).where(
                 ScenarioStep.scenario_id == scenario_uuid,

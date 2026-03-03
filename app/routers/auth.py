@@ -27,13 +27,13 @@ async def login_page(request: Request) -> HTMLResponse:
     return templates.TemplateResponse("auth/login.html", {"request": request})
 
 
-@router.post("/login")
+@router.post("/login", response_class=RedirectResponse, response_model=None)
 async def login(
     request: Request,
     email: str = Form(...),
     password: str = Form(...),
     db: AsyncSession = Depends(get_db),
-) -> RedirectResponse | HTMLResponse:
+):
     """Process login form.
 
     # Cyclomatic complexity: 2
@@ -60,14 +60,14 @@ async def signup_page(request: Request) -> HTMLResponse:
     return templates.TemplateResponse("auth/signup.html", {"request": request})
 
 
-@router.post("/signup")
+@router.post("/signup", response_model=None)
 async def signup(
     request: Request,
     email: str = Form(...),
     password: str = Form(...),
     display_name: str = Form(None),
     db: AsyncSession = Depends(get_db),
-) -> RedirectResponse | HTMLResponse:
+):
     """Process signup form.
 
     # Cyclomatic complexity: 2

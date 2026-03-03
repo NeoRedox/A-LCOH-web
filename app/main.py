@@ -1,14 +1,15 @@
 """LCOH Web Platform — FastAPI application entry point."""
+from __future__ import annotations
 
+import logging
+import traceback
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
-
-from fastapi.responses import RedirectResponse
 
 from app.config import get_settings
 from app.dependencies.auth import AuthRedirectError
@@ -55,6 +56,34 @@ async def auth_redirect_handler(request: Request, exc: AuthRedirectError) -> Red
     # Cyclomatic complexity: 1
     """
     return RedirectResponse(url="/auth/login", status_code=303)
+
+
+@app.exception_handler(Exception)
+async def generic_exception_handler(request: Request, exc: Exception) -> HTMLResponse:
+    """Catch unhandled errors and show a friendly error page.
+
+    # Cyclomatic complexity: 2
+    """
+    _logger = logging.getLogger(__name__)
+    _logger.error("Unhandled exception: %s", exc, exc_info=True)
+
+    detail: str = traceback.format_exc() if settings.debug else "An unexpected error occurred."
+
+    return HTMLResponse(
+        content=f'''<!DOCTYPE html>
+<html><head><title>Error</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head><body class="bg-light">
+<div class="container mt-5">
+<div class="card border-danger">
+<div class="card-header bg-danger text-white">Error</div>
+<div class="card-body">
+<p>{detail if not settings.debug else ""}</p>
+{"<pre>" + detail + "</pre>" if settings.debug else ""}
+<a href="/" class="btn btn-primary mt-3">Back to Dashboard</a>
+</div></div></div></body></html>''',
+        status_code=500,
+    )
 
 
 # ---------------------------------------------------------------------------

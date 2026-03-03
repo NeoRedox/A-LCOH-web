@@ -8,7 +8,10 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
+from fastapi.responses import RedirectResponse
+
 from app.config import get_settings
+from app.dependencies.auth import AuthRedirectError
 from app.routers.auth import router as auth_router
 from app.routers.dashboard import router as dashboard_router
 from app.routers.wizard import router as wizard_router
@@ -41,6 +44,18 @@ app.mount(
 )
 
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
+
+# ---------------------------------------------------------------------------
+# Exception handlers
+# ---------------------------------------------------------------------------
+@app.exception_handler(AuthRedirectError)
+async def auth_redirect_handler(request: Request, exc: AuthRedirectError) -> RedirectResponse:
+    """Redirect unauthenticated users to the login page.
+
+    # Cyclomatic complexity: 1
+    """
+    return RedirectResponse(url="/auth/login", status_code=303)
+
 
 # ---------------------------------------------------------------------------
 # Routers

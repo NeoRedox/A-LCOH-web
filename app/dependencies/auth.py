@@ -5,9 +5,9 @@ Cyclomatic complexity annotations are included per function.
 from __future__ import annotations
 
 import uuid
-from typing import Optional
 
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, Request
+from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db
@@ -15,6 +15,16 @@ from app.models.user import User
 from app.services.auth_service import get_user_by_id
 
 _SESSION_KEY = "user_id"
+_LOGIN_URL = "/auth/login"
+
+
+class AuthRedirectError(Exception):
+    """Raised when a user is not authenticated and should be redirected to login.
+
+    Handled by an exception handler registered in app.main.
+
+    # Cyclomatic complexity: 1
+    """
 
 
 async def get_current_user(
@@ -23,33 +33,25 @@ async def get_current_user(
 ) -> User:
     """FastAPI dependency that extracts the current user from session.
 
-    Raises HTTPException 401 if not authenticated.
+    Raises AuthRedirectError if not authenticated — the exception handler
+    in main.py converts this into a redirect to the login page.
 
     # Cyclomatic complexity: 4
     """
     user_id_str = request.session.get(_SESSION_KEY)
     if user_id_str is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Not authenticated",
-        )
+        raise AuthRedirectError()
 
     try:
         user_id = uuid.UUID(user_id_str)
     except (ValueError, TypeError):
         request.session.clear()
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid session",
-        )
+        raise AuthRedirectError()
 
     user = await get_user_by_id(db, user_id)
     if user is None:
         request.session.clear()
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User not found",
-        )
+        raise AuthRedirectError()
 
     return user
 

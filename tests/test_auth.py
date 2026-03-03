@@ -31,6 +31,16 @@ def test_auth_dependency_functions() -> None:
     assert inspect.iscoroutinefunction(get_optional_user)
 
 
+def test_auth_redirect_error_exists() -> None:
+    """Verify AuthRedirectError exception class exists for login redirects.
+
+    # Cyclomatic complexity: 1
+    """
+    from app.dependencies.auth import AuthRedirectError
+
+    assert issubclass(AuthRedirectError, Exception)
+
+
 def test_auth_router_exists() -> None:
     """Verify auth router declares expected routes.
 

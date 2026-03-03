@@ -163,15 +163,21 @@ async def invalidate_subsequent_steps(
     scenario_id: uuid.UUID,
     from_step: int,
 ) -> list[ScenarioStep]:
-    """Mark steps ``from_step+1`` through ``6`` as 'needs_rerun'.
+    """Reset the wizard chain after ``from_step``.
 
-    - Clears their ``output_summary``.
-    - Marks their artifacts as ``is_current = false``.
-    - Returns the invalidated steps.
+    Called when a previously committed step is re-committed.  Resets the
+    sequential wizard flow:
 
-    Cyclomatic complexity: 3
+    - Step ``from_step + 1`` → ``available`` (user can work on it next).
+    - Steps ``from_step + 2`` through ``6`` → ``disabled`` (locked until
+      prior steps are committed again).
+    - Clears stale ``output_summary``, ``error_message``, ``input_snapshot``,
+      ``committed_at``, and ``commit_hash`` on all invalidated steps.
+    - Preserves ``input_draft`` so users don't lose previously entered data.
+    - Marks artifacts as ``is_current = false``.
+
+    Cyclomatic complexity: 4
     """
-    # Fetch subsequent steps
     stmt = (
         select(ScenarioStep)
         .where(
@@ -188,10 +194,20 @@ async def invalidate_subsequent_steps(
 
     step_ids = [s.id for s in steps]
 
-    # Update steps
+    next_step_number = from_step + 1
     for step in steps:
-        step.status = _STATUS_NEEDS_RERUN
+        # First subsequent step is available; the rest are disabled.
+        if step.step_number == next_step_number:
+            step.status = _STATUS_AVAILABLE
+        else:
+            step.status = _STATUS_DISABLED
+
+        # Clear stale committed data (keep input_draft for convenience).
         step.output_summary = None
+        step.error_message = None
+        step.input_snapshot = None
+        step.committed_at = None
+        step.commit_hash = None
 
     # Mark artifacts as not current
     artifact_stmt = (

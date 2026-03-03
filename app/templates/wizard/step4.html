@@ -46,11 +46,6 @@
             {% include "components/edit_controls.html" %}
             {% endif %}
         </form>
-        {# Re-commit confirmation modal (triggered from step_results partial) #}
-        {% if step.status == 'ready_to_commit' and step.committed_at %}
-        {% include "components/edit_controls.html" %}
-        {% endif %}
-
         <div id="step-results" class="step-results mt-3">
             {% include "components/step_results.html" %}
         </div>

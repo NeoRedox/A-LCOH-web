@@ -8,10 +8,34 @@
 </div>
 {% if step.status == 'ready_to_commit' %}
     {% if step.committed_at %}
-    {# Re-commit: show modal confirmation #}
+    {# Re-commit: show modal trigger + modal together so HTMX delivers both #}
     <button type="button" class="btn btn-warning mt-2" data-bs-toggle="modal" data-bs-target="#reCommitModal">
         <i class="bi bi-exclamation-triangle"></i> Re-commit &amp; Invalidate subsequent steps
     </button>
+    <div class="modal fade" id="reCommitModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header bg-warning">
+                    <h5 class="modal-title">Confirm Re-commit</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p><strong>Warning:</strong> Re-committing step {{ step_number }} will invalidate
+                    all subsequent steps. Steps {{ step_number + 1 }} through 6 will need to be
+                    re-executed.</p>
+                    <p>Are you sure you want to proceed?</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <form method="post" action="/scenarios/{{ scenario_id }}/steps/{{ step_number }}/commit" class="d-inline">
+                        <button type="submit" class="btn btn-warning">
+                            <i class="bi bi-exclamation-triangle"></i> Re-commit &amp; Invalidate
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
     {% else %}
     {# First commit: direct #}
     <form method="post" action="/scenarios/{{ scenario_id }}/steps/{{ step.step_number }}/commit" class="mt-2">

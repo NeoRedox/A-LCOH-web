@@ -66,14 +66,18 @@ def _collect_prior_inputs(
     scenario_steps: list[Any],
     up_to_step: int,
 ) -> dict[int, dict[str, Any]]:
-    """Gather committed input_snapshot from all locked prior steps.
+    """Gather committed input_snapshot from all prior steps that have one.
+
+    A step retains its ``input_snapshot`` even when its status changes to
+    'dirty' (user editing) or 'needs_rerun' (cascade invalidation).  We
+    collect from any prior step that has a snapshot, regardless of status.
 
     # Cyclomatic complexity: 3
     """
     inputs_by_step: dict[int, dict[str, Any]] = {}
     for s in scenario_steps:
-        if s.step_number < up_to_step and s.status == "locked":
-            inputs_by_step[s.step_number] = s.input_snapshot or {}
+        if s.step_number < up_to_step and s.input_snapshot:
+            inputs_by_step[s.step_number] = s.input_snapshot
     return inputs_by_step
 
 
@@ -91,7 +95,7 @@ async def view_step(
     Query params:
         edit: if 1, unlocks a locked step for editing.
 
-    # Cyclomatic complexity: 5
+    # Cyclomatic complexity: 6
     """
     if step_number < 1 or step_number > _MAX_STEP:
         raise HTTPException(status_code=404, detail="Invalid step number")
@@ -105,6 +109,13 @@ async def view_step(
         raise HTTPException(status_code=404, detail="Step not found")
 
     editing = bool(edit) and step.status in ("locked", "dirty")
+
+    # Cancel edit: when a dirty step is viewed without ?edit=1, restore
+    # it to locked status.  The input_draft is preserved so the user can
+    # resume editing later.
+    if not editing and step.status == "dirty" and step.input_snapshot:
+        step.status = "locked"
+        await db.commit()
 
     template_name = _STEP_TEMPLATES[step_number]
 
@@ -274,7 +285,11 @@ async def commit_step_route(
     if current_step is None:
         raise HTTPException(status_code=404, detail="Step not found")
 
-    was_locked = current_step.status == "locked"
+    # Detect re-commit: if the step was previously committed (has a
+    # committed_at timestamp), subsequent steps must be invalidated.
+    # We cannot check status == "locked" because an edited step follows
+    # the path locked → dirty → running → ready_to_commit.
+    is_recommit = current_step.committed_at is not None
 
     try:
         await commit_step(db, scenario_id, step_number)
@@ -282,7 +297,7 @@ async def commit_step_route(
         logger.error("Failed to commit step: %s", exc)
         raise HTTPException(status_code=400, detail=str(exc))
 
-    if was_locked:
+    if is_recommit:
         await invalidate_subsequent_steps(db, scenario_id, step_number)
 
     await db.commit()

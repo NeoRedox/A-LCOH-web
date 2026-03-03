@@ -93,8 +93,8 @@ def run_step_task(self, scenario_id: str, step_number: int) -> dict:  # type: ig
 
         inputs_by_step: dict[int, dict] = {}  # type: ignore[type-arg]
         for s in all_steps:
-            if s.step_number < step_number and s.status == "locked":
-                inputs_by_step[s.step_number] = s.input_snapshot or {}
+            if s.step_number < step_number and s.input_snapshot:
+                inputs_by_step[s.step_number] = s.input_snapshot
         inputs_by_step[step_number] = step.input_draft or {}
 
         # Execute the engine

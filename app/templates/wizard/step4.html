@@ -1,0 +1,44 @@
+{% extends "wizard/layout.html" %}
+
+{% block step_content %}
+<div class="card">
+    <div class="card-header">
+        <h4 class="mb-0">Step 4: CAPEX</h4>
+    </div>
+    <div class="card-body">
+        {% if step.status == 'locked' %}
+        <div class="alert alert-success">
+            <i class="bi bi-check-circle-fill"></i> This step is committed.
+        </div>
+        {% endif %}
+
+        {% if step.status != 'disabled' %}
+        <div class="alert alert-info">
+            <i class="bi bi-info-circle"></i> Using default CAPEX model from the database. No user inputs required for this step.
+        </div>
+
+        <form id="step-form">
+            {% if step.status != 'locked' %}
+            <div class="d-flex gap-2 mt-3">
+                <button type="button" class="btn btn-primary"
+                        hx-post="/scenarios/{{ scenario.id }}/steps/4/run"
+                        hx-include="#step-form"
+                        hx-target="#step-results"
+                        hx-swap="innerHTML">
+                    Run Step
+                </button>
+            </div>
+            {% endif %}
+        </form>
+
+        <div id="step-results" class="step-results mt-3">
+            {% include "components/step_results.html" %}
+        </div>
+        {% else %}
+        <div class="alert alert-secondary">
+            This step is not available yet. Complete the previous steps first.
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

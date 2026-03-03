@@ -1,0 +1,28 @@
+{% extends "layouts/base.html" %}
+{% from "components/stepper.html" import render_stepper %}
+
+{% block title %}Step {{ step_number }} — {{ scenario.name or "Scenario" }} — LCOH Platform{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="/">Dashboard</a></li>
+        <li class="breadcrumb-item"><a href="/sessions/{{ scenario.session_id }}">Session</a></li>
+        <li class="breadcrumb-item active">{{ scenario.name or "Scenario" }}</li>
+    </ol>
+</nav>
+
+<div class="row">
+    <div class="col-md-3">
+        <div class="card mb-3">
+            <div class="card-header">Steps</div>
+            <div class="card-body p-2">
+                {{ render_stepper(steps, step_number, scenario.id) }}
+            </div>
+        </div>
+    </div>
+    <div class="col-md-9">
+        {% block step_content %}{% endblock %}
+    </div>
+</div>
+{% endblock %}

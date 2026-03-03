@@ -1,0 +1,77 @@
+{% extends "layouts/base.html" %}
+
+{% block title %}{{ session.name }} — LCOH Platform{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-8">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="/">Dashboard</a></li>
+                <li class="breadcrumb-item active">{{ session.name }}</li>
+            </ol>
+        </nav>
+
+        <h2 class="mb-2">{{ session.name }}</h2>
+        {% if session.description %}
+        <p class="text-muted mb-4">{{ session.description }}</p>
+        {% endif %}
+
+        <h4 class="mb-3">Scenarios</h4>
+
+        {% if scenarios %}
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>Status</th>
+                        <th>Current Step</th>
+                        <th>LCOH (USD/kg)</th>
+                        <th>Created</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for scenario in scenarios %}
+                    <tr>
+                        <td>{{ scenario.name or "Untitled" }}</td>
+                        <td><span class="badge bg-secondary">{{ scenario.status }}</span></td>
+                        <td>{{ scenario.current_step }}</td>
+                        <td>{{ scenario.final_lcoh_usd_per_kg or "—" }}</td>
+                        <td>{{ scenario.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                        <td>
+                            <a href="/scenarios/{{ scenario.id }}/steps/1" class="btn btn-sm btn-outline-primary">Open</a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="alert alert-info">
+            No scenarios yet. Create your first scenario to start the wizard.
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header">Create Scenario</div>
+            <div class="card-body">
+                <form method="post" action="/sessions/{{ session.id }}/scenarios">
+                    <div class="mb-3">
+                        <label for="name" class="form-label">Scenario Name</label>
+                        <input type="text" class="form-control" id="name" name="name" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="description" class="form-label">Description (optional)</label>
+                        <textarea class="form-control" id="description" name="description" rows="3"></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">Create Scenario</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

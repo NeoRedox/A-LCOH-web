@@ -1,0 +1,94 @@
+{% extends "wizard/layout.html" %}
+
+{% block step_content %}
+<div class="card">
+    <div class="card-header">
+        <h4 class="mb-0">Step 3: Plant Design</h4>
+    </div>
+    <div class="card-body">
+        {% if step.status == 'locked' %}
+        <div class="alert alert-success">
+            <i class="bi bi-check-circle-fill"></i> This step is committed.
+        </div>
+        {% endif %}
+
+        {% if step.status != 'disabled' %}
+        <form id="step-form">
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label for="electrode_area_cm2" class="form-label">Electrode Area (cm2)</label>
+                    <input type="number" class="form-control" id="electrode_area_cm2"
+                           name="electrode_area_cm2"
+                           value="{{ draft.get('electrode_area_cm2', 1000) }}"
+                           step="any" min="0"
+                           {% if step.status == 'locked' %}disabled{% endif %}>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label for="n_cells_per_stack" class="form-label">Cells per Stack</label>
+                    <input type="number" class="form-control" id="n_cells_per_stack"
+                           name="n_cells_per_stack"
+                           value="{{ draft.get('n_cells_per_stack', 80) }}"
+                           step="1" min="1"
+                           {% if step.status == 'locked' %}disabled{% endif %}>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-md-4 mb-3">
+                    <label for="n_stacks_per_train" class="form-label">Stacks per Train</label>
+                    <input type="number" class="form-control" id="n_stacks_per_train"
+                           name="n_stacks_per_train"
+                           value="{{ draft.get('n_stacks_per_train', 10) }}"
+                           step="1" min="1"
+                           {% if step.status == 'locked' %}disabled{% endif %}>
+                </div>
+                <div class="col-md-4 mb-3">
+                    <label for="n_trains" class="form-label">Number of Trains</label>
+                    <input type="number" class="form-control" id="n_trains"
+                           name="n_trains"
+                           value="{{ draft.get('n_trains', 1) }}"
+                           step="1" min="1"
+                           {% if step.status == 'locked' %}disabled{% endif %}>
+                </div>
+                <div class="col-md-4 mb-3">
+                    <label for="plant_pressure_target_bar" class="form-label">Plant Pressure Target (bar)</label>
+                    <input type="number" class="form-control" id="plant_pressure_target_bar"
+                           name="plant_pressure_target_bar"
+                           value="{{ draft.get('plant_pressure_target_bar', 100) }}"
+                           step="any" min="0"
+                           {% if step.status == 'locked' %}disabled{% endif %}>
+                </div>
+            </div>
+
+            {% if step.status != 'locked' %}
+            <div class="d-flex gap-2 mt-3">
+                <button type="button" class="btn btn-outline-secondary"
+                        hx-post="/scenarios/{{ scenario.id }}/steps/3/draft"
+                        hx-include="#step-form"
+                        hx-target="#draft-status"
+                        hx-swap="innerHTML">
+                    Save Draft
+                </button>
+                <button type="button" class="btn btn-primary"
+                        hx-post="/scenarios/{{ scenario.id }}/steps/3/run"
+                        hx-include="#step-form"
+                        hx-target="#step-results"
+                        hx-swap="innerHTML">
+                    Run Step
+                </button>
+            </div>
+            <div id="draft-status" class="mt-2"></div>
+            {% endif %}
+        </form>
+
+        <div id="step-results" class="step-results mt-3">
+            {% include "components/step_results.html" %}
+        </div>
+        {% else %}
+        <div class="alert alert-secondary">
+            This step is not available yet. Complete the previous steps first.
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

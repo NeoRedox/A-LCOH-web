@@ -1,0 +1,16 @@
+{# Receives: step (ScenarioStep), step_number, scenario_id #}
+{% if step.output_summary %}
+<div class="card mt-3">
+    <div class="card-header">Results</div>
+    <div class="card-body">
+        <pre>{{ step.output_summary | tojson(indent=2) }}</pre>
+    </div>
+</div>
+{% if step.status == 'ready_to_commit' %}
+<form method="post" action="/scenarios/{{ scenario_id }}/steps/{{ step.step_number }}/commit" class="mt-2">
+    <button type="submit" class="btn btn-success">Commit &amp; Next</button>
+</form>
+{% endif %}
+{% else %}
+<div class="text-muted mt-3">No results yet. Run the step to see results.</div>
+{% endif %}

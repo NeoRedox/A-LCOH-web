@@ -1,0 +1,51 @@
+{% extends "layouts/base.html" %}
+
+{% block title %}Dashboard — LCOH Platform{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-8">
+        <h2 class="mb-4">My Sessions</h2>
+
+        {% if sessions %}
+        <div class="list-group mb-4">
+            {% for session in sessions %}
+            <a href="/sessions/{{ session.id }}" class="list-group-item list-group-item-action">
+                <div class="d-flex w-100 justify-content-between">
+                    <h5 class="mb-1">{{ session.name }}</h5>
+                    <small class="text-muted">{{ session.created_at.strftime('%Y-%m-%d %H:%M') }}</small>
+                </div>
+                {% if session.description %}
+                <p class="mb-1 text-muted">{{ session.description }}</p>
+                {% endif %}
+                <small class="text-muted">{{ session.scenarios | length }} scenario(s)</small>
+            </a>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="alert alert-info">
+            No sessions yet. Create your first session to get started.
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header">Create Session</div>
+            <div class="card-body">
+                <form method="post" action="/sessions">
+                    <div class="mb-3">
+                        <label for="name" class="form-label">Session Name</label>
+                        <input type="text" class="form-control" id="name" name="name" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="description" class="form-label">Description (optional)</label>
+                        <textarea class="form-control" id="description" name="description" rows="3"></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">Create Session</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

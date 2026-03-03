@@ -10,6 +10,8 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import get_settings
 from app.routers.auth import router as auth_router
+from app.routers.dashboard import router as dashboard_router
+from app.routers.wizard import router as wizard_router
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -44,6 +46,8 @@ templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 # Routers
 # ---------------------------------------------------------------------------
 app.include_router(auth_router)
+app.include_router(dashboard_router)
+app.include_router(wizard_router)
 
 
 # ---------------------------------------------------------------------------

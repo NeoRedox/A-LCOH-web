@@ -1,0 +1,27 @@
+{# stepper.html - receives steps (list of ScenarioStep) and current_step (int) #}
+{% macro render_stepper(steps, current_step, scenario_id) %}
+<ul class="stepper">
+    {% set step_labels = {1: "Power Profile", 2: "Cell Design", 3: "Plant Design", 4: "CAPEX", 5: "LCOH Scenario", 6: "Consolidation"} %}
+    {% for step in steps|sort(attribute='step_number') %}
+    <li class="{{ step.status }}{% if step.step_number == current_step %} active{% endif %}">
+        {% if step.status == 'disabled' %}
+            <span class="text-muted">
+                {{ step.step_number }}. {{ step_labels[step.step_number] }}
+                <i class="bi bi-lock"></i>
+            </span>
+        {% else %}
+            <a href="/scenarios/{{ scenario_id }}/steps/{{ step.step_number }}">
+                {{ step.step_number }}. {{ step_labels[step.step_number] }}
+                {% if step.status == 'locked' %}<i class="bi bi-check-circle-fill text-success"></i>
+                {% elif step.status == 'running' %}<span class="spinner-border spinner-border-sm"></span>
+                {% elif step.status == 'error' %}<i class="bi bi-x-circle-fill text-danger"></i>
+                {% elif step.status == 'needs_rerun' %}<i class="bi bi-exclamation-triangle-fill text-warning"></i>
+                {% elif step.status == 'dirty' %}<i class="bi bi-pencil-fill text-purple"></i>
+                {% elif step.status == 'ready_to_commit' %}<i class="bi bi-check text-primary"></i>
+                {% endif %}
+            </a>
+        {% endif %}
+    </li>
+    {% endfor %}
+</ul>
+{% endmacro %}

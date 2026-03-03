@@ -1,0 +1,64 @@
+{% extends "wizard/layout.html" %}
+
+{% block step_content %}
+<div class="card">
+    <div class="card-header">
+        <h4 class="mb-0">Step 6: Consolidation</h4>
+    </div>
+    <div class="card-body">
+        {% if step.status == 'locked' %}
+        <div class="alert alert-success">
+            <i class="bi bi-check-circle-fill"></i> This step is committed. Scenario complete.
+        </div>
+        {% endif %}
+
+        {% if step.status != 'disabled' %}
+        <div class="alert alert-info">
+            <i class="bi bi-info-circle"></i> Consolidating results from all previous steps. No additional inputs required.
+        </div>
+
+        <form id="step-form">
+            {% if step.status != 'locked' %}
+            <div class="d-flex gap-2 mt-3">
+                <button type="button" class="btn btn-primary"
+                        hx-post="/scenarios/{{ scenario.id }}/steps/6/run"
+                        hx-include="#step-form"
+                        hx-target="#step-results"
+                        hx-swap="innerHTML">
+                    Run Step
+                </button>
+            </div>
+            {% endif %}
+        </form>
+
+        <div id="step-results" class="step-results mt-3">
+            {% if step.output_summary %}
+            <div class="card mt-3">
+                <div class="card-header">Consolidated Results</div>
+                <div class="card-body">
+                    <pre>{{ step.output_summary | tojson(indent=2) }}</pre>
+                </div>
+            </div>
+            {% if step.status == 'ready_to_commit' %}
+            <form method="post" action="/scenarios/{{ scenario.id }}/steps/6/commit" class="mt-2">
+                <button type="submit" class="btn btn-success">Commit &amp; Finish</button>
+            </form>
+            {% endif %}
+            {% else %}
+            <div class="text-muted mt-3">No results yet. Run the step to see consolidated results.</div>
+            {% endif %}
+        </div>
+
+        <div class="mt-4">
+            <button type="button" class="btn btn-outline-secondary" disabled title="Available in Phase 8">
+                <i class="bi bi-file-earmark-pdf"></i> Generate PDF Report
+            </button>
+        </div>
+        {% else %}
+        <div class="alert alert-secondary">
+            This step is not available yet. Complete the previous steps first.
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

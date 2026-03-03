@@ -12,6 +12,7 @@ services:
       - LCOH_DEBUG=true
     volumes:
       - ./app:/app/app
+      - ./alembic:/app/alembic
       - ./base_refcode_doNotModify:/app/base_refcode_doNotModify:ro
       - neoredox_apps_lcoh_artifacts:/data/artifacts
     networks:
@@ -30,6 +31,7 @@ services:
       - LCOH_ENGINE_BASE_PATH=/app/base_refcode_doNotModify
     volumes:
       - ./app:/app/app
+      - ./alembic:/app/alembic
       - ./base_refcode_doNotModify:/app/base_refcode_doNotModify:ro
       - neoredox_apps_lcoh_artifacts:/data/artifacts
     networks:

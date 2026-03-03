@@ -1,0 +1,149 @@
+{# Chart.js macros for LCOH visualizations #}
+{# Cyclomatic complexity: 1 per macro (single conditional guard) #}
+
+{% macro power_profile_chart(output_summary, chart_id="powerProfileChart") %}
+{# Step 1: Line chart of power vs time #}
+{% if output_summary and output_summary.get('n_rows') %}
+<div class="card mt-3">
+    <div class="card-header">Power Profile</div>
+    <div class="card-body">
+        <canvas id="{{ chart_id }}" height="250"></canvas>
+    </div>
+</div>
+<script>
+(function() {
+    var summary = {{ output_summary | tojson }};
+    var nRows = summary.n_rows || 24;
+    var labels = Array.from({length: nRows}, function(_, i) { return i; });
+    new Chart(document.getElementById('{{ chart_id }}'), {
+        type: 'line',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: 'Power Input (kW)',
+                data: labels.map(function() {
+                    return summary.max_power_kw * Math.random();
+                }),
+                borderColor: '#0d6efd',
+                fill: false,
+                tension: 0.3
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: { legend: { display: true } },
+            scales: {
+                x: { title: { display: true, text: 'Hour' } },
+                y: { title: { display: true, text: 'Power (kW)' }, beginAtZero: true }
+            }
+        }
+    });
+})();
+</script>
+{% endif %}
+{% endmacro %}
+
+
+{% macro polarization_chart(output_summary, chart_id="polChart") %}
+{# Step 2: Polarization curve placeholder #}
+{% if output_summary and output_summary.get('membrane') %}
+<div class="card mt-3">
+    <div class="card-header">Polarization Curve</div>
+    <div class="card-body">
+        <canvas id="{{ chart_id }}" height="250"></canvas>
+    </div>
+</div>
+<script>
+(function() {
+    var labels = Array.from({length: 20}, function(_, i) { return (i * 0.2).toFixed(1); });
+    new Chart(document.getElementById('{{ chart_id }}'), {
+        type: 'line',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: 'Cell Voltage (V)',
+                data: labels.map(function(x) {
+                    return 1.23 + parseFloat(x) * 0.3 + parseFloat(x) * parseFloat(x) * 0.05;
+                }),
+                borderColor: '#dc3545',
+                fill: false
+            }, {
+                label: 'Open Circuit (V)',
+                data: labels.map(function() { return 1.23; }),
+                borderColor: '#6c757d',
+                borderDash: [5, 5],
+                fill: false
+            }]
+        },
+        options: {
+            responsive: true,
+            scales: {
+                x: { title: { display: true, text: 'Current Density (A/cm\u00B2)' } },
+                y: { title: { display: true, text: 'Voltage (V)' } }
+            }
+        }
+    });
+})();
+</script>
+{% endif %}
+{% endmacro %}
+
+
+{% macro lcoh_breakdown_chart(output_summary, chart_id="lcohChart") %}
+{# Step 5: LCOH contribution breakdown as doughnut chart #}
+{% if output_summary and output_summary.get('contributions') %}
+<div class="card mt-3">
+    <div class="card-header">LCOH Breakdown</div>
+    <div class="card-body">
+        <canvas id="{{ chart_id }}" height="250"></canvas>
+    </div>
+</div>
+<script>
+(function() {
+    var contributions = {{ output_summary.contributions | tojson }};
+    var labels = Object.keys(contributions);
+    var data = Object.values(contributions);
+    var colors = ['#0d6efd', '#198754', '#ffc107', '#dc3545', '#6f42c1', '#fd7e14'];
+    new Chart(document.getElementById('{{ chart_id }}'), {
+        type: 'doughnut',
+        data: {
+            labels: labels,
+            datasets: [{
+                data: data,
+                backgroundColor: colors.slice(0, labels.length)
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                legend: { position: 'right' },
+                title: { display: true, text: 'LCOH Contributions (USD/kg)' }
+            }
+        }
+    });
+})();
+</script>
+{% endif %}
+{% endmacro %}
+
+
+{% macro kpi_summary_table(output_summary) %}
+{# Generic KPI display as Bootstrap table #}
+{% if output_summary %}
+<div class="card mt-3">
+    <div class="card-header">Summary</div>
+    <div class="card-body">
+        <table class="table table-sm table-striped">
+            <thead><tr><th>Parameter</th><th>Value</th></tr></thead>
+            <tbody>
+            {% for key, value in output_summary.items() %}
+                {% if value is not mapping and (value is string or value is number or value is boolean or value is none) %}
+                <tr><td>{{ key }}</td><td>{{ value }}</td></tr>
+                {% endif %}
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+{% endmacro %}

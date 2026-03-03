@@ -1,0 +1,61 @@
+"""Scenario model."""
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from decimal import Decimal
+from typing import TYPE_CHECKING, Optional
+
+from sqlalchemy import DateTime, ForeignKey, Integer, Numeric, Text
+from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
+
+if TYPE_CHECKING:
+    from app.models.artifact import Artifact
+    from app.models.job import Job
+    from app.models.scenario_step import ScenarioStep
+    from app.models.session import Session
+    from app.models.user import User
+
+
+class Scenario(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = "scenarios"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=False
+    )
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("sessions.id"), nullable=False
+    )
+    name: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(Text, server_default="draft", nullable=False)
+    current_step: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
+    method_version: Mapped[str] = mapped_column(Text, server_default="1.0.0", nullable=False)
+    engine_version_hash: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    parent_scenario_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("scenarios.id"), nullable=True
+    )
+
+    # KPI columns
+    final_lcoh_usd_per_kg: Mapped[Optional[Decimal]] = mapped_column(Numeric, nullable=True)
+    final_capex_usd: Mapped[Optional[Decimal]] = mapped_column(Numeric, nullable=True)
+    final_h2_kg_per_year: Mapped[Optional[Decimal]] = mapped_column(Numeric, nullable=True)
+    final_efficiency_kwh_per_kg: Mapped[Optional[Decimal]] = mapped_column(Numeric, nullable=True)
+
+    finished_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    # Relationships
+    user: Mapped[User] = relationship(back_populates="scenarios")
+    session: Mapped[Session] = relationship(back_populates="scenarios")
+    parent_scenario: Mapped[Optional[Scenario]] = relationship(
+        remote_side="Scenario.id", back_populates="child_scenarios"
+    )
+    child_scenarios: Mapped[list[Scenario]] = relationship(back_populates="parent_scenario")
+    steps: Mapped[list[ScenarioStep]] = relationship(back_populates="scenario")
+    jobs: Mapped[list[Job]] = relationship(back_populates="scenario")
+    artifacts: Mapped[list[Artifact]] = relationship(back_populates="scenario")

@@ -1,0 +1,45 @@
+"""Tests for SQLAlchemy models.
+Validates model structure without requiring a live database.
+"""
+import uuid
+from datetime import datetime
+
+from app.models import Base, User, Session, Scenario, ScenarioStep, Job, Artifact
+
+
+def test_base_has_all_tables():
+    expected = {"users", "sessions", "scenarios", "scenario_steps", "jobs", "artifacts"}
+    actual = set(Base.metadata.tables.keys())
+    assert expected == actual
+
+
+def test_user_model_columns():
+    cols = {c.name for c in User.__table__.columns}
+    assert "email" in cols
+    assert "password_hash" in cols
+    assert "plan_type" in cols
+    assert "is_active" in cols
+
+
+def test_scenario_step_model_columns():
+    cols = {c.name for c in ScenarioStep.__table__.columns}
+    assert "step_number" in cols
+    assert "input_draft" in cols
+    assert "input_snapshot" in cols
+    assert "output_summary" in cols
+    assert "status" in cols
+
+
+def test_scenario_model_has_kpi_columns():
+    cols = {c.name for c in Scenario.__table__.columns}
+    assert "final_lcoh_usd_per_kg" in cols
+    assert "final_capex_usd" in cols
+    assert "final_h2_kg_per_year" in cols
+
+
+def test_artifact_model_columns():
+    cols = {c.name for c in Artifact.__table__.columns}
+    assert "artifact_type" in cols
+    assert "file_path" in cols
+    assert "is_current" in cols
+    assert "sha256" in cols

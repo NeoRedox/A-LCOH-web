@@ -25,10 +25,9 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# TODO 2026-02-28: Import Base.metadata from app.models when models are
-# created (Task 9).  Until then target_metadata stays None, which means
-# autogenerate will not detect model changes.
-target_metadata = None
+from app.models import Base  # noqa: E402
+
+target_metadata = Base.metadata
 
 # ---------------------------------------------------------------------------
 # Override sqlalchemy.url with the value from app settings (env var).

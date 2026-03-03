@@ -1,0 +1,134 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{fancyhdr}
+
+\definecolor{lcohblue}{RGB}{13,110,253}
+
+\pagestyle{fancy}
+\fancyhead[L]{\small LCOH Simulation Report}
+\fancyhead[R]{\small \VAR{scenario_name|default('Untitled Scenario', true)}}
+\fancyfoot[C]{\thepage}
+
+\title{\textbf{LCOH Simulation Report}}
+\author{LCOH Web Platform}
+\date{\VAR{report_date}}
+
+\begin{document}
+
+\maketitle
+
+\section*{Executive Summary}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{ll}
+\toprule
+\textbf{Parameter} & \textbf{Value} \\
+\midrule
+Scenario & \VAR{scenario_name|default('—', true)} \\
+Session & \VAR{session_name|default('—', true)} \\
+Method Version & \VAR{method_version|default('1.0.0', true)} \\
+LCOH & \VAR{final_lcoh|default('N/A', true)} USD/kg \\
+Total CAPEX & \VAR{final_capex|default('N/A', true)} USD \\
+H\textsubscript{2} Production & \VAR{final_h2_production|default('N/A', true)} kg/year \\
+Efficiency & \VAR{final_efficiency|default('N/A', true)} kWh/kg \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Step 1: Power Profile}
+
+\BLOCK{if step1_summary}
+\begin{itemize}
+    \item Max Power: \VAR{step1_summary.get('max_power_kw', 'N/A')} kW
+    \item Representative Length: \VAR{step1_summary.get('representative_length_h', 'N/A')} hours
+    \item Time Interval: \VAR{step1_summary.get('profile_time_interval_h', 'N/A')} hours
+\end{itemize}
+\BLOCK{else}
+Step not completed.
+\BLOCK{endif}
+
+\section{Step 2: Cell Design}
+
+\BLOCK{if step2_summary}
+\BLOCK{if step2_summary.get('membrane')}
+\subsection*{Membrane}
+\begin{itemize}
+    \item Name: \VAR{step2_summary.membrane.get('name', 'N/A')}
+\end{itemize}
+\BLOCK{endif}
+\BLOCK{if step2_summary.get('catalyst')}
+\subsection*{Catalyst}
+\begin{itemize}
+    \item Name: \VAR{step2_summary.catalyst.get('name', 'N/A')}
+\end{itemize}
+\BLOCK{endif}
+\BLOCK{else}
+Step not completed.
+\BLOCK{endif}
+
+\section{Step 3: Plant Design}
+
+\BLOCK{if step3_summary}
+\begin{itemize}
+\BLOCK{for key, value in step3_summary.items()}
+    \BLOCK{if value is not mapping}
+    \item \VAR{key}: \VAR{value}
+    \BLOCK{endif}
+\BLOCK{endfor}
+\end{itemize}
+\BLOCK{else}
+Step not completed.
+\BLOCK{endif}
+
+\section{Step 4: CAPEX}
+
+\BLOCK{if step4_summary}
+\begin{itemize}
+\BLOCK{for key, value in step4_summary.items()}
+    \BLOCK{if value is not mapping}
+    \item \VAR{key}: \VAR{value}
+    \BLOCK{endif}
+\BLOCK{endfor}
+\end{itemize}
+\BLOCK{else}
+Step not completed.
+\BLOCK{endif}
+
+\section{Step 5: LCOH Scenario}
+
+\BLOCK{if step5_summary}
+\begin{itemize}
+    \item LCOH: \VAR{step5_summary.get('lcoh_usd_per_kg', 'N/A')} USD/kg
+\end{itemize}
+
+\BLOCK{if step5_summary.get('contributions')}
+\subsection*{Cost Contributions}
+\begin{table}[h]
+\centering
+\begin{tabular}{lr}
+\toprule
+\textbf{Category} & \textbf{USD/kg} \\
+\midrule
+\BLOCK{for cat, val in step5_summary.contributions.items()}
+\VAR{cat} & \VAR{val} \\
+\BLOCK{endfor}
+\bottomrule
+\end{tabular}
+\end{table}
+\BLOCK{endif}
+\BLOCK{else}
+Step not completed.
+\BLOCK{endif}
+
+\section*{Disclaimer}
+
+This report was generated automatically by the LCOH Web Platform.
+Results are based on the input parameters provided and the scientific model version \VAR{method_version|default('1.0.0', true)}.
+
+\end{document}

@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -303,3 +303,34 @@ async def step_status(
         "output_summary": step.output_summary,
         "error_message": step.error_message,
     }
+
+
+@router.get("/scenarios/{scenario_id}/pdf")
+async def download_pdf(
+    request: Request,
+    scenario_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    """Generate and download PDF report for a scenario.
+
+    # Cyclomatic complexity: 3
+    """
+    from app.services.pdf_service import generate_pdf
+
+    scenario = await get_scenario(db, scenario_id)
+    if scenario is None or scenario.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Scenario not found")
+
+    try:
+        pdf_bytes = await generate_pdf(db, scenario_id)
+    except (ValueError, RuntimeError) as exc:
+        logger.error("PDF generation failed for scenario %s: %s", scenario_id, exc)
+        raise HTTPException(status_code=500, detail=str(exc))
+
+    filename = f"lcoh_report_{scenario_id}.pdf"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

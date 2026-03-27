@@ -13,6 +13,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import get_settings
 from app.dependencies.auth import AuthRedirectError
+from app.dependencies.billing import InsufficientTierError
 from app.routers.admin import router as admin_router
 from app.routers.auth import router as auth_router
 from app.routers.billing import router as billing_router
@@ -59,6 +60,16 @@ async def auth_redirect_handler(request: Request, exc: AuthRedirectError) -> Red
     # Algorithmic complexity: O(1)
     """
     return RedirectResponse(url="/auth/login", status_code=303)
+
+
+@app.exception_handler(InsufficientTierError)
+async def insufficient_tier_handler(request: Request, exc: InsufficientTierError) -> RedirectResponse:
+    """Redirect users to upgrade page when tier check fails.
+
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    """
+    return RedirectResponse(url="/billing/upgrade", status_code=303)
 
 
 @app.exception_handler(Exception)

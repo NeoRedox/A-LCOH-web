@@ -1,0 +1,73 @@
+{% extends "layouts/base.html" %}
+
+{% block title %}Tiers — Admin{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="/">Dashboard</a></li>
+        <li class="breadcrumb-item"><a href="/admin">Admin</a></li>
+        <li class="breadcrumb-item active">Tiers</li>
+    </ol>
+</nav>
+
+<div class="row">
+    <div class="col-12 mb-4">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0"><i class="bi bi-stack"></i> Billing Tiers</h5>
+                <a href="{{ request.url_for('new_tier_form') }}" class="btn btn-sm btn-primary">
+                    <i class="bi bi-plus-lg"></i> New Tier
+                </a>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Slug</th>
+                                <th>Name</th>
+                                <th>Price (USD/mo)</th>
+                                <th>Rank</th>
+                                <th>Max Scenarios</th>
+                                <th>Max Runs/Month</th>
+                                <th>Active</th>
+                                <th class="text-end">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for tier in tiers %}
+                            <tr>
+                                <td class="font-monospace">{{ tier.slug }}</td>
+                                <td class="fw-bold">{{ tier.name }}</td>
+                                <td>{{ "%.2f" | format(tier.price_usd_month | float) }}</td>
+                                <td>{{ tier.rank }}</td>
+                                <td>{{ tier.max_scenarios if tier.max_scenarios is not none else "∞" }}</td>
+                                <td>{{ tier.max_runs_month if tier.max_runs_month is not none else "∞" }}</td>
+                                <td>
+                                    {% if tier.is_active %}
+                                    <span class="badge bg-success">Yes</span>
+                                    {% else %}
+                                    <span class="badge bg-secondary">No</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-end">
+                                    <a href="{{ request.url_for('edit_tier_form', tier_id=tier.id) }}"
+                                       class="btn btn-sm btn-outline-primary">
+                                        <i class="bi bi-pencil"></i>
+                                    </a>
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr>
+                                <td colspan="8" class="text-center text-muted py-3">No tiers yet.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

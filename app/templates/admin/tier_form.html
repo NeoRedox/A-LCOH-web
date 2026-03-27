@@ -1,0 +1,115 @@
+{% extends "layouts/base.html" %}
+
+{% block title %}{{ "New Tier" if is_new else "Edit " + tier.name }} — Admin{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="/">Dashboard</a></li>
+        <li class="breadcrumb-item"><a href="/admin">Admin</a></li>
+        <li class="breadcrumb-item"><a href="{{ request.url_for('list_tiers') }}">Tiers</a></li>
+        <li class="breadcrumb-item active">{{ "New Tier" if is_new else tier.name }}</li>
+    </ol>
+</nav>
+
+<div class="row justify-content-center">
+    <div class="col-lg-7">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">{{ "New Tier" if is_new else "Edit: " + tier.name }}</h5>
+            </div>
+            <div class="card-body">
+                <form method="post"
+                      action="{{ request.url_for('create_tier') if is_new else request.url_for('update_tier', tier_id=tier.id) }}"
+                      class="needs-validation" novalidate>
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="slug" class="form-label fw-bold">Slug</label>
+                            <input type="text" class="form-control font-monospace" id="slug" name="slug"
+                                   value="{{ tier.slug if tier else '' }}" required
+                                   placeholder="e.g. free, pro, enterprise">
+                            <div class="invalid-feedback">Provide a unique slug.</div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="name" class="form-label fw-bold">Name</label>
+                            <input type="text" class="form-control" id="name" name="name"
+                                   value="{{ tier.name if tier else '' }}" required
+                                   placeholder="e.g. Free Plan">
+                            <div class="invalid-feedback">Provide a display name.</div>
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="price_usd_month" class="form-label">Price (USD/month)</label>
+                            <input type="number" class="form-control" id="price_usd_month"
+                                   name="price_usd_month" step="0.01" min="0"
+                                   value="{{ tier.price_usd_month | float if tier else '0' }}">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="rank" class="form-label fw-bold">Rank</label>
+                            <input type="number" class="form-control" id="rank" name="rank"
+                                   step="1" min="0" required
+                                   value="{{ tier.rank if tier else '' }}"
+                                   placeholder="0 = free, 10 = pro, 20 = enterprise">
+                            <div class="form-text">Higher rank = more privileged. Must be unique.</div>
+                            <div class="invalid-feedback">Provide a unique integer rank.</div>
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="max_scenarios" class="form-label">Max Scenarios</label>
+                            <input type="number" class="form-control" id="max_scenarios"
+                                   name="max_scenarios" step="1" min="1"
+                                   value="{{ tier.max_scenarios if tier and tier.max_scenarios is not none else '' }}"
+                                   placeholder="Leave blank for unlimited">
+                            <div class="form-text">Leave blank for unlimited.</div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="max_runs_month" class="form-label">Max Runs/Month</label>
+                            <input type="number" class="form-control" id="max_runs_month"
+                                   name="max_runs_month" step="1" min="1"
+                                   value="{{ tier.max_runs_month if tier and tier.max_runs_month is not none else '' }}"
+                                   placeholder="Leave blank for unlimited">
+                            <div class="form-text">Leave blank for unlimited.</div>
+                        </div>
+                    </div>
+
+                    <div class="mb-4">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="is_active"
+                                   name="is_active" value="1"
+                                   {{ "checked" if (is_new or (tier and tier.is_active)) else "" }}>
+                            <label class="form-check-label" for="is_active">Active</label>
+                        </div>
+                    </div>
+
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary">
+                            {{ "Create" if is_new else "Save" }}
+                        </button>
+                        <a href="{{ request.url_for('list_tiers') }}" class="btn btn-outline-secondary">
+                            Cancel
+                        </a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    /* Bootstrap form validation */
+    document.querySelector('form.needs-validation').addEventListener('submit', function(e) {
+        if (!this.checkValidity()) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+        this.classList.add('was-validated');
+    });
+</script>
+{% endblock %}

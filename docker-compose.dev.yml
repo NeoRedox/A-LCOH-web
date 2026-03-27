@@ -12,6 +12,10 @@ services:
       - LCOH_ENGINE_BASE_PATH=/app/base_refcode
       - LCOH_ENGINE_DATA_PATH=/app/engine_data
       - LCOH_DEBUG=true
+      - LCOH_GATEWAY_BASE_URL=http://mock-web:8000
+      - LCOH_GATEWAY_WEBHOOK_SECRET=whsec_dev_secret_here
+      - LCOH_WEBHOOK_BASE_URL=http://a_lcoh-lcoh-web-1:8000
+      - LCOH_APP_BASE_URL=http://10.27.43.53:6010
     volumes:
       - ./app:/app/app
       - ./alembic:/app/alembic

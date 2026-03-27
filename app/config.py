@@ -66,13 +66,29 @@ class Settings:
     gateway_base_url: str = field(
         default_factory=lambda: os.environ.get(
             "LCOH_GATEWAY_BASE_URL",
-            "http://localhost:8080",
+            "http://mock-web:8000",
         )
     )
     gateway_webhook_secret: str = field(
         default_factory=lambda: os.environ.get(
             "LCOH_GATEWAY_WEBHOOK_SECRET",
-            "dev-webhook-secret-change-in-production",
+            "whsec_dev_secret_here",
+        )
+    )
+    webhook_base_url: str = field(
+        # Internal URL where the gateway POSTs webhooks back to this app.
+        # Must be reachable from the mock_payments container.
+        default_factory=lambda: os.environ.get(
+            "LCOH_WEBHOOK_BASE_URL",
+            "http://a_lcoh-lcoh-web-1:8000",
+        )
+    )
+    app_base_url: str = field(
+        # External URL shown to users in success/cancel redirects.
+        # Must be browser-reachable.
+        default_factory=lambda: os.environ.get(
+            "LCOH_APP_BASE_URL",
+            "http://10.27.43.53:6010",
         )
     )
 

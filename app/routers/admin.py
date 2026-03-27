@@ -357,6 +357,6 @@ async def update_tier(
     tier.rank = int(form["rank"])
     tier.max_scenarios = int(raw_scenarios) if raw_scenarios else None
     tier.max_runs_month = int(raw_runs) if raw_runs else None
-    tier.is_active = is_active is not None
+    tier.is_active = "is_active" in form
     await db.commit()
     return RedirectResponse(request.url_for("list_tiers"), status_code=303)

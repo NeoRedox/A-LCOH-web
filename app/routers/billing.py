@@ -1,0 +1,218 @@
+"""Billing routes: webhook receiver and billing index page.
+
+POST /billing/webhook — receives webhook events from the mock_payments gateway.
+GET  /billing/       — renders the billing status page for the current user.
+
+Cyclomatic complexity annotations are included per function.
+Algorithmic complexity annotations are included per function.
+"""
+from __future__ import annotations
+
+import json
+import logging
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.templating import Jinja2Templates
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import get_settings
+from app.db import get_db
+from app.dependencies.auth import get_current_user
+from app.models.processed_webhook_event import ProcessedWebhookEvent
+from app.models.subscription import Subscription
+from app.models.user import User
+from app.services.billing_service import get_user_active_tier
+from app.services.gateway_client import MockGatewayClient
+
+_logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/billing", tags=["billing"])
+templates = Jinja2Templates(directory="app/templates")
+
+_PAYMENT_SUCCEEDED = "payment.succeeded"
+_PAYMENT_CANCELLED = "payment.cancelled"
+_PAYMENT_FAILED = "payment.failed"
+_SUBSCRIPTION_ACTIVE_DAYS = 30
+
+
+# ---------------------------------------------------------------------------
+# POST /billing/webhook
+# ---------------------------------------------------------------------------
+
+
+@router.post("/webhook")
+async def billing_webhook(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> JSONResponse:
+    """Receive and process a webhook event from the mock_payments gateway.
+
+    Steps:
+    1. Read raw body bytes before JSON parsing (required for HMAC verification).
+    2. Verify HMAC-SHA256 signature from X-Gateway-Signature header.
+    3. Return 400 if signature invalid.
+    4. Parse JSON, extract event_id.
+    5. Check idempotency: if event_id already processed, return 200 immediately.
+    6. Dispatch on event type: update Subscription status accordingly.
+    7. Record ProcessedWebhookEvent and commit.
+    8. Return {"ok": true}.
+
+    # Cyclomatic complexity: 8
+    # Algorithmic complexity: O(1) — fixed number of DB queries regardless of input size
+    """
+    raw_body: bytes = await request.body()
+
+    settings = get_settings()
+    gateway = MockGatewayClient(
+        base_url=settings.gateway_base_url,
+        webhook_secret=settings.gateway_webhook_secret,
+    )
+
+    sig_header: str = request.headers.get("X-Gateway-Signature", "")
+    if not gateway.verify_webhook_signature(raw_body, sig_header):
+        _logger.warning(
+            "billing_webhook: invalid signature from %s",
+            request.client.host if request.client else "unknown",
+        )
+        return JSONResponse({"detail": "invalid signature"}, status_code=400)
+
+    try:
+        payload: dict = json.loads(raw_body)
+    except (json.JSONDecodeError, ValueError) as exc:
+        _logger.error("billing_webhook: failed to parse JSON body: %s", exc)
+        return JSONResponse({"detail": "invalid JSON"}, status_code=400)
+
+    event_id: str = payload.get("id", "")
+    event_type: str = payload.get("event", "")
+    session_id: str = payload.get("session_id", "")
+
+    # Idempotency check: skip if already processed
+    existing_stmt = select(ProcessedWebhookEvent).where(
+        ProcessedWebhookEvent.event_id == event_id
+    )
+    existing_result = await db.execute(existing_stmt)
+    if existing_result.scalar_one_or_none() is not None:
+        _logger.info("billing_webhook: duplicate event_id=%s, skipping", event_id)
+        return JSONResponse({"ok": True})
+
+    # Dispatch on event type
+    if event_type == _PAYMENT_SUCCEEDED:
+        await _handle_payment_succeeded(db, session_id, event_id)
+    elif event_type in (_PAYMENT_CANCELLED, _PAYMENT_FAILED):
+        await _handle_payment_cancelled(db, session_id, event_id)
+    else:
+        _logger.info(
+            "billing_webhook: unknown event_type=%s, recording as processed", event_type
+        )
+        await _record_processed_event(db, event_id)
+        await db.commit()
+
+    return JSONResponse({"ok": True})
+
+
+async def _handle_payment_succeeded(
+    db: AsyncSession,
+    session_id: str,
+    event_id: str,
+) -> None:
+    """Activate subscription on payment.succeeded and persist the processed event.
+
+    # Cyclomatic complexity: 2
+    # Algorithmic complexity: O(1)
+    """
+    subscription = await _fetch_subscription_by_gateway_ref(db, session_id)
+    if subscription is None:
+        _logger.warning(
+            "_handle_payment_succeeded: no subscription found for session_id=%s",
+            session_id,
+        )
+        await _record_processed_event(db, event_id)
+        await db.commit()
+        return
+
+    subscription.status = "active"
+    subscription.current_period_end = datetime.now(tz=timezone.utc) + timedelta(
+        days=_SUBSCRIPTION_ACTIVE_DAYS
+    )
+    await _record_processed_event(db, event_id)
+    await db.commit()
+
+
+async def _handle_payment_cancelled(
+    db: AsyncSession,
+    session_id: str,
+    event_id: str,
+) -> None:
+    """Cancel subscription on payment.cancelled or payment.failed.
+
+    # Cyclomatic complexity: 2
+    # Algorithmic complexity: O(1)
+    """
+    subscription = await _fetch_subscription_by_gateway_ref(db, session_id)
+    if subscription is None:
+        _logger.warning(
+            "_handle_payment_cancelled: no subscription found for session_id=%s",
+            session_id,
+        )
+        await _record_processed_event(db, event_id)
+        await db.commit()
+        return
+
+    subscription.status = "cancelled"
+    await _record_processed_event(db, event_id)
+    await db.commit()
+
+
+async def _fetch_subscription_by_gateway_ref(
+    db: AsyncSession,
+    gateway_ref: str,
+) -> Subscription | None:
+    """Query DB for a Subscription by its gateway_ref (= session_id from gateway).
+
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    """
+    stmt = select(Subscription).where(Subscription.gateway_ref == gateway_ref)
+    result = await db.execute(stmt)
+    return result.scalar_one_or_none()
+
+
+async def _record_processed_event(db: AsyncSession, event_id: str) -> None:
+    """Insert a ProcessedWebhookEvent row to mark the event as handled.
+
+    Does NOT commit — caller is responsible for committing.
+
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    """
+    db.add(ProcessedWebhookEvent(event_id=event_id))
+
+
+# ---------------------------------------------------------------------------
+# GET /billing/
+# ---------------------------------------------------------------------------
+
+
+@router.get("/", response_class=HTMLResponse)
+async def billing_index(
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> HTMLResponse:
+    """Render the billing index page with the user's current tier information.
+
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    """
+    active_tier = await get_user_active_tier(db, user.id)
+    return templates.TemplateResponse(
+        "billing/index.html",
+        {
+            "request": request,
+            "user": user,
+            "active_tier": active_tier,
+        },
+    )

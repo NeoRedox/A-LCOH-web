@@ -1,0 +1,45 @@
+{% extends "layouts/base.html" %}
+
+{% block title %}Billing — LCOH Platform{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-6">
+        <h2 class="mb-4">Billing &amp; Subscription</h2>
+
+        <div class="card shadow-sm mb-4">
+            <div class="card-header">
+                <h5 class="mb-0">Current Plan</h5>
+            </div>
+            <div class="card-body">
+                {% if active_tier %}
+                <div class="d-flex align-items-center mb-3">
+                    <span class="badge bg-success fs-6 me-2">Active</span>
+                    <span class="fs-5 fw-semibold">{{ active_tier.name }}</span>
+                </div>
+                <p class="text-muted mb-0">
+                    You are subscribed to the <strong>{{ active_tier.name }}</strong> plan.
+                </p>
+                {% else %}
+                <div class="d-flex align-items-center mb-3">
+                    <span class="badge bg-secondary fs-6 me-2">Free</span>
+                    <span class="fs-5 fw-semibold">Free Tier</span>
+                </div>
+                <p class="text-muted mb-0">
+                    You are currently on the free plan. Upgrade to unlock more features.
+                </p>
+                {% endif %}
+            </div>
+            <div class="card-footer bg-transparent">
+                <a href="/billing/upgrade" class="btn btn-primary">
+                    {% if active_tier %}
+                        Change Plan
+                    {% else %}
+                        Upgrade Plan
+                    {% endif %}
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -13,7 +13,9 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import get_settings
 from app.dependencies.auth import AuthRedirectError
+from app.routers.admin import router as admin_router
 from app.routers.auth import router as auth_router
+from app.routers.billing import router as billing_router
 from app.routers.dashboard import router as dashboard_router
 from app.routers.wizard import router as wizard_router
 
@@ -54,6 +56,7 @@ async def auth_redirect_handler(request: Request, exc: AuthRedirectError) -> Red
     """Redirect unauthenticated users to the login page.
 
     # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
     """
     return RedirectResponse(url="/auth/login", status_code=303)
 
@@ -63,6 +66,7 @@ async def generic_exception_handler(request: Request, exc: Exception) -> HTMLRes
     """Catch unhandled errors and show a friendly error page.
 
     # Cyclomatic complexity: 2
+    # Algorithmic complexity: O(1)
     """
     _logger = logging.getLogger(__name__)
     _logger.error("Unhandled exception: %s", exc, exc_info=True)
@@ -89,7 +93,9 @@ async def generic_exception_handler(request: Request, exc: Exception) -> HTMLRes
 # ---------------------------------------------------------------------------
 # Routers
 # ---------------------------------------------------------------------------
+app.include_router(admin_router)
 app.include_router(auth_router)
+app.include_router(billing_router)
 app.include_router(dashboard_router)
 app.include_router(wizard_router)
 
@@ -102,5 +108,6 @@ async def health(request: Request) -> JSONResponse:
     """Return service health status.
 
     # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
     """
     return JSONResponse({"status": "ok"})

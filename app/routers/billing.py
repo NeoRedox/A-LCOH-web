@@ -1,7 +1,11 @@
-"""Billing routes: webhook receiver and billing index page.
+"""Billing routes: webhook receiver, billing index, upgrade, success, cancel pages.
 
-POST /billing/webhook — receives webhook events from the mock_payments gateway.
-GET  /billing/       — renders the billing status page for the current user.
+POST /billing/webhook  — receives webhook events from the mock_payments gateway.
+GET  /billing/         — renders the billing status page for the current user.
+GET  /billing/upgrade  — shows available tiers for upgrade.
+POST /billing/upgrade  — initiates checkout for the selected tier.
+GET  /billing/success  — shown after successful payment redirect.
+GET  /billing/cancel   — shown after cancelled payment redirect.
 
 Cyclomatic complexity annotations are included per function.
 Algorithmic complexity annotations are included per function.
@@ -13,8 +17,8 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from fastapi import APIRouter, Depends, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi import APIRouter, Depends, Form, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -25,9 +29,10 @@ from app.db import get_db
 from app.dependencies.auth import get_current_user
 from app.models.processed_webhook_event import ProcessedWebhookEvent
 from app.models.subscription import Subscription
+from app.models.tier import Tier
 from app.models.user import User
-from app.services.billing_service import get_user_active_tier
-from app.services.gateway_client import MockGatewayClient
+from app.services.billing_service import create_checkout, get_user_active_tier
+from app.services.gateway_client import MockGatewayClient, get_gateway_client
 
 _logger = logging.getLogger(__name__)
 
@@ -306,5 +311,132 @@ async def billing_index(
             "request": request,
             "user": user,
             "active_tier": active_tier,
+        },
+    )
+
+
+# ---------------------------------------------------------------------------
+# GET /billing/upgrade
+# ---------------------------------------------------------------------------
+
+
+@router.get("/upgrade", response_class=HTMLResponse)
+async def billing_upgrade_get(
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> HTMLResponse:
+    """Render the upgrade page listing all active tiers ordered by rank.
+
+    Queries all active tiers and the user's current active tier, then renders
+    the upgrade template so the user can initiate a checkout.
+
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(N) where N = number of active tiers
+    """
+    stmt = select(Tier).where(Tier.is_active.is_(True)).order_by(Tier.rank)
+    result = await db.execute(stmt)
+    tiers = result.scalars().all()
+    active_tier = await get_user_active_tier(db, user.id)
+    return templates.TemplateResponse(
+        "billing/upgrade.html",
+        {
+            "request": request,
+            "user": user,
+            "tiers": tiers,
+            "active_tier": active_tier,
+        },
+    )
+
+
+# ---------------------------------------------------------------------------
+# POST /billing/upgrade
+# ---------------------------------------------------------------------------
+
+
+@router.post("/upgrade")
+async def billing_upgrade_post(
+    request: Request,
+    tier_slug: str = Form(...),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> RedirectResponse:
+    """Initiate a checkout session for the selected tier and redirect to gateway.
+
+    Loads the tier by slug (404 if not found), calls create_checkout, then
+    redirects the browser to the gateway checkout URL.
+
+    # Cyclomatic complexity: 2
+    # Algorithmic complexity: O(1)
+    """
+    stmt = select(Tier).where(Tier.slug == tier_slug, Tier.is_active.is_(True))
+    result = await db.execute(stmt)
+    tier = result.scalar_one_or_none()
+    if tier is None:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=404, detail=f"Tier '{tier_slug}' not found")
+
+    settings = get_settings()
+    gateway = get_gateway_client()
+    _subscription, checkout_session = await create_checkout(
+        db=db,
+        user=user,
+        tier=tier,
+        gateway=gateway,
+        webhook_base_url=settings.webhook_base_url,
+        app_base_url=settings.app_base_url,
+    )
+    return RedirectResponse(url=checkout_session.checkout_url, status_code=303)
+
+
+# ---------------------------------------------------------------------------
+# GET /billing/success
+# ---------------------------------------------------------------------------
+
+
+@router.get("/success", response_class=HTMLResponse)
+async def billing_success(
+    request: Request,
+    user: User = Depends(get_current_user),
+) -> HTMLResponse:
+    """Render the post-payment success page.
+
+    No DB logic here — webhook-is-truth. The webhook handler activates the
+    subscription; this page merely confirms the redirect from the gateway.
+
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    """
+    return templates.TemplateResponse(
+        "billing/success.html",
+        {
+            "request": request,
+            "user": user,
+        },
+    )
+
+
+# ---------------------------------------------------------------------------
+# GET /billing/cancel
+# ---------------------------------------------------------------------------
+
+
+@router.get("/cancel", response_class=HTMLResponse)
+async def billing_cancel(
+    request: Request,
+    user: User = Depends(get_current_user),
+) -> HTMLResponse:
+    """Render the cancelled-payment page.
+
+    Shown when the user cancels out of the gateway checkout flow.
+
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    """
+    return templates.TemplateResponse(
+        "billing/cancel.html",
+        {
+            "request": request,
+            "user": user,
         },
     )

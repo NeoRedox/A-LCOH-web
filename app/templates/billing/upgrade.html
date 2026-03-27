@@ -50,7 +50,7 @@
                         {% elif active_tier and active_tier.id == tier.id %}
                             <button class="btn btn-success w-100" disabled>Current Plan</button>
                         {% else %}
-                            <form method="post" action="/billing/upgrade">
+                            <form method="post" action="{{ request.url_for('billing_upgrade_post') }}">
                                 <input type="hidden" name="tier_slug" value="{{ tier.slug }}">
                                 <button type="submit" class="btn btn-primary w-100">
                                     Upgrade to {{ tier.name }}
@@ -63,7 +63,7 @@
             {% endfor %}
         </div>
 
-        <a href="/billing/" class="btn btn-outline-secondary">
+        <a href="{{ request.url_for('billing_index') }}" class="btn btn-outline-secondary">
             <i class="bi bi-arrow-left me-1"></i> Back to Billing
         </a>
     </div>

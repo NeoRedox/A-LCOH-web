@@ -17,7 +17,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from fastapi import APIRouter, Depends, Form, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
@@ -373,7 +373,6 @@ async def billing_upgrade_post(
     result = await db.execute(stmt)
     tier = result.scalar_one_or_none()
     if tier is None:
-        from fastapi import HTTPException
         raise HTTPException(status_code=404, detail=f"Tier '{tier_slug}' not found")
 
     settings = get_settings()

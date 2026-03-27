@@ -4,11 +4,14 @@ Validates model structure without requiring a live database.
 import uuid
 from datetime import datetime
 
-from app.models import Base, User, Session, Scenario, ScenarioStep, Job, Artifact
+from app.models import Base, User, Session, Scenario, ScenarioStep, Job, Artifact, Catalyst, Membrane
 
 
 def test_base_has_all_tables():
-    expected = {"users", "sessions", "scenarios", "scenario_steps", "jobs", "artifacts"}
+    expected = {
+        "users", "sessions", "scenarios", "scenario_steps", "jobs", "artifacts",
+        "catalysts", "membranes", "tiers", "subscriptions", "processed_webhook_events",
+    }
     actual = set(Base.metadata.tables.keys())
     assert expected == actual
 
@@ -17,7 +20,7 @@ def test_user_model_columns():
     cols = {c.name for c in User.__table__.columns}
     assert "email" in cols
     assert "password_hash" in cols
-    assert "plan_type" in cols
+    assert "plan_type" not in cols, "plan_type column was removed in billing migration"
     assert "is_active" in cols
 
 

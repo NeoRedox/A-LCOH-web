@@ -1,6 +1,7 @@
 services:
   lcoh-web:
     build: .
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir /app/app
     ports:
       - "6010:8000"
     environment:
@@ -8,12 +9,15 @@ services:
       - LCOH_REDIS_URL=redis://lcoh-redis:6379/0
       - LCOH_SECRET_KEY=dev-secret-key-change-in-prod
       - LCOH_ARTIFACTS_PATH=/data/artifacts
-      - LCOH_ENGINE_BASE_PATH=/app/base_refcode_doNotModify
+      - LCOH_ENGINE_BASE_PATH=/app/base_refcode
+      - LCOH_ENGINE_DATA_PATH=/app/engine_data
       - LCOH_DEBUG=true
     volumes:
       - ./app:/app/app
       - ./alembic:/app/alembic
-      - ./base_refcode_doNotModify:/app/base_refcode_doNotModify:ro
+      - ./tests:/app/tests
+      - ./base_refcode:/app/base_refcode:ro
+      - "./Model Database Input:/app/engine_data/Model Database Input:ro"
       - neoredox_apps_lcoh_artifacts:/data/artifacts
     networks:
       - neoredox_net
@@ -28,11 +32,14 @@ services:
       - LCOH_REDIS_URL=redis://lcoh-redis:6379/0
       - LCOH_SECRET_KEY=dev-secret-key-change-in-prod
       - LCOH_ARTIFACTS_PATH=/data/artifacts
-      - LCOH_ENGINE_BASE_PATH=/app/base_refcode_doNotModify
+      - LCOH_ENGINE_BASE_PATH=/app/base_refcode
+      - LCOH_ENGINE_DATA_PATH=/app/engine_data
     volumes:
       - ./app:/app/app
       - ./alembic:/app/alembic
-      - ./base_refcode_doNotModify:/app/base_refcode_doNotModify:ro
+      - ./tests:/app/tests
+      - ./base_refcode:/app/base_refcode:ro
+      - "./Model Database Input:/app/engine_data/Model Database Input:ro"
       - neoredox_apps_lcoh_artifacts:/data/artifacts
     networks:
       - neoredox_net

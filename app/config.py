@@ -13,6 +13,7 @@ class Settings:
     """Immutable application settings loaded from environment variables.
 
     # Cyclomatic complexity: 1 (no branching)
+    # Algorithmic complexity: O(1)
     """
 
     database_url: str = field(
@@ -45,6 +46,12 @@ class Settings:
             "/app/engine",
         )
     )
+    engine_data_path: str = field(
+        default_factory=lambda: os.environ.get(
+            "LCOH_ENGINE_DATA_PATH",
+            "",
+        )
+    )
     debug: bool = field(
         default_factory=lambda: os.environ.get(
             "LCOH_DEBUG",
@@ -56,11 +63,24 @@ class Settings:
             os.environ.get("LCOH_SESSION_MAX_AGE", "86400")
         )
     )
+    gateway_base_url: str = field(
+        default_factory=lambda: os.environ.get(
+            "LCOH_GATEWAY_BASE_URL",
+            "http://localhost:8080",
+        )
+    )
+    gateway_webhook_secret: str = field(
+        default_factory=lambda: os.environ.get(
+            "LCOH_GATEWAY_WEBHOOK_SECRET",
+            "dev-webhook-secret-change-in-production",
+        )
+    )
 
 
 def get_settings() -> Settings:
     """Return a Settings instance populated from the environment.
 
     # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
     """
     return Settings()

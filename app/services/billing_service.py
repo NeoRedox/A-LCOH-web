@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.subscription import Subscription
 from app.models.tier import Tier
 from app.models.user import User
-from app.services.gateway_client import CheckoutSession, MockGatewayClient
+from app.services.gateway_client import CheckoutSession, PaymentGatewayClient
 
 
 async def get_user_active_tier(db: AsyncSession, user_id: uuid.UUID) -> Optional[Tier]:
@@ -41,7 +41,7 @@ async def create_checkout(
     db: AsyncSession,
     user: User,
     tier: Tier,
-    gateway: MockGatewayClient,
+    gateway: PaymentGatewayClient,
     webhook_base_url: str,
     app_base_url: str,
 ) -> tuple[Subscription, CheckoutSession]:

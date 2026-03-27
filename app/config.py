@@ -88,7 +88,7 @@ class Settings:
         # Must be browser-reachable.
         default_factory=lambda: os.environ.get(
             "LCOH_APP_BASE_URL",
-            "http://10.27.43.53:6010",
+            "http://localhost:6010",
         )
     )
 

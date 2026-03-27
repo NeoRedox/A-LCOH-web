@@ -44,5 +44,6 @@ def test_mock_gateway_client_is_protocol_compatible() -> None:
     """MockGatewayClient satisfies the PaymentGatewayClient Protocol."""
     from app.services.gateway_client import PaymentGatewayClient
     client = MockGatewayClient(base_url="http://localhost", webhook_secret="s")
+    assert isinstance(client, PaymentGatewayClient)
     assert inspect.iscoroutinefunction(client.create_checkout_session)
     assert callable(client.verify_webhook_signature)

@@ -154,7 +154,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from sqlalchemy import DateTime, Text, func
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base
 
@@ -252,16 +252,30 @@ Inside upgrade(), after all create_table calls, add:
 ```python
 import uuid
 from datetime import datetime, timezone
+from sqlalchemy import text
 
+now = datetime.now(timezone.utc).isoformat()
 op.execute(
-    """
-    INSERT INTO tiers (id, slug, name, price_usd_month, rank,
-                       max_scenarios, max_runs_month, is_active,
-                       created_at, updated_at)
-    VALUES (%s, 'free', 'Free', 0, 0, 3, 10, true, %s, %s)
-    """,
-    (str(uuid.uuid4()), datetime.now(timezone.utc), datetime.now(timezone.utc)),
+    text(
+        "INSERT INTO tiers (id, slug, name, price_usd_month, rank, "
+        "max_scenarios, max_runs_month, is_active, created_at, updated_at) "
+        "VALUES (:id, 'free', 'Free', 0, 0, 3, 10, true, :now, :now)"
+    ),
+    {"id": str(uuid.uuid4()), "now": now},
 )
+```
+
+Also add the fallback `drop_column` call. If `--autogenerate` does not detect the `plan_type` removal (common when Alembic's comparison misses server_default changes), add this manually to `upgrade()`:
+
+```python
+# Manually add if autogenerate missed it:
+op.drop_column("users", "plan_type")
+```
+
+And in `downgrade()`:
+
+```python
+op.add_column("users", sa.Column("plan_type", sa.Text(), server_default="free", nullable=False))
 ```
 
 - [ ] **Step 4: Apply the migration**
@@ -547,9 +561,19 @@ gateway_webhook_secret: str = field(
     )
 )
 webhook_base_url: str = field(
+    # Internal URL where the gateway POSTs webhooks back to this app.
+    # Must be reachable from the mock_payments container.
     default_factory=lambda: os.environ.get(
         "LCOH_WEBHOOK_BASE_URL",
         "http://a_lcoh-lcoh-web-1:8000",
+    )
+)
+app_base_url: str = field(
+    # External URL shown to users in success/cancel redirects.
+    # Must be browser-reachable.
+    default_factory=lambda: os.environ.get(
+        "LCOH_APP_BASE_URL",
+        "http://10.27.43.53:6010",
     )
 )
 ```
@@ -560,6 +584,7 @@ webhook_base_url: str = field(
 - LCOH_GATEWAY_BASE_URL=http://mock-web:8000
 - LCOH_GATEWAY_WEBHOOK_SECRET=whsec_dev_secret_here
 - LCOH_WEBHOOK_BASE_URL=http://a_lcoh-lcoh-web-1:8000
+- LCOH_APP_BASE_URL=http://10.27.43.53:6010
 ```
 
 Also add `neoredox_net` to lcoh-web's networks (so it can reach mock-web):
@@ -694,7 +719,8 @@ async def create_checkout(
         status="pending",
     )
     db.add(subscription)
-    await db.flush()  # subscription.id is now assigned
+    await db.commit()  # MUST commit (not just flush) — webhook may arrive during gateway call
+    await db.refresh(subscription)  # reload id after commit
 
     checkout = await gateway.create_checkout_session(
         external_ref=str(subscription.id),
@@ -1155,7 +1181,7 @@ async def start_checkout(
         tier=tier,
         gateway=gateway,
         webhook_base_url=settings.webhook_base_url,
-        app_base_url=settings.webhook_base_url,
+        app_base_url=settings.app_base_url,
     )
     return RedirectResponse(url=checkout.checkout_url, status_code=303)
 
@@ -1444,7 +1470,7 @@ async def delete_tier(
 - [ ] **Step 3: Create `app/templates/admin/tier_list.html`**
 
 ```html
-{% extends "admin/layout.html" %}
+{% extends "layouts/base.html" %}
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h4>Subscription Tiers</h4>
@@ -1480,7 +1506,7 @@ async def delete_tier(
 - [ ] **Step 4: Create `app/templates/admin/tier_form.html`**
 
 ```html
-{% extends "admin/layout.html" %}
+{% extends "layouts/base.html" %}
 {% block content %}
 <h4>{% if is_new %}New Tier{% else %}Edit Tier: {{ tier.name }}{% endif %}</h4>
 <form method="post" action="/admin/tiers/save" class="mt-3">
@@ -1608,13 +1634,27 @@ docker compose -f docker-compose.dev.yml up -d lcoh-web
    → Create a "Pro" tier (slug=pro, rank=10, price=29)
 
 4. In A_LCOH, click "Upgrade to Pro"
-   → Should redirect to mock gateway checkout page
+   → Should redirect to mock gateway checkout page at http://10.27.43.53:6011/checkout/<id>
 
 5. In mock gateway, click "Confirm Payment"
    → Should redirect back to A_LCOH /billing/success
+   → Page should show "Payment confirmed!" (or "Processing..." if webhook not yet received)
 
 6. In mock gateway admin (/admin/)
-   → Should show the payment intent with status "approved" and a webhook log
+   → Payment intent should show status "approved"
+   → Webhook log should show http_status=200 (NOT 404 or 400)
+   → If http_status is 400: HMAC secret mismatch — verify LCOH_GATEWAY_WEBHOOK_SECRET
+     matches MOCK_GATEWAY_WEBHOOK_SECRET in both compose files
+   → If http_status is 404: billing router not included in main.py, or subscription
+     row not found — check Task 10 Step 1 was completed
+
+7. Verify A_LCOH processed the webhook:
+   → Refresh http://10.27.43.53:6010/billing/success
+   → Should show "Payment confirmed!" with active subscription
+   → Or query the DB directly:
+     docker compose -f docker-compose.dev.yml exec db_postgres psql -U lcoh_user lcoh_db \
+       -c "SELECT status FROM subscriptions ORDER BY created_at DESC LIMIT 1;"
+   → Expected: status = active
 ```
 
 - [ ] **Step 5: Final commit**

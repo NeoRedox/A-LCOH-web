@@ -107,6 +107,7 @@ services:
       - MOCK_ADMIN_USER=admin
       - MOCK_ADMIN_PASSWORD=devpassword
       - MOCK_DEBUG=true
+      - MOCK_BASE_URL=http://10.27.43.53:6011
     volumes:
       - ./app:/app/app
       - ./alembic:/app/alembic
@@ -143,6 +144,7 @@ networks:
 MOCK_DATABASE_URL=postgresql+asyncpg://mock_user:mock_pass@mock-db:5432/mock_db
 MOCK_SECRET_KEY=change-me-in-production
 MOCK_GATEWAY_WEBHOOK_SECRET=whsec_change_me
+MOCK_BASE_URL=http://10.27.43.53:6011
 MOCK_ADMIN_USER=admin
 MOCK_ADMIN_PASSWORD=change-me-in-production
 MOCK_DEBUG=false
@@ -200,6 +202,11 @@ class Settings:
     gateway_webhook_secret: str = field(
         default_factory=lambda: os.environ.get(
             "MOCK_GATEWAY_WEBHOOK_SECRET", "whsec_dev"
+        )
+    )
+    base_url: str = field(
+        default_factory=lambda: os.environ.get(
+            "MOCK_BASE_URL", "http://10.27.43.53:6011"
         )
     )
     admin_user: str = field(
@@ -927,10 +934,12 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
 from app.db import get_db
 from app.models.payment_intent import PaymentIntent
 
 router = APIRouter(prefix="/api/v1", tags=["api"])
+settings = get_settings()
 
 
 class CreateSessionRequest(BaseModel):
@@ -974,7 +983,7 @@ async def create_checkout_session(
 
     return {
         "session_id": str(intent.id),
-        "checkout_url": f"/checkout/{intent.id}",
+        "checkout_url": f"{settings.base_url}/checkout/{intent.id}",
     }
 
 
@@ -1552,14 +1561,24 @@ Expected: all tests pass
 - [ ] **Step 4: Smoke test the API**
 
 ```bash
-# Create a session
+# Create a session (webhook_url points at A_LCOH's webhook endpoint)
 curl -s -X POST http://10.27.43.53:6011/api/v1/checkout/sessions \
   -H "Content-Type: application/json" \
-  -d '{"external_ref":"test-001","amount_usd":29.00,"description":"Pro Plan","webhook_url":"http://httpbin.org/post","success_url":"http://example.com/success","cancel_url":"http://example.com/cancel","metadata":{}}' \
-  | python3 -c "import sys,json; d=json.load(sys.stdin); print('session_id:', d['session_id'])"
+  -d '{"external_ref":"test-001","amount_usd":29.00,"description":"Pro Plan","webhook_url":"http://a_lcoh-lcoh-web-1:8000/billing/webhook","success_url":"http://10.27.43.53:6010/billing/success","cancel_url":"http://10.27.43.53:6010/billing/cancel","metadata":{}}' \
+  | grep -o '"session_id":"[^"]*"'
 ```
 
-Expected: prints a session_id UUID
+Expected: prints `"session_id":"<uuid>"`
+
+Also verify the checkout URL is absolute:
+```bash
+curl -s -X POST http://10.27.43.53:6011/api/v1/checkout/sessions \
+  -H "Content-Type: application/json" \
+  -d '{"external_ref":"test-002","amount_usd":0,"description":"Test","webhook_url":"http://a_lcoh-lcoh-web-1:8000/billing/webhook","success_url":"http://10.27.43.53:6010/billing/success","cancel_url":"http://10.27.43.53:6010/billing/cancel","metadata":{}}' \
+  | grep -o '"checkout_url":"[^"]*"'
+```
+
+Expected: `"checkout_url":"http://10.27.43.53:6011/checkout/<uuid>"` (absolute URL)
 
 - [ ] **Step 5: Commit**
 

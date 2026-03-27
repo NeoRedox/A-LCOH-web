@@ -11,11 +11,13 @@ from __future__ import annotations
 import json
 import logging
 from datetime import datetime, timedelta, timezone
+from typing import Any
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
@@ -60,7 +62,7 @@ async def billing_webhook(
     7. Record ProcessedWebhookEvent and commit.
     8. Return {"ok": true}.
 
-    # Cyclomatic complexity: 8
+    # Cyclomatic complexity: 10
     # Algorithmic complexity: O(1) — fixed number of DB queries regardless of input size
     """
     raw_body: bytes = await request.body()
@@ -80,12 +82,15 @@ async def billing_webhook(
         return JSONResponse({"detail": "invalid signature"}, status_code=400)
 
     try:
-        payload: dict = json.loads(raw_body)
+        payload: dict[str, Any] = json.loads(raw_body)
     except (json.JSONDecodeError, ValueError) as exc:
         _logger.error("billing_webhook: failed to parse JSON body: %s", exc)
         return JSONResponse({"detail": "invalid JSON"}, status_code=400)
 
     event_id: str = payload.get("id", "")
+    if not event_id:
+        _logger.warning("webhook: missing event id in payload")
+        return JSONResponse({"error": "missing event id"}, status_code=400)
     event_type: str = payload.get("event", "")
     session_id: str = payload.get("session_id", "")
 
@@ -100,15 +105,30 @@ async def billing_webhook(
 
     # Dispatch on event type
     if event_type == _PAYMENT_SUCCEEDED:
-        await _handle_payment_succeeded(db, session_id, event_id)
+        early_response = await _handle_payment_succeeded(db, session_id, event_id)
+        if early_response is not None:
+            return early_response
     elif event_type in (_PAYMENT_CANCELLED, _PAYMENT_FAILED):
-        await _handle_payment_cancelled(db, session_id, event_id)
+        early_response = await _handle_payment_cancelled(db, session_id, event_id)
+        if early_response is not None:
+            return early_response
     else:
         _logger.info(
             "billing_webhook: unknown event_type=%s, recording as processed", event_type
         )
         await _record_processed_event(db, event_id)
-        await db.commit()
+        try:
+            await db.commit()
+        except IntegrityError:
+            await db.rollback()
+            _logger.info(
+                "webhook: event %s already processed (concurrent duplicate)", event_id
+            )
+        except Exception as exc:
+            _logger.error(
+                "webhook: db commit failed for event_id=%s: %s", event_id, exc
+            )
+            raise
 
     return JSONResponse({"ok": True})
 
@@ -117,12 +137,21 @@ async def _handle_payment_succeeded(
     db: AsyncSession,
     session_id: str,
     event_id: str,
-) -> None:
+) -> JSONResponse | None:
     """Activate subscription on payment.succeeded and persist the processed event.
 
-    # Cyclomatic complexity: 2
+    Returns a JSONResponse early if session_id is missing or on IntegrityError
+    (concurrent duplicate). Returns None on success.
+
+    # Cyclomatic complexity: 5
     # Algorithmic complexity: O(1)
     """
+    if not session_id:
+        _logger.warning(
+            "_handle_payment_succeeded: missing session_id for event_id=%s", event_id
+        )
+        return None
+
     subscription = await _fetch_subscription_by_gateway_ref(db, session_id)
     if subscription is None:
         _logger.warning(
@@ -130,27 +159,63 @@ async def _handle_payment_succeeded(
             session_id,
         )
         await _record_processed_event(db, event_id)
-        await db.commit()
-        return
+        try:
+            await db.commit()
+        except IntegrityError:
+            await db.rollback()
+            _logger.info(
+                "webhook: event %s already processed (concurrent duplicate)", event_id
+            )
+            return JSONResponse({"ok": True})
+        except Exception as exc:
+            _logger.error(
+                "webhook: db commit failed for event_id=%s session_id=%s: %s",
+                event_id, session_id, exc,
+            )
+            raise
+        return None
 
     subscription.status = "active"
     subscription.current_period_end = datetime.now(tz=timezone.utc) + timedelta(
         days=_SUBSCRIPTION_ACTIVE_DAYS
     )
     await _record_processed_event(db, event_id)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        _logger.info(
+            "webhook: event %s already processed (concurrent duplicate)", event_id
+        )
+        return JSONResponse({"ok": True})
+    except Exception as exc:
+        _logger.error(
+            "webhook: db commit failed for event_id=%s session_id=%s: %s",
+            event_id, session_id, exc,
+        )
+        raise
+    return None
 
 
 async def _handle_payment_cancelled(
     db: AsyncSession,
     session_id: str,
     event_id: str,
-) -> None:
+) -> JSONResponse | None:
     """Cancel subscription on payment.cancelled or payment.failed.
 
-    # Cyclomatic complexity: 2
+    Returns a JSONResponse early if session_id is missing or on IntegrityError
+    (concurrent duplicate). Returns None on success.
+
+    # Cyclomatic complexity: 5
     # Algorithmic complexity: O(1)
     """
+    if not session_id:
+        _logger.warning(
+            "_handle_payment_cancelled: missing session_id for event_id=%s", event_id
+        )
+        return None
+
     subscription = await _fetch_subscription_by_gateway_ref(db, session_id)
     if subscription is None:
         _logger.warning(
@@ -158,12 +223,39 @@ async def _handle_payment_cancelled(
             session_id,
         )
         await _record_processed_event(db, event_id)
-        await db.commit()
-        return
+        try:
+            await db.commit()
+        except IntegrityError:
+            await db.rollback()
+            _logger.info(
+                "webhook: event %s already processed (concurrent duplicate)", event_id
+            )
+            return JSONResponse({"ok": True})
+        except Exception as exc:
+            _logger.error(
+                "webhook: db commit failed for event_id=%s session_id=%s: %s",
+                event_id, session_id, exc,
+            )
+            raise
+        return None
 
     subscription.status = "cancelled"
     await _record_processed_event(db, event_id)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        _logger.info(
+            "webhook: event %s already processed (concurrent duplicate)", event_id
+        )
+        return JSONResponse({"ok": True})
+    except Exception as exc:
+        _logger.error(
+            "webhook: db commit failed for event_id=%s session_id=%s: %s",
+            event_id, session_id, exc,
+        )
+        raise
+    return None
 
 
 async def _fetch_subscription_by_gateway_ref(

@@ -12,7 +12,8 @@ import hashlib
 import hmac
 import json
 import uuid
-from typing import Any, AsyncGenerator
+from collections.abc import AsyncGenerator
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -21,6 +22,7 @@ from fastapi.testclient import TestClient
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.db import get_db
+from app.models.processed_webhook_event import ProcessedWebhookEvent
 from app.routers.billing import router as billing_router
 
 # ---------------------------------------------------------------------------
@@ -145,6 +147,11 @@ def test_webhook_valid_signature_payment_succeeded() -> None:
     assert mock_subscription.status == "active"
     assert mock_subscription.current_period_end is not None
     mock_db.commit.assert_awaited_once()
+    add_calls = mock_db.add.call_args_list
+    assert any(
+        isinstance(call.args[0], ProcessedWebhookEvent)
+        for call in add_calls
+    ), "ProcessedWebhookEvent should be staged via db.add"
 
 
 # ---------------------------------------------------------------------------
@@ -291,3 +298,8 @@ def test_webhook_payment_cancelled_sets_cancelled() -> None:
     assert response.json() == {"ok": True}
     assert mock_subscription.status == "cancelled"
     mock_db.commit.assert_awaited_once()
+    add_calls = mock_db.add.call_args_list
+    assert any(
+        isinstance(call.args[0], ProcessedWebhookEvent)
+        for call in add_calls
+    ), "ProcessedWebhookEvent should be staged via db.add"

@@ -33,15 +33,10 @@ app = FastAPI(
 )
 
 # ---------------------------------------------------------------------------
-# Middleware
+# Middleware  (registration order matters: last added = outermost = runs first)
 # ---------------------------------------------------------------------------
-app.add_middleware(
-    SessionMiddleware,
-    secret_key=settings.secret_key,
-    max_age=settings.session_max_age,
-)
 
-
+# 1. Registered first → innermost → runs after session is populated
 @app.middleware("http")
 async def inject_sidebar_context(request: Request, call_next):
     """Inject active_tier into request.state for sidebar rendering.
@@ -60,6 +55,14 @@ async def inject_sidebar_context(request: Request, call_next):
         except Exception:
             pass
     return await call_next(request)
+
+
+# 2. Registered second → outermost → runs first, populates request.session
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=settings.secret_key,
+    max_age=settings.session_max_age,
+)
 
 # ---------------------------------------------------------------------------
 # Static files & templates

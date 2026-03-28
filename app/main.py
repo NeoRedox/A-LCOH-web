@@ -12,8 +12,10 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import get_settings
+from app.db import async_session_factory
 from app.dependencies.auth import AuthRedirectError
 from app.dependencies.billing import InsufficientTierError
+from app.services.billing_service import get_user_active_tier
 from app.routers.account import router as account_router
 from app.routers.admin import router as admin_router
 from app.routers.auth import router as auth_router
@@ -38,6 +40,26 @@ app.add_middleware(
     secret_key=settings.secret_key,
     max_age=settings.session_max_age,
 )
+
+
+@app.middleware("http")
+async def inject_sidebar_context(request: Request, call_next):
+    """Inject active_tier into request.state for sidebar rendering.
+
+    # Cyclomatic complexity: 3
+    # Algorithmic complexity: O(1)
+    """
+    import uuid as _uuid
+    request.state.active_tier = None
+    user_id_str: str | None = request.session.get("user_id")
+    if user_id_str:
+        try:
+            user_id = _uuid.UUID(user_id_str)
+            async with async_session_factory() as db:
+                request.state.active_tier = await get_user_active_tier(db, user_id)
+        except Exception:
+            pass
+    return await call_next(request)
 
 # ---------------------------------------------------------------------------
 # Static files & templates

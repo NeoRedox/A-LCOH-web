@@ -8,33 +8,199 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link href="/static/css/app.css" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
-</head>
-<body class="bg-light">
-    <nav class="navbar navbar-expand-lg navbar-dark bg-dark mb-4">
-        <div class="container-fluid">
-            <a class="navbar-brand" href="/">LCOH Platform</a>
-            {% if user %}
-            <div class="d-flex align-items-center">
-                {% if user.is_admin %}
-                <a href="/admin" class="btn btn-outline-warning btn-sm me-3">
-                    <i class="bi bi-gear-fill"></i> Admin
-                </a>
-                {% endif %}
-                <a href="/account" class="text-light text-decoration-none me-3">{{ user.display_name or user.email }}</a>
-                <form method="post" action="/auth/logout" class="m-0">
-                    <button type="submit" class="btn btn-outline-light btn-sm">Logout</button>
-                </form>
-            </div>
-            {% endif %}
-        </div>
-    </nav>
+    <style>
+        {% if user %}
+        body { display: flex; min-height: 100vh; }
 
-    <div class="container-fluid">
-        {% block content %}{% endblock %}
+        #sidebar {
+            width: 220px;
+            min-width: 220px;
+            background: #1a1d21;
+            display: flex;
+            flex-direction: column;
+            transition: width 0.2s ease, min-width 0.2s ease;
+            overflow: hidden;
+            position: fixed;
+            top: 0; left: 0; bottom: 0;
+            z-index: 100;
+        }
+        #sidebar.collapsed {
+            width: 56px;
+            min-width: 56px;
+        }
+        #sidebar .sidebar-brand {
+            padding: 1rem;
+            color: #fff;
+            font-weight: 700;
+            font-size: 1rem;
+            white-space: nowrap;
+            border-bottom: 1px solid #2e3238;
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+        }
+        #sidebar .sidebar-brand .brand-text { transition: opacity 0.15s; }
+        #sidebar.collapsed .brand-text { opacity: 0; width: 0; overflow: hidden; }
+
+        #sidebar nav { flex: 1; padding: 0.5rem 0; }
+        #sidebar nav a {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            padding: 0.65rem 1rem;
+            color: #adb5bd;
+            text-decoration: none;
+            white-space: nowrap;
+            font-size: 0.9rem;
+            transition: background 0.15s, color 0.15s;
+        }
+        #sidebar nav a:hover, #sidebar nav a.active {
+            background: #2e3238;
+            color: #fff;
+        }
+        #sidebar nav a i { font-size: 1.1rem; min-width: 20px; text-align: center; }
+        #sidebar .nav-label { transition: opacity 0.15s; }
+        #sidebar.collapsed .nav-label { opacity: 0; width: 0; overflow: hidden; }
+
+        #sidebar .sidebar-footer {
+            border-top: 1px solid #2e3238;
+            padding: 0.75rem 1rem;
+        }
+        #sidebar .sidebar-footer a {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            color: #adb5bd;
+            text-decoration: none;
+            font-size: 0.85rem;
+            white-space: nowrap;
+        }
+        #sidebar .sidebar-footer a:hover { color: #fff; }
+        #sidebar .sidebar-footer .footer-name { transition: opacity 0.15s; }
+        #sidebar.collapsed .footer-name { opacity: 0; width: 0; overflow: hidden; }
+
+        #toggle-sidebar {
+            position: fixed;
+            top: 0.75rem;
+            left: 0.75rem;
+            z-index: 200;
+            background: transparent;
+            border: none;
+            color: #adb5bd;
+            font-size: 1.25rem;
+            line-height: 1;
+            cursor: pointer;
+            padding: 0.25rem 0.4rem;
+            border-radius: 4px;
+            transition: left 0.2s ease;
+        }
+        #toggle-sidebar:hover { color: #fff; background: #2e3238; }
+
+        #main-content {
+            margin-left: 220px;
+            flex: 1;
+            padding: 1.5rem;
+            transition: margin-left 0.2s ease;
+            min-width: 0;
+        }
+        body.sidebar-collapsed #main-content { margin-left: 56px; }
+
+        @media (max-width: 768px) {
+            #sidebar { width: 220px; left: -220px; }
+            #sidebar.mobile-open { left: 0; }
+            #main-content { margin-left: 0 !important; }
+            #toggle-sidebar { left: 0.75rem !important; color: #333; }
+        }
+        {% else %}
+        body { background: #f8f9fa; }
+        {% endif %}
+    </style>
+</head>
+<body>
+{% if user %}
+
+<button id="toggle-sidebar" title="Toggle sidebar"><i class="bi bi-list"></i></button>
+
+<div id="sidebar">
+    <div class="sidebar-brand">
+        <i class="bi bi-lightning-charge-fill text-warning"></i>
+        <span class="brand-text">LCOH Platform</span>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="https://unpkg.com/htmx.org@1.9.12"></script>
-    {% block extra_js %}{% endblock %}
+    <nav>
+        {% set is_paid = request.state.active_tier and request.state.active_tier.price_usd_month > 0 %}
+
+        {% if not is_paid %}
+        <a href="/scenarios/new" {% if request.url.path == '/scenarios/new' %}class="active"{% endif %}>
+            <i class="bi bi-plus-circle"></i>
+            <span class="nav-label">New Scenario</span>
+        </a>
+        {% else %}
+        <a href="/" {% if request.url.path == '/' %}class="active"{% endif %}>
+            <i class="bi bi-speedometer2"></i>
+            <span class="nav-label">Dashboard</span>
+        </a>
+        <a href="/catalysts" {% if request.url.path.startswith('/catalysts') %}class="active"{% endif %}>
+            <i class="bi bi-eyedropper"></i>
+            <span class="nav-label">Catalysts</span>
+        </a>
+        <a href="/membranes" {% if request.url.path.startswith('/membranes') %}class="active"{% endif %}>
+            <i class="bi bi-layers"></i>
+            <span class="nav-label">Membranes</span>
+        </a>
+        {% endif %}
+
+        {% if user.is_admin %}
+        <a href="/admin" {% if request.url.path.startswith('/admin') %}class="active"{% endif %}>
+            <i class="bi bi-gear"></i>
+            <span class="nav-label">Admin</span>
+        </a>
+        {% endif %}
+    </nav>
+
+    <div class="sidebar-footer">
+        <a href="/account">
+            <i class="bi bi-person-circle"></i>
+            <span class="footer-name">{{ user.display_name or user.email.split('@')[0] }}</span>
+        </a>
+    </div>
+</div>
+
+<div id="main-content">
+    {% block content %}{% endblock %}
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://unpkg.com/htmx.org@1.9.12"></script>
+<script>
+(function () {
+    const sidebar = document.getElementById('sidebar');
+    const body = document.body;
+    const isMobile = () => window.innerWidth <= 768;
+
+    const saved = localStorage.getItem('sidebarCollapsed');
+    if (!isMobile() && saved === 'true') {
+        sidebar.classList.add('collapsed');
+        body.classList.add('sidebar-collapsed');
+    }
+
+    document.getElementById('toggle-sidebar').addEventListener('click', function () {
+        if (isMobile()) {
+            sidebar.classList.toggle('mobile-open');
+        } else {
+            const collapsed = sidebar.classList.toggle('collapsed');
+            body.classList.toggle('sidebar-collapsed', collapsed);
+            localStorage.setItem('sidebarCollapsed', collapsed);
+        }
+    });
+})();
+</script>
+{% block extra_js %}{% endblock %}
+
+{% else %}
+<div class="container">
+    {% block content %}{% endblock %}
+</div>
+{% endif %}
 </body>
 </html>

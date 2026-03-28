@@ -14,6 +14,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from app.config import get_settings
 from app.dependencies.auth import AuthRedirectError
 from app.dependencies.billing import InsufficientTierError
+from app.routers.account import router as account_router
 from app.routers.admin import router as admin_router
 from app.routers.auth import router as auth_router
 from app.routers.billing import router as billing_router
@@ -104,6 +105,7 @@ async def generic_exception_handler(request: Request, exc: Exception) -> HTMLRes
 # ---------------------------------------------------------------------------
 # Routers
 # ---------------------------------------------------------------------------
+app.include_router(account_router)
 app.include_router(admin_router)
 app.include_router(auth_router)
 app.include_router(billing_router)

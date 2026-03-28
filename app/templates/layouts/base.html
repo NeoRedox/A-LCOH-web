@@ -15,7 +15,12 @@
             <a class="navbar-brand" href="/">LCOH Platform</a>
             {% if user %}
             <div class="d-flex align-items-center">
-                <span class="text-light me-3">{{ user.display_name or user.email }}</span>
+                {% if user.is_admin %}
+                <a href="/admin" class="btn btn-outline-warning btn-sm me-3">
+                    <i class="bi bi-gear-fill"></i> Admin
+                </a>
+                {% endif %}
+                <a href="/account" class="text-light text-decoration-none me-3">{{ user.display_name or user.email }}</a>
                 <form method="post" action="/auth/logout" class="m-0">
                     <button type="submit" class="btn btn-outline-light btn-sm">Logout</button>
                 </form>

@@ -1,0 +1,79 @@
+"""Account routes: user profile and subscription management.
+
+# Cyclomatic complexity annotations are included per function.
+# Algorithmic complexity annotations are included per function.
+"""
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, Form, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.future import select
+
+from app.db import get_db
+from app.dependencies.auth import get_current_user
+from app.models.subscription import Subscription
+from app.models.user import User
+from app.services.billing_service import cancel_subscription, get_user_active_tier
+
+router = APIRouter(prefix="/account", tags=["account"])
+templates = Jinja2Templates(directory="app/templates")
+
+
+@router.get("", response_class=HTMLResponse)
+async def account_page(
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> HTMLResponse:
+    """Render the user account page with profile and subscription info.
+
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    """
+    active_tier = await get_user_active_tier(db, user.id)
+    return templates.TemplateResponse(
+        "account/index.html",
+        {"request": request, "user": user, "active_tier": active_tier},
+    )
+
+
+@router.post("/profile", response_class=RedirectResponse, response_model=None)
+async def update_profile(
+    request: Request,
+    display_name: str = Form(None),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> RedirectResponse:
+    """Update the user's display name.
+
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    """
+    user.display_name = display_name or None
+    await db.commit()
+    return RedirectResponse(url=request.url_for("account_page"), status_code=303)
+
+
+@router.post("/cancel-subscription", response_class=RedirectResponse, response_model=None)
+async def cancel_subscription_route(
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> RedirectResponse:
+    """Cancel the user's active subscription.
+
+    # Cyclomatic complexity: 2
+    # Algorithmic complexity: O(1)
+    """
+    result = await db.execute(
+        select(Subscription).where(
+            Subscription.user_id == user.id,
+            Subscription.status == "active",
+        ).limit(1)
+    )
+    subscription = result.scalars().first()
+    if subscription is not None:
+        await cancel_subscription(db, subscription)
+    return RedirectResponse(url=request.url_for("account_page"), status_code=303)

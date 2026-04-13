@@ -225,6 +225,15 @@ async def view_step(
         ctx["catalysts"] = cat_rows
         ctx["membranes"] = mem_rows
 
+    # Steps 5 and 6 need membrane list for the optimization config modal
+    if step_number in (5, 6):
+        from app.models.membrane import Membrane as MembraneModel
+        from sqlalchemy import select as sa_select
+        mem_rows = (await db.execute(
+            sa_select(MembraneModel).order_by(MembraneModel.name)
+        )).scalars().all()
+        ctx["membranes"] = mem_rows
+
     return templates.TemplateResponse(template_name, ctx)
 
 

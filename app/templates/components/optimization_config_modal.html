@@ -1,0 +1,101 @@
+{# Optimization configuration modal.
+   Required context variables:
+     scenario_id  — UUID string of the current scenario
+     membranes    — list of Membrane ORM objects (each has .name)
+#}
+<div class="modal fade" id="optimizeModal" tabindex="-1" aria-labelledby="optimizeModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content" style="border-radius:var(--cc-radius-md); border:1px solid var(--cc-border);">
+            <div class="modal-header" style="border-bottom:1px solid var(--cc-border);">
+                <h5 class="modal-title" id="optimizeModalLabel" style="font-family:var(--cc-font-heading);">
+                    <i class="bi bi-lightning-fill me-2" style="color:var(--cc-primary);"></i>Optimizar planta
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="optimization-config-form" novalidate>
+
+                    {# ── Objective ───────────────────────────────── #}
+                    <div class="mb-4">
+                        <label class="form-label fw-semibold">Objetivo</label>
+                        <div class="d-flex flex-column gap-2">
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="objective"
+                                       id="obj-min-lcoh" value="min_lcoh" checked>
+                                <label class="form-check-label" for="obj-min-lcoh">
+                                    Minimizar LCOH (USD/kg)
+                                </label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="objective"
+                                       id="obj-max-nav" value="max_nav">
+                                <label class="form-check-label" for="obj-max-nav">
+                                    Maximizar NAV (MUS$)
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    {# ── Membrane candidates ─────────────────────── #}
+                    {% if membranes %}
+                    <div class="mb-4">
+                        <label class="form-label fw-semibold">Membranas candidatas</label>
+                        <div class="d-flex flex-column gap-2" style="max-height:160px; overflow-y:auto;">
+                            {% for m in membranes %}
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox"
+                                       name="membrane_candidates" value="{{ m.name }}"
+                                       id="mem-{{ loop.index }}" checked>
+                                <label class="form-check-label" for="mem-{{ loop.index }}">
+                                    {{ m.name }}
+                                </label>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    {# ── Pressure range ──────────────────────────── #}
+                    <div class="mb-4">
+                        <label class="form-label fw-semibold">Rango de presión</label>
+                        <div class="row g-3">
+                            <div class="col-6">
+                                <label for="pressure_min_bar" class="form-label form-label-sm text-muted">
+                                    Presión mín. (bar)
+                                </label>
+                                <input type="number" class="form-control form-control-sm"
+                                       id="pressure_min_bar" name="pressure_min_bar"
+                                       value="10" min="1" max="200" step="1" required>
+                            </div>
+                            <div class="col-6">
+                                <label for="pressure_max_bar" class="form-label form-label-sm text-muted">
+                                    Presión máx. (bar)
+                                </label>
+                                <input type="number" class="form-control form-control-sm"
+                                       id="pressure_max_bar" name="pressure_max_bar"
+                                       value="70" min="1" max="200" step="1" required>
+                            </div>
+                        </div>
+                    </div>
+
+                    {# ── Mesh points ─────────────────────────────── #}
+                    <div class="mb-2">
+                        <label for="mesh_points" class="form-label fw-semibold">Puntos de malla</label>
+                        <input type="number" class="form-control" id="mesh_points" name="mesh_points"
+                               value="11" min="5" max="20" step="1" required>
+                        <div class="form-text">Nº de puntos de geometría por combinación (5–20)</div>
+                    </div>
+
+                </form>
+            </div>
+            <div class="modal-footer" style="border-top:1px solid var(--cc-border);">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+                    Cancelar
+                </button>
+                <button type="button" class="btn btn-primary" id="btn-start-optimization">
+                    <i class="bi bi-lightning-fill me-1"></i>Iniciar optimización
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

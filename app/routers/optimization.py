@@ -8,7 +8,9 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import HTMLResponse
+from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -38,6 +40,7 @@ from app.tasks.run_optimization_case import run_optimization_case
 from app.worker import celery_app
 
 router = APIRouter(tags=["optimization"])
+templates = Jinja2Templates(directory="app/templates")
 
 # Fallback geometry/power constants used when step snapshots lack the key.
 # Domain basis: typical 3.5 MW PEM plant specs.
@@ -171,6 +174,48 @@ async def cancel_optimization(
     run.status = "failed"
     run.completed_at = datetime.now(timezone.utc)
     await db.commit()
+
+
+@router.get(
+    "/optimization/{run_id}/progress-partial",
+    response_class=HTMLResponse,
+)
+async def get_optimization_progress_partial(
+    request: Request,
+    run_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> HTMLResponse:
+    """Return HTML partial for optimization run progress (HTMX polling target).
+
+    Cyclomatic complexity: 4
+    Algorithmic complexity: O(1)
+    """
+    run = await get_optimization_run(db, run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Optimization run not found")
+    if run.scenario.user_id != user.id:
+        raise HTTPException(status_code=403, detail="Access denied")
+
+    best_so_far = None
+    if run.completed_cases > 0:
+        best = await select_best_case(db, run.id, run.objective)
+        if best:
+            best_so_far = {
+                "lcoh": float(best.lcoh_usd_per_kg) if best.lcoh_usd_per_kg else None,
+                "membrane": best.membrane_name,
+                "pressure_bar": float(best.cathode_pressure_bar),
+            }
+
+    return templates.TemplateResponse(
+        "components/optimization_progress.html",
+        {
+            "request": request,
+            "run": run,
+            "run_id": str(run_id),
+            "best_so_far": best_so_far,
+        },
+    )
 
 
 @router.post(

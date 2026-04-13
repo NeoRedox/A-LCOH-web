@@ -98,10 +98,10 @@ def run_optimization_case(self, case_id: str) -> None:
         executor = StepExecutor(engine_base_path=settings.engine_base_path)
         result = executor.run_step(5, inputs_by_step)
 
-        # Extract KPIs
-        lcoh_calc = result.output_summary.get("LCOH_calculation", {})
-        lcoh_value = lcoh_calc.get("LCOH_USD_per_kg")
-        nav_value = lcoh_calc.get("NAV_MUSD")
+        # Extract KPIs — output_summary is the flat extracted dict from
+        # output_extractor._extract_step5(), not the raw engine dict.
+        lcoh_value = result.output_summary.get("lcoh_usd_per_kg")
+        nav_value = result.output_summary.get("net_actual_value_musd")
 
         # Store results
         case.status = "completed"

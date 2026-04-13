@@ -44,10 +44,12 @@ def finalize_optimization_run(run_id: str) -> None:
         ).scalar_one()
 
         # Atomic idempotency gate: only the worker that transitions status from
-        # "pending" to "finalizing" should proceed. Any duplicate dispatch is a no-op.
+        # "running" to "finalizing" should proceed. Any duplicate dispatch is a no-op.
+        # Note: router sets status="running" immediately after creation, so the
+        # run is never in "pending" state when finalization is triggered.
         rows_updated = db.execute(
             update(OptimizationRun)
-            .where(OptimizationRun.id == run_uuid, OptimizationRun.status == "pending")
+            .where(OptimizationRun.id == run_uuid, OptimizationRun.status == "running")
             .values(status="finalizing")
         ).rowcount
         db.commit()
@@ -125,6 +127,13 @@ def finalize_optimization_run(run_id: str) -> None:
                 .values(status="failed", completed_at=datetime.now(timezone.utc))
             )
             db.commit()
+            # Ensure session-level counter is incremented even on finalization failure
+            # so the session run is not stuck waiting forever.
+            failed_run = db.execute(
+                select(OptimizationRun).where(OptimizationRun.id == run_uuid)
+            ).scalar_one_or_none()
+            if failed_run:
+                _check_session_run_complete(db, failed_run)
         except Exception:
             logger.exception("Failed to mark run %s as failed", run_id)
     finally:
@@ -181,7 +190,11 @@ def _promote_case_sync(
         (6, None, None),
     ]
 
-    stage_key_map = {1: None, 2: "stage_2", 3: "stage_3", 4: "stage_4", 5: "stage_5", 6: None}
+    # case.result_summary is the flat extracted step-5 output dict (from
+    # output_extractor._extract_step5). It has no stage_N sub-dicts.
+    # For steps 1-4 we copy the parent's output (geometry/design unchanged
+    # except the optimized overrides). Step 5 gets the case's own KPI summary.
+    step5_output: dict = result_summary  # flat: lcoh_usd_per_kg, contributions, etc.
 
     for step_num, parent_step, input_overrides in step_data:
         base_inputs = (parent_step.input_snapshot or {}) if parent_step else None
@@ -192,10 +205,12 @@ def _promote_case_sync(
         else:
             inputs = base_inputs
 
-        stage_key = stage_key_map.get(step_num)
-        output = result_summary.get(stage_key) if stage_key else (
-            parent_step.output_summary if parent_step else None
-        )
+        if step_num == 5:
+            output = step5_output
+        elif step_num == 6:
+            output = None
+        else:
+            output = parent_step.output_summary if parent_step else None
 
         db.add(ScenarioStep(
             scenario_id=new_scenario.id,
@@ -248,11 +263,12 @@ def finalize_session_optimization_run(session_run_id: str) -> None:
     try:
         # Atomic idempotency gate: guards against duplicate dispatch from
         # concurrent _check_session_run_complete calls.
+        # Note: router sets status="running" immediately, never stays "pending".
         rows_updated = db.execute(
             update(SessionOptimizationRun)
             .where(
                 SessionOptimizationRun.id == session_run_uuid,
-                SessionOptimizationRun.status == "pending",
+                SessionOptimizationRun.status == "running",
             )
             .values(status="finalizing")
         ).rowcount

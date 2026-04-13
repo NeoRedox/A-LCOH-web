@@ -92,6 +92,7 @@ async def start_scenario_optimization(
         db=db, scenario_id=scenario_id, config=config, mesh_points=mesh_points,
     )
     run.status = "running"
+    run.started_at = datetime.now(timezone.utc)
     await db.commit()
 
     for case in run.cases:
@@ -218,6 +219,7 @@ async def start_session_optimization(
         db=db, session_id=session_id, config=config, scenario_count=len(scenarios),
     )
     session_run.status = "running"
+    session_run.started_at = datetime.now(timezone.utc)
 
     runs_info = []
     mesh_gen = MeshGenerator()
@@ -252,6 +254,7 @@ async def start_session_optimization(
             session_run_id=session_run.id,
         )
         run.status = "running"
+        run.started_at = datetime.now(timezone.utc)
         await db.flush()
 
         for case in run.cases:

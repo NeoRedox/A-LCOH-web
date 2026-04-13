@@ -179,6 +179,10 @@ async def promote_case_to_scenario(
         committed_at=now,
     ))
 
+    # result_summary is the flat extracted step-5 output dict (from
+    # output_extractor._extract_step5). It has no stage_N sub-dicts.
+    # Steps 2-4 copy the parent's output. Step 5 gets the case's KPI summary.
+
     # Step 2: membrane + pressure from case
     p2 = parent_steps.get(2)
     step2_inputs = {**(p2.input_snapshot or {}),
@@ -188,7 +192,7 @@ async def promote_case_to_scenario(
     db.add(ScenarioStep(
         scenario_id=new_scenario.id, step_number=2, status="committed",
         input_snapshot=step2_inputs,
-        output_summary=result_summary.get("stage_2"),
+        output_summary=p2.output_summary if p2 else None,
         committed_at=now,
     ))
 
@@ -201,23 +205,24 @@ async def promote_case_to_scenario(
     db.add(ScenarioStep(
         scenario_id=new_scenario.id, step_number=3, status="committed",
         input_snapshot=step3_inputs,
-        output_summary=result_summary.get("stage_3"),
+        output_summary=p3.output_summary if p3 else None,
         committed_at=now,
     ))
 
-    # Step 4: CAPEX results
+    # Step 4: CAPEX — copy parent output (CAPEX structure unchanged)
+    p4 = parent_steps.get(4)
     db.add(ScenarioStep(
         scenario_id=new_scenario.id, step_number=4, status="committed",
-        output_summary=result_summary.get("stage_4"),
+        output_summary=p4.output_summary if p4 else None,
         committed_at=now,
     ))
 
-    # Step 5: economics — same inputs as parent, results from case
+    # Step 5: case's own KPI summary (flat extracted dict with lcoh_usd_per_kg, etc.)
     p5 = parent_steps.get(5)
     db.add(ScenarioStep(
         scenario_id=new_scenario.id, step_number=5, status="committed",
         input_snapshot=p5.input_snapshot if p5 else None,
-        output_summary=result_summary.get("stage_5"),
+        output_summary=result_summary,
         committed_at=now,
     ))
 

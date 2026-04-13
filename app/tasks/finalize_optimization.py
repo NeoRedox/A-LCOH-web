@@ -4,7 +4,7 @@ finalize_optimization_run: picks best case, promotes to Scenario (Module 1)
                            or delegates to session finalize (Module 2).
 finalize_session_optimization_run: picks global best across session sub-runs.
 
-Cyclomatic complexity: finalize_optimization_run=5, finalize_session=3
+Cyclomatic complexity: finalize_optimization_run=6, finalize_session=3
 Algorithmic complexity: O(1) per function (SQL queries do the work)
 """
 from __future__ import annotations
@@ -20,26 +20,19 @@ from app.models.optimization_run import OptimizationCase, OptimizationRun
 from app.models.scenario import Scenario
 from app.models.scenario_step import ScenarioStep
 from app.models.session_optimization import SessionOptimizationRun
+from app.tasks._sync_db import _get_sync_session
 from app.worker import celery_app
 
 logger = logging.getLogger(__name__)
 
-
-def _get_sync_session() -> SASession:
-    """Reuse the sync session factory from run_optimization_case.
-
-    Cyclomatic complexity: 1
-    Algorithmic complexity: O(1)
-    """
-    from app.tasks.run_optimization_case import _get_sync_session as _get
-    return _get()
+_PARTIAL_FAILURE_THRESHOLD: float = 0.5
 
 
 @celery_app.task(name="finalize_optimization_run")
 def finalize_optimization_run(run_id: str) -> None:
     """Finalize an optimization run: pick best, promote, clean up.
 
-    Cyclomatic complexity: 5
+    Cyclomatic complexity: 6
     Algorithmic complexity: O(1)
     """
     run_uuid = uuid.UUID(run_id)
@@ -50,6 +43,19 @@ def finalize_optimization_run(run_id: str) -> None:
             select(OptimizationRun).where(OptimizationRun.id == run_uuid)
         ).scalar_one()
 
+        # Atomic idempotency gate: only the worker that transitions status from
+        # "pending" to "finalizing" should proceed. Any duplicate dispatch is a no-op.
+        rows_updated = db.execute(
+            update(OptimizationRun)
+            .where(OptimizationRun.id == run_uuid, OptimizationRun.status == "pending")
+            .values(status="finalizing")
+        ).rowcount
+        db.commit()
+
+        if rows_updated == 0:
+            logger.info("Run %s already finalized or finalizing, skipping", run_id)
+            return
+
         if run.completed_cases == 0:
             run.status = "failed"
             run.completed_at = datetime.now(timezone.utc)
@@ -57,7 +63,7 @@ def finalize_optimization_run(run_id: str) -> None:
             _check_session_run_complete(db, run)
             return
 
-        if run.failed_cases > run.total_cases / 2:
+        if run.failed_cases > run.total_cases * _PARTIAL_FAILURE_THRESHOLD:
             run.status = "partial"
         else:
             run.status = "completed"
@@ -68,7 +74,7 @@ def finalize_optimization_run(run_id: str) -> None:
         else:
             order_col = OptimizationCase.lcoh_usd_per_kg.asc()
 
-        best_case: OptimizationCase = db.execute(
+        best_case: OptimizationCase | None = db.execute(
             select(OptimizationCase)
             .where(
                 OptimizationCase.run_id == run_uuid,
@@ -76,7 +82,14 @@ def finalize_optimization_run(run_id: str) -> None:
             )
             .order_by(order_col)
             .limit(1)
-        ).scalar_one()
+        ).scalar_one_or_none()
+
+        if best_case is None:
+            run.status = "failed"
+            run.completed_at = datetime.now(timezone.utc)
+            db.commit()
+            _check_session_run_complete(db, run)
+            return
 
         run.best_case_id = best_case.id
 
@@ -102,6 +115,15 @@ def finalize_optimization_run(run_id: str) -> None:
     except Exception:
         logger.exception("Failed to finalize optimization run %s", run_id)
         db.rollback()
+        try:
+            db.execute(
+                update(OptimizationRun)
+                .where(OptimizationRun.id == run_uuid)
+                .values(status="failed", completed_at=datetime.now(timezone.utc))
+            )
+            db.commit()
+        except Exception:
+            logger.exception("Failed to mark run %s as failed", run_id)
     finally:
         db.close()
 
@@ -113,7 +135,7 @@ def _promote_case_sync(
 ) -> Scenario:
     """Synchronous version of promote_case_to_scenario for Celery workers.
 
-    Cyclomatic complexity: 2
+    Cyclomatic complexity: 7
     Algorithmic complexity: O(1)
     """
     parent_steps = {
@@ -276,5 +298,16 @@ def finalize_session_optimization_run(session_run_id: str) -> None:
             "Failed to finalize session optimization run %s", session_run_id,
         )
         db.rollback()
+        try:
+            db.execute(
+                update(SessionOptimizationRun)
+                .where(SessionOptimizationRun.id == session_run_uuid)
+                .values(status="failed", completed_at=datetime.now(timezone.utc))
+            )
+            db.commit()
+        except Exception:
+            logger.exception(
+                "Failed to mark session run %s as failed", session_run_id,
+            )
     finally:
         db.close()

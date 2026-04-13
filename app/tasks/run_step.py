@@ -18,41 +18,18 @@ import logging
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import create_engine, select
-from sqlalchemy.orm import Session as SASession, sessionmaker
+from sqlalchemy import select
+from sqlalchemy.orm import Session as SASession
 
 from app.config import get_settings
 from app.engine.executor import StepExecutor
 from app.models.scenario_step import ScenarioStep
+from app.tasks._sync_db import _get_sync_session
 from app.worker import celery_app
 
 logger = logging.getLogger(__name__)
 
 _settings = get_settings()
-
-# Celery workers use synchronous SQLAlchemy — derive sync URL from async one.
-_sync_url: str = _settings.database_url.replace(
-    "postgresql+asyncpg", "postgresql+psycopg2"
-)
-
-# Lazy-initialised engine and session factory.  Created on first use so
-# that importing this module does not require psycopg2 at import time
-# (the web container only needs asyncpg).
-_sync_engine = None
-_SyncSession: sessionmaker[SASession] | None = None
-
-
-def _get_sync_session() -> SASession:
-    """Return a new synchronous DB session, lazily creating the engine.
-
-    Cyclomatic complexity: 2
-    Algorithmic complexity: O(1)
-    """
-    global _sync_engine, _SyncSession
-    if _SyncSession is None:
-        _sync_engine = create_engine(_sync_url)
-        _SyncSession = sessionmaker(bind=_sync_engine)
-    return _SyncSession()
 
 
 @celery_app.task(bind=True, name="run_step_task", max_retries=3, default_retry_delay=10)

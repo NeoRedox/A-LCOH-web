@@ -2,9 +2,6 @@
 
 Re-executes stages 1-5 with the case's membrane, pressure, and geometry
 parameters. Results are stored as KPIs in the OptimizationCase row.
-
-Cyclomatic complexity: run_optimization_case = 4
-Algorithmic complexity: O(T) where T is simulation hours until EOL
 """
 from __future__ import annotations
 
@@ -13,38 +10,16 @@ import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import select, update
-from sqlalchemy.orm import Session as SASession
 
-from app.config import get_settings
 from app.engine.executor import StepExecutor
 from app.models.optimization_run import OptimizationCase, OptimizationRun
 from app.models.scenario_step import ScenarioStep
+from app.tasks._sync_db import _get_sync_session
 from app.worker import celery_app
 
 logger = logging.getLogger(__name__)
 
-_settings = get_settings()
-_sync_url: str = _settings.database_url.replace(
-    "postgresql+asyncpg", "postgresql+psycopg2",
-)
-
-_sync_engine = None
-_SyncSession = None
-
-
-def _get_sync_session() -> SASession:
-    """Return a synchronous DB session for Celery workers.
-
-    Cyclomatic complexity: 2
-    Algorithmic complexity: O(1)
-    """
-    global _sync_engine, _SyncSession
-    if _SyncSession is None:
-        from sqlalchemy import create_engine
-        from sqlalchemy.orm import sessionmaker
-        _sync_engine = create_engine(_sync_url)
-        _SyncSession = sessionmaker(bind=_sync_engine)
-    return _SyncSession()
+_MAX_ERROR_MESSAGE_LEN: int = 2000
 
 
 @celery_app.task(
@@ -60,6 +35,9 @@ def run_optimization_case(self, case_id: str) -> None:
     Cyclomatic complexity: 4
     Algorithmic complexity: O(T) where T is simulation hours until EOL
     """
+    from app.config import get_settings
+    settings = get_settings()
+
     case_uuid = uuid.UUID(case_id)
     db = _get_sync_session()
 
@@ -108,12 +86,16 @@ def run_optimization_case(self, case_id: str) -> None:
             "n_trains": case.n_trains,
         }
 
+        # Step 4 (CAPEX): no user-configurable inputs — executor reads from
+        # CSV files at engine_base_path. Step 4 derives entirely from stage 3
+        # geometry output, so no input_snapshot is needed here.
+
         # Step 5: same as parent
         if parent_steps.get(5):
             inputs_by_step[5] = parent_steps[5].input_snapshot or {}
 
         # Execute pipeline through step 5
-        executor = StepExecutor(engine_base_path=_settings.engine_base_path)
+        executor = StepExecutor(engine_base_path=settings.engine_base_path)
         result = executor.run_step(5, inputs_by_step)
 
         # Extract KPIs
@@ -155,7 +137,7 @@ def run_optimization_case(self, case_id: str) -> None:
                 select(OptimizationCase).where(OptimizationCase.id == case_uuid)
             ).scalar_one()
             case_err.status = "failed"
-            case_err.error_message = str(exc)[:2000]
+            case_err.error_message = str(exc)[:_MAX_ERROR_MESSAGE_LEN]
             db.commit()
 
             db.execute(

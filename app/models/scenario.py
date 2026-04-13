@@ -15,6 +15,7 @@ from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
 if TYPE_CHECKING:
     from app.models.artifact import Artifact
     from app.models.job import Job
+    from app.models.optimization_run import OptimizationRun
     from app.models.scenario_step import ScenarioStep
     from app.models.session import Session
     from app.models.user import User
@@ -62,3 +63,7 @@ class Scenario(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # TODO 2026-03-10: Job relationship unused — Celery infrastructure not yet active
     jobs: Mapped[list[Job]] = relationship(back_populates="scenario")
     artifacts: Mapped[list[Artifact]] = relationship(back_populates="scenario")
+    optimization_runs: Mapped[list[OptimizationRun]] = relationship(
+        foreign_keys="[OptimizationRun.scenario_id]",
+        back_populates="scenario",
+    )

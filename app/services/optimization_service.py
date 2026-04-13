@@ -242,7 +242,10 @@ async def get_optimization_run(
     """
     stmt = (
         select(OptimizationRun)
-        .options(selectinload(OptimizationRun.cases))
+        .options(
+            selectinload(OptimizationRun.cases),
+            selectinload(OptimizationRun.scenario),
+        )
         .where(OptimizationRun.id == run_id)
     )
     result = await db.execute(stmt)

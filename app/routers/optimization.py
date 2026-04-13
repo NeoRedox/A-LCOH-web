@@ -32,9 +32,18 @@ from app.services.optimization_service import (
     create_optimization_run,
     create_session_optimization_run,
     get_optimization_run,
+    select_best_case,
 )
+from app.tasks.run_optimization_case import run_optimization_case
+from app.worker import celery_app
 
 router = APIRouter(tags=["optimization"])
+
+# Fallback geometry/power constants used when step snapshots lack the key.
+# Domain basis: typical 3.5 MW PEM plant specs.
+_DEFAULT_MAX_POWER_KW: float = 3500.0
+_DEFAULT_ELECTRODE_AREA_CM2: int = 1000
+_DEFAULT_N_CELLS_PER_STACK: int = 80
 
 
 @router.post(
@@ -72,7 +81,7 @@ async def start_scenario_optimization(
 
     step1 = await _get_step(db, scenario_id, 1)
     step1_output = step1.output_summary or {}
-    max_power_kw = step1_output.get("max_power_kw", 3500.0)
+    max_power_kw = step1_output.get("max_power_kw", _DEFAULT_MAX_POWER_KW)
 
     geometry_points = mesh_gen.generate(baseline, max_power_kw, config)
     mesh_points = mesh_gen.expand_full_mesh(
@@ -85,7 +94,6 @@ async def start_scenario_optimization(
     run.status = "running"
     await db.commit()
 
-    from app.tasks.run_optimization_case import run_optimization_case
     for case in run.cases:
         task = run_optimization_case.delay(str(case.id))
         case.celery_task_id = task.id
@@ -104,16 +112,17 @@ async def get_optimization_status(
 ) -> OptimizationStatusResponse:
     """Get optimization run status with progress info.
 
-    Cyclomatic complexity: 3
+    Cyclomatic complexity: 4
     Algorithmic complexity: O(1)
     """
     run = await get_optimization_run(db, run_id)
     if run is None:
         raise HTTPException(status_code=404, detail="Optimization run not found")
+    if run.scenario.user_id != user.id:
+        raise HTTPException(status_code=403, detail="Access denied")
 
     best_so_far = None
     if run.completed_cases > 0:
-        from app.services.optimization_service import select_best_case
         best = await select_best_case(db, run.id, run.objective)
         if best:
             best_so_far = {
@@ -122,6 +131,10 @@ async def get_optimization_status(
                 "pressure_bar": float(best.cathode_pressure_bar),
             }
 
+    # TODO 2026-04-13: estimated_remaining_s not yet implemented.
+    # Input: run.started_at, run.completed_cases, run.total_cases.
+    # Output: float seconds, computed as avg_case_duration * remaining_cases.
+    # Requires per-case timing data; no column exists on OptimizationCase yet.
     return OptimizationStatusResponse(
         status=run.status,
         total_cases=run.total_cases,
@@ -139,14 +152,15 @@ async def cancel_optimization(
 ) -> None:
     """Cancel a running optimization (revoke pending Celery tasks).
 
-    Cyclomatic complexity: 2
+    Cyclomatic complexity: 3
     Algorithmic complexity: O(N) where N is number of pending cases
     """
     run = await get_optimization_run(db, run_id)
     if run is None:
         raise HTTPException(status_code=404, detail="Optimization run not found")
+    if run.scenario.user_id != user.id:
+        raise HTTPException(status_code=403, detail="Access denied")
 
-    from app.worker import celery_app
     for case in run.cases:
         if case.status == "pending" and case.celery_task_id:
             celery_app.control.revoke(case.celery_task_id, terminate=False)
@@ -213,10 +227,17 @@ async def start_session_optimization(
         step1 = next((s for s in scenario.steps if s.step_number == 1), None)
 
         baseline = {
-            "baseline_electrode_area_cm2": (step3.input_snapshot or {}).get("electrode_area_cm2", 1000),
-            "baseline_n_cells_per_stack": (step3.input_snapshot or {}).get("n_cells_per_stack", 80),
+            "baseline_electrode_area_cm2": (step3.input_snapshot or {}).get(
+                "electrode_area_cm2", _DEFAULT_ELECTRODE_AREA_CM2,
+            ),
+            "baseline_n_cells_per_stack": (step3.input_snapshot or {}).get(
+                "n_cells_per_stack", _DEFAULT_N_CELLS_PER_STACK,
+            ),
         }
-        max_power_kw = (step1.output_summary or {}).get("max_power_kw", 3500.0) if step1 else 3500.0
+        max_power_kw = (
+            (step1.output_summary or {}).get("max_power_kw", _DEFAULT_MAX_POWER_KW)
+            if step1 else _DEFAULT_MAX_POWER_KW
+        )
 
         geometry_points = mesh_gen.generate(baseline, max_power_kw, config)
         mesh_points_list = mesh_gen.expand_full_mesh(
@@ -233,7 +254,6 @@ async def start_session_optimization(
         run.status = "running"
         await db.flush()
 
-        from app.tasks.run_optimization_case import run_optimization_case
         for case in run.cases:
             task = run_optimization_case.delay(str(case.id))
             case.celery_task_id = task.id

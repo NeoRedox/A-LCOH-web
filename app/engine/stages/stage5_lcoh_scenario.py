@@ -81,7 +81,8 @@ def run(
         )
         operation_time += 1
 
-        if operation_time > 10000:
+        max_simulation_hours = int(electrolyzer_lifetime_years * 8760)
+        if operation_time > max_simulation_hours:
             break
 
     # Yearly balances

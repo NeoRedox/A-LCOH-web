@@ -77,10 +77,8 @@ def run(
         record["Accumulated hydrogen generation (kg H2)"] = accumulated_hydrogen
         record["Accumulated electricity cost ($USD)"] = accumulated_cost
 
-    # Reference code uses accumulated cost * 365 (appears to be a bug using cost
-    # instead of hydrogen, but we replicate it as ground truth)
     bol_yearly_hydrogen_production = (
-        bol_list_of_dict[-1]["Accumulated electricity cost ($USD)"] * 365
+        bol_list_of_dict[-1]["Accumulated hydrogen generation (kg H2)"] * 365
     )
 
     return {

@@ -53,19 +53,42 @@ def test_stage5_uses_lifetime_based_bound() -> None:
 # ---------------------------------------------------------------------------
 
 def test_stage3_bol_uses_hydrogen_generation_not_cost() -> None:
-    """stage3 run() must NOT use 'Accumulated electricity cost' for BOL H2.
+    """stage3 run() bol_yearly_hydrogen_production must use H2 generation, not cost.
+
+    The bug: `bol_yearly_hydrogen_production = bol_list_of_dict[-1]
+        ["Accumulated electricity cost ($USD)"] * 365`
+    The fix: use `"Accumulated hydrogen generation (kg H2)"` instead.
+
+    We verify:
+    1. The assignment line does NOT pair 'bol_yearly_hydrogen_production' with
+       'Accumulated electricity cost' (checked via a combined pattern).
+    2. The assignment line DOES use 'Accumulated hydrogen generation (kg H2)'.
 
     Cyclomatic complexity: 1
     Algorithmic complexity: O(N) where N is length of source string
     """
+    import re
+
     source = inspect.getsource(stage3_module.run)
-    assert "Accumulated electricity cost" not in source, (
-        "BUG-03: stage3.run still uses 'Accumulated electricity cost' to compute "
-        "BOL yearly hydrogen production. Use 'Accumulated hydrogen generation (kg H2)' instead."
+
+    # The bug pattern: assigning bol_yearly_hydrogen_production from cost
+    bug_pattern = re.compile(
+        r"bol_yearly_hydrogen_production\s*=.*?Accumulated electricity cost",
+        re.DOTALL,
     )
-    assert "Accumulated hydrogen generation (kg H2)" in source, (
-        "BUG-03: stage3.run does not reference 'Accumulated hydrogen generation (kg H2)' "
-        "for the BOL yearly production calculation."
+    assert not bug_pattern.search(source), (
+        "BUG-03: stage3.run still derives 'bol_yearly_hydrogen_production' from "
+        "'Accumulated electricity cost'. Use 'Accumulated hydrogen generation (kg H2)' instead."
+    )
+
+    # The correct pattern: assignment must reference hydrogen generation
+    fix_pattern = re.compile(
+        r"bol_yearly_hydrogen_production\s*=.*?Accumulated hydrogen generation \(kg H2\)",
+        re.DOTALL,
+    )
+    assert fix_pattern.search(source), (
+        "BUG-03: stage3.run does not assign 'bol_yearly_hydrogen_production' from "
+        "'Accumulated hydrogen generation (kg H2)'."
     )
 
 

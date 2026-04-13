@@ -1,12 +1,16 @@
 """Celery task for executing simulation steps.
 
-Step 5 (LCOH scenario, ~60s) runs as an async Celery task.
-Steps 1-4 are fast (<2s) and run synchronously in the web process.
+STATUS: NOT CURRENTLY USED (2026-03-10)
+Step execution currently runs synchronously in the web process via
+asyncio.to_thread() in app/routers/wizard.py:run_step().
+This Celery-based approach is preserved for future migration to
+async worker execution when step runtimes exceed web request timeouts.
 
 Celery workers use synchronous SQLAlchemy (not async) since Celery
 does not natively support asyncio event loops.
 
-Cyclomatic complexity: run_step_task = 7
+Cyclomatic complexity: run_step_task = 5
+Algorithmic complexity: O(N) where N is the number of steps in the scenario
 """
 from __future__ import annotations
 
@@ -42,6 +46,7 @@ def _get_sync_session() -> SASession:
     """Return a new synchronous DB session, lazily creating the engine.
 
     Cyclomatic complexity: 2
+    Algorithmic complexity: O(1)
     """
     global _sync_engine, _SyncSession
     if _SyncSession is None:
@@ -54,7 +59,8 @@ def _get_sync_session() -> SASession:
 def run_step_task(self, scenario_id: str, step_number: int) -> dict:  # type: ignore[type-arg]
     """Execute a simulation step in a Celery worker.
 
-    Cyclomatic complexity: 7
+    Cyclomatic complexity: 6
+    Algorithmic complexity: O(N) where N is the number of steps in the scenario
 
     Args:
         scenario_id: UUID string of the scenario.
@@ -93,18 +99,14 @@ def run_step_task(self, scenario_id: str, step_number: int) -> dict:  # type: ig
 
         inputs_by_step: dict[int, dict] = {}  # type: ignore[type-arg]
         for s in all_steps:
-            if s.step_number < step_number and s.input_snapshot:
-                inputs_by_step[s.step_number] = s.input_snapshot
+            if s.step_number < step_number and s.committed_at is not None:
+                inputs_by_step[s.step_number] = s.input_snapshot or {}
         inputs_by_step[step_number] = step.input_draft or {}
 
         # Execute the engine
         executor = StepExecutor(engine_base_path=_settings.engine_base_path)
-        try:
-            result = executor.run_step(step_number, inputs_by_step)
-            output_summary: dict = result.output_summary  # type: ignore[type-arg]
-        except NotImplementedError:
-            # Engine not connected — don't retry, this is expected in dev
-            output_summary = {"status": "mock", "message": "Engine not yet connected"}
+        result = executor.run_step(step_number, inputs_by_step)
+        output_summary: dict = result.output_summary  # type: ignore[type-arg]
 
         # Persist success
         step.status = "ready_to_commit"
@@ -114,8 +116,6 @@ def run_step_task(self, scenario_id: str, step_number: int) -> dict:  # type: ig
 
         return {"status": "success", "output_summary": output_summary}
 
-    except NotImplementedError:
-        raise
     except Exception as exc:
         logger.exception(
             "Step %d failed for scenario %s", step_number, scenario_id

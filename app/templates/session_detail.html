@@ -1,77 +1,117 @@
 {% extends "layouts/base.html" %}
 
-{% block title %}{{ session.name }} — LCOH Platform{% endblock %}
+{% block title %}{{ session.name }} — Calicat{% endblock %}
+
+{% block breadcrumb %}
+<li><span class="separator">/</span></li>
+<li><a href="/">My sessions</a></li>
+<li><span class="separator">/</span></li>
+<li><span class="current">{{ session.name }}</span></li>
+{% endblock %}
 
 {% block content %}
-<div class="row">
-    <div class="col-md-8">
-        <nav aria-label="breadcrumb">
-            <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="/">Dashboard</a></li>
-                <li class="breadcrumb-item active">{{ session.name }}</li>
-            </ol>
-        </nav>
+{# ── Scenario limit error banner ───────────────────────────── #}
+{% if request.query_params.get('error') == 'scenario_limit' %}
+<div class="alert alert-warning d-flex align-items-center gap-3 mb-4">
+    <i class="bi bi-exclamation-triangle-fill fs-5 flex-shrink-0"></i>
+    <div>
+        <strong>Scenario limit reached</strong> — your plan allows up to
+        {{ request.query_params.get('limit') }} scenario{{ 's' if request.query_params.get('limit') != '1' else '' }}.
+        <a href="/billing/upgrade" class="fw-bold ms-1" style="color:var(--cc-primary);">Upgrade your plan →</a>
+    </div>
+</div>
+{% endif %}
 
-        <h2 class="mb-2">{{ session.name }}</h2>
+{# ── Session Header + Create Scenario ─────────────────────── #}
+<div class="d-flex align-items-start gap-4 mb-4 flex-wrap">
+    <div class="cc-welcome flex-shrink-0" style="min-width:220px;">
+        <h2>{{ session.name }}</h2>
         {% if session.description %}
-        <p class="text-muted mb-4">{{ session.description }}</p>
-        {% endif %}
-
-        <h4 class="mb-3">Scenarios</h4>
-
-        {% if scenarios %}
-        <div class="table-responsive">
-            <table class="table table-hover">
-                <thead>
-                    <tr>
-                        <th>Name</th>
-                        <th>Status</th>
-                        <th>Current Step</th>
-                        <th>LCOH (USD/kg)</th>
-                        <th>Created</th>
-                        <th></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for scenario in scenarios %}
-                    <tr>
-                        <td>{{ scenario.name or "Untitled" }}</td>
-                        <td><span class="badge bg-secondary">{{ scenario.status }}</span></td>
-                        <td>{{ scenario.current_step }}</td>
-                        <td>{{ scenario.final_lcoh_usd_per_kg or "—" }}</td>
-                        <td>{{ scenario.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
-                        <td>
-                            <a href="/scenarios/{{ scenario.id }}/steps/1" class="btn btn-sm btn-outline-primary">Open</a>
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
+        <p>{{ session.description }}</p>
         {% else %}
-        <div class="alert alert-info">
-            No scenarios yet. Create your first scenario to start the wizard.
-        </div>
+        <p>Manage and compare scenarios for this session.</p>
         {% endif %}
     </div>
 
-    <div class="col-md-4">
-        <div class="card">
-            <div class="card-header">Create Scenario</div>
-            <div class="card-body">
-                <form method="post" action="/sessions/{{ session.id }}/scenarios">
-                    <div class="mb-3">
-                        <label for="name" class="form-label">Scenario Name</label>
-                        <input type="text" class="form-control" id="name" name="name" required>
-                    </div>
-                    <div class="mb-3">
-                        <label for="description" class="form-label">Description (optional)</label>
-                        <textarea class="form-control" id="description" name="description" rows="3"></textarea>
-                    </div>
-                    <button type="submit" class="btn btn-primary w-100">Create Scenario</button>
-                </form>
-            </div>
+    {% set at_limit = request.query_params.get('error') == 'scenario_limit' %}
+    <div class="card card-feature flex-grow-1">
+        <div class="card-body">
+            <form method="post" action="/sessions/{{ session.id }}/scenarios" class="d-flex align-items-end gap-3 flex-wrap">
+                <div class="flex-grow-1" style="min-width:200px;">
+                    <label for="name" class="form-label">
+                        Scenario name <span style="color:var(--cc-danger)">*</span>
+                    </label>
+                    <input type="text" class="form-control" id="name" name="name"
+                           placeholder="e.g. 50MW PV — Baseline" required
+                           {% if at_limit %}disabled{% endif %}>
+                </div>
+                <div class="flex-grow-1" style="min-width:200px;">
+                    <label for="description" class="form-label">Description</label>
+                    <input type="text" class="form-control" id="description" name="description"
+                           placeholder="Optional" maxlength="200"
+                           {% if at_limit %}disabled{% endif %}>
+                </div>
+                <div class="flex-shrink-0">
+                    <button type="submit" class="btn btn-primary"
+                            style="white-space:nowrap; padding:10px 28px; font-size:1rem;"
+                            {% if at_limit %}disabled title="Upgrade your plan to add more scenarios"{% endif %}>
+                        Add scenario
+                    </button>
+                </div>
+            </form>
         </div>
     </div>
 </div>
+
+{# ── Scenarios List ────────────────────────────────────────── #}
+{% if scenarios %}
+<div class="d-flex justify-content-end mb-3">
+    <span style="font-size:1rem; color:var(--cc-secondary);">
+        <strong>{{ scenarios | length }}</strong> scenario{{ 's' if scenarios | length != 1 else '' }}
+    </span>
+</div>
+
+<div class="d-flex flex-column gap-3">
+    {% for scenario in scenarios %}
+    <div class="scenario-card">
+        <div class="flex-grow-1 min-width-0">
+            <div class="d-flex align-items-center gap-3 flex-wrap mb-1">
+                <h5 style="font-family:var(--cc-font-heading); font-size:1.125rem; margin:0; color:var(--cc-body-text);">
+                    {{ scenario.name or "Untitled Scenario" }}
+                </h5>
+                {% if scenario.status == 'finished' %}
+                <span class="badge" style="background:var(--cc-primary); color:#fff; border-radius:24px; padding:4px 12px;">Finished</span>
+                {% elif scenario.status == 'in_progress' %}
+                <span class="badge" style="background:var(--cc-secondary); color:#fff; border-radius:24px; padding:4px 12px;">In progress</span>
+                {% else %}
+                <span class="badge" style="background:var(--cc-border); color:var(--cc-secondary); border-radius:24px; padding:4px 12px;">{{ scenario.status }}</span>
+                {% endif %}
+            </div>
+            <div class="d-flex gap-4 flex-wrap" style="font-size:0.95rem; color:var(--cc-muted-2);">
+                <span>Step {{ scenario.current_step }} / 6</span>
+                {% if scenario.final_lcoh_usd_per_kg is not none %}
+                <span style="color:var(--cc-primary); font-weight:700;">
+                    LCOH: {{ "%.3f"|format(scenario.final_lcoh_usd_per_kg) }} USD/kg
+                </span>
+                {% endif %}
+                <span>{{ scenario.created_at.strftime('%m/%d/%Y') }}</span>
+            </div>
+            {% if scenario.description %}
+            <p style="font-size:0.9rem; color:var(--cc-muted-2); margin:4px 0 0;">{{ scenario.description }}</p>
+            {% endif %}
+        </div>
+        <a href="/scenarios/{{ scenario.id }}/steps/1" class="session-nav-btn session-nav-btn-primary flex-shrink-0" title="Open scenario">
+            <i class="bi bi-arrow-right"></i>
+        </a>
+    </div>
+    {% endfor %}
+</div>
+
+{% else %}
+<div class="cc-empty">
+    <i class="bi bi-clipboard2-data"></i>
+    <h5 style="font-family:var(--cc-font-heading); color:var(--cc-secondary);">No scenarios yet</h5>
+    <p style="font-size:0.95rem;">Create your first scenario above to start the wizard.</p>
+</div>
+{% endif %}
 {% endblock %}

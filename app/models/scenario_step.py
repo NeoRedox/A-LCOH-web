@@ -40,6 +40,7 @@ class ScenarioStep(UUIDPrimaryKeyMixin, Base):
     input_snapshot: Mapped[Optional[dict[str, Any]]] = mapped_column(JSONB, nullable=True)
     output_summary: Mapped[Optional[dict[str, Any]]] = mapped_column(JSONB, nullable=True)
     commit_hash: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # TODO 2026-03-10: engine_version_hash never populated — for reproducibility tracking
     engine_version_hash: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     started_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True

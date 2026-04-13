@@ -6,7 +6,25 @@
         <h4 class="mb-0">Step 6: Consolidation</h4>
     </div>
     <div class="card-body">
-        {% if step.status == 'locked' and not editing %}
+        {% if scenario.status == 'finished' %}
+        {# --- FINISHED SCENARIO: read-only, PDF download only --- #}
+        <div class="alert alert-success">
+            <i class="bi bi-check-circle-fill"></i>
+            Scenario complete. All steps are locked.
+        </div>
+
+        {% if step.output_summary %}
+        {% include "components/step_results_full.html" %}
+        {% endif %}
+
+        <div class="mt-4 d-flex gap-2">
+            <a href="/scenarios/{{ scenario.id }}/pdf"
+               class="btn btn-primary">
+                <i class="bi bi-file-earmark-pdf"></i> Download PDF Report
+            </a>
+        </div>
+
+        {% elif step.status == 'locked' and not editing %}
         <div class="alert alert-success d-flex justify-content-between align-items-center">
             <span><i class="bi bi-check-circle-fill"></i> This step is committed. Scenario complete.</span>
             <a href="/scenarios/{{ scenario_id }}/steps/{{ step_number }}?edit=1"
@@ -20,56 +38,29 @@
         </div>
         {% endif %}
 
-        {% if step.status != 'disabled' %}
+        {% if step.status != 'disabled' and scenario.status != 'finished' %}
         <div class="alert alert-info">
             <i class="bi bi-info-circle"></i> Consolidating results from all previous steps. No additional inputs required.
         </div>
 
         <form id="step-form">
-            {% if step.status not in ('locked', 'disabled') or editing %}
-            <div class="d-flex gap-2 mt-3">
-                <button type="button" class="btn btn-primary"
-                        hx-post="/scenarios/{{ scenario.id }}/steps/{{ step_number }}/run"
-                        hx-include="#step-form"
-                        hx-target="#step-results"
-                        hx-swap="innerHTML">
-                    Run Step
-                </button>
-                {% if editing %}
-                <a href="/scenarios/{{ scenario_id }}/steps/{{ step_number }}"
-                   class="btn btn-outline-secondary">
-                    Cancel
-                </a>
-                {% endif %}
-            </div>
-            {% else %}
-            {% include "components/edit_controls.html" %}
-            {% endif %}
+            {% include "components/run_controls.html" %}
         </form>
         <div id="step-results" class="step-results mt-3">
             {% if step.output_summary %}
-            <div class="card mt-3">
-                <div class="card-header">Consolidated Results</div>
-                <div class="card-body">
-                    <pre>{{ step.output_summary | tojson(indent=2) }}</pre>
-                </div>
-            </div>
+            {% include "components/step_results_full.html" %}
             {% if step.status == 'ready_to_commit' %}
             <form method="post" action="/scenarios/{{ scenario.id }}/steps/6/commit" class="mt-2">
-                <button type="submit" class="btn btn-success">Commit &amp; Finish</button>
+                <button type="submit" class="btn btn-success">
+                    <i class="bi bi-lock-fill"></i> Commit &amp; Finish Scenario
+                </button>
             </form>
             {% endif %}
             {% else %}
             <div class="text-muted mt-3">No results yet. Run the step to see consolidated results.</div>
             {% endif %}
         </div>
-
-        <div class="mt-4">
-            <button type="button" class="btn btn-outline-secondary" disabled title="Available in Phase 8">
-                <i class="bi bi-file-earmark-pdf"></i> Generate PDF Report
-            </button>
-        </div>
-        {% else %}
+        {% elif step.status == 'disabled' %}
         <div class="alert alert-secondary">
             This step is not available yet. Complete the previous steps first.
         </div>

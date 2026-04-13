@@ -5,6 +5,7 @@ caller.  The caller is responsible for committing or rolling back the
 transaction; functions here only ``flush`` when they need materialised state.
 
 Cyclomatic complexity annotations are included per function.
+Algorithmic complexity annotations are included per function.
 """
 from __future__ import annotations
 
@@ -40,6 +41,7 @@ async def get_step(
     """Get a specific step by scenario_id and step_number.
 
     Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
     """
     stmt = select(ScenarioStep).where(
         ScenarioStep.scenario_id == scenario_id,
@@ -62,6 +64,7 @@ async def save_input_draft(
     Raises ``ValueError`` if the step does not exist.
 
     Cyclomatic complexity: 3
+    # Algorithmic complexity: O(1)
     """
     step = await get_step(db, scenario_id, step_number)
     if step is None:
@@ -93,6 +96,7 @@ async def update_step_status(
     Raises ``ValueError`` if the step does not exist.
 
     Cyclomatic complexity: 3
+    # Algorithmic complexity: O(1)
     """
     step = await get_step(db, scenario_id, step_number)
     if step is None:
@@ -129,6 +133,7 @@ async def commit_step(
     Raises ``ValueError`` if the step does not exist.
 
     Cyclomatic complexity: 4
+    # Algorithmic complexity: O(1)
     """
     step = await get_step(db, scenario_id, step_number)
     if step is None:
@@ -136,8 +141,8 @@ async def commit_step(
             f"Step {step_number} not found for scenario {scenario_id}"
         )
 
-    # 1. Snapshot
-    step.input_snapshot = step.input_draft
+    # 1. Snapshot (default to empty dict for steps with no user inputs)
+    step.input_snapshot = step.input_draft if step.input_draft is not None else {}
 
     # 2. Hash
     serialised = json.dumps(step.input_snapshot, sort_keys=True)
@@ -151,7 +156,9 @@ async def commit_step(
     next_step_number = step_number + 1
     if next_step_number <= _MAX_STEP:
         next_step = await get_step(db, scenario_id, next_step_number)
-        if next_step is not None and next_step.status == _STATUS_DISABLED:
+        if next_step is not None and next_step.status in (
+            _STATUS_DISABLED, _STATUS_NEEDS_RERUN,
+        ):
             next_step.status = _STATUS_AVAILABLE
 
     await db.flush()
@@ -177,6 +184,7 @@ async def invalidate_subsequent_steps(
     - Marks artifacts as ``is_current = false``.
 
     Cyclomatic complexity: 4
+    # Algorithmic complexity: O(N) where N is the number of subsequent steps
     """
     stmt = (
         select(ScenarioStep)

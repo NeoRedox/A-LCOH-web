@@ -1,5 +1,5 @@
 {% extends "wizard/layout.html" %}
-{% import "components/charts.html" as charts %}
+{# charts imported via step_results_full.html #}
 
 {% block step_content %}
 <div class="card">
@@ -22,85 +22,68 @@
         {% endif %}
 
         {% if step.status != 'disabled' %}
-        <form id="step-form">
+        <form id="step-form" novalidate>
             <div class="row">
                 <div class="col-md-6 mb-3">
                     <label for="electrolyzer_lifetime_years" class="form-label">Electrolyzer Lifetime (years)</label>
                     <input type="number" class="form-control" id="electrolyzer_lifetime_years"
                            name="electrolyzer_lifetime_years"
-                           value="{{ draft.get('electrolyzer_lifetime_years', 25) }}"
-                           step="1" min="1"
+                           value="{{ draft.get('electrolyzer_lifetime_years', '') }}"
+                           placeholder="e.g. 25"
+                           step="1" min="1" max="100" required
                            {% if step.status == 'locked' and not editing %}disabled{% endif %}>
+                    <div class="invalid-feedback">Enter lifetime (1–100 years).</div>
                 </div>
                 <div class="col-md-6 mb-3">
                     <label for="stack_replacement_downtime_h" class="form-label">Stack Replacement Downtime (h)</label>
                     <input type="number" class="form-control" id="stack_replacement_downtime_h"
                            name="stack_replacement_downtime_h"
-                           value="{{ draft.get('stack_replacement_downtime_h', 48) }}"
-                           step="1" min="0"
+                           value="{{ draft.get('stack_replacement_downtime_h', '') }}"
+                           placeholder="e.g. 48"
+                           step="1" min="0" max="10000" required
                            {% if step.status == 'locked' and not editing %}disabled{% endif %}>
+                    <div class="invalid-feedback">Enter downtime (0–10000 h).</div>
                 </div>
             </div>
 
             <div class="row">
                 <div class="col-md-4 mb-3">
-                    <label for="selling_price_hydrogen_USD_per_kg" class="form-label">H2 Selling Price (USD/kg)</label>
+                    <label for="selling_price_hydrogen_USD_per_kg" class="form-label">H₂ Selling Price (USD/kg)</label>
                     <input type="number" class="form-control" id="selling_price_hydrogen_USD_per_kg"
                            name="selling_price_hydrogen_USD_per_kg"
-                           value="{{ draft.get('selling_price_hydrogen_USD_per_kg', 15) }}"
-                           step="any" min="0"
+                           value="{{ draft.get('selling_price_hydrogen_USD_per_kg', '') }}"
+                           placeholder="e.g. 15"
+                           step="any" min="0" required
                            {% if step.status == 'locked' and not editing %}disabled{% endif %}>
+                    <div class="invalid-feedback">Enter H₂ selling price (≥ 0).</div>
                 </div>
                 <div class="col-md-4 mb-3">
                     <label for="discount_rate" class="form-label">Discount Rate</label>
                     <input type="number" class="form-control" id="discount_rate"
                            name="discount_rate"
-                           value="{{ draft.get('discount_rate', 0.08) }}"
-                           step="0.01" min="0" max="1"
+                           value="{{ draft.get('discount_rate', '') }}"
+                           placeholder="e.g. 0.08"
+                           step="0.01" min="0" max="1" required
                            {% if step.status == 'locked' and not editing %}disabled{% endif %}>
+                    <div class="invalid-feedback">Enter discount rate (0–1).</div>
                 </div>
                 <div class="col-md-4 mb-3">
                     <label for="efficiency_degradation_percentage_of_EOL" class="form-label">Efficiency Degradation (% of EOL)</label>
                     <input type="number" class="form-control" id="efficiency_degradation_percentage_of_EOL"
                            name="efficiency_degradation_percentage_of_EOL"
-                           value="{{ draft.get('efficiency_degradation_percentage_of_EOL', 0.1) }}"
-                           step="0.01" min="0" max="1"
+                           value="{{ draft.get('efficiency_degradation_percentage_of_EOL', '') }}"
+                           placeholder="e.g. 0.1"
+                           step="0.01" min="0" max="1" required
                            {% if step.status == 'locked' and not editing %}disabled{% endif %}>
+                    <div class="invalid-feedback">Enter degradation percentage (0–1).</div>
                 </div>
             </div>
 
-            {% if step.status not in ('locked', 'disabled') or editing %}
-            <div class="d-flex gap-2 mt-3">
-                <button type="button" class="btn btn-outline-secondary"
-                        hx-post="/scenarios/{{ scenario.id }}/steps/{{ step_number }}/draft"
-                        hx-include="#step-form"
-                        hx-target="#draft-status"
-                        hx-swap="innerHTML">
-                    Save Draft
-                </button>
-                <button type="button" class="btn btn-primary"
-                        hx-post="/scenarios/{{ scenario.id }}/steps/{{ step_number }}/run"
-                        hx-include="#step-form"
-                        hx-target="#step-results"
-                        hx-swap="innerHTML">
-                    Run Step
-                </button>
-                {% if editing %}
-                <a href="/scenarios/{{ scenario_id }}/steps/{{ step_number }}"
-                   class="btn btn-outline-secondary">
-                    Cancel
-                </a>
-                {% endif %}
-            </div>
-            <div id="draft-status" class="mt-2"></div>
-            {% else %}
-            {% include "components/edit_controls.html" %}
-            {% endif %}
+            {% include "components/run_controls.html" %}
         </form>
         <div id="step-results" class="step-results mt-3">
-            {% include "components/step_results.html" %}
+            {% include "components/step_results_full.html" %}
         </div>
-        {{ charts.lcoh_breakdown_chart(step.output_summary) }}
         {% else %}
         <div class="alert alert-secondary">
             This step is not available yet. Complete the previous steps first.

@@ -6,10 +6,11 @@ and tracking them in the database.
 Volume path structure: ``{ARTIFACTS_PATH}/{scenario_id}/step_{n}/{filename}``
 
 Cyclomatic complexity:
-    save_artifact = 1
-    load_artifact = 2
-    load_artifact_by_type = 3
-    invalidate_artifacts = 2
+Algorithmic complexity:
+    save_artifact = CC 1, AC O(B) where B is the number of artifact bytes
+    load_artifact = CC 2, AC O(B) where B is the number of artifact bytes
+    load_artifact_by_type = CC 3, AC O(B) where B is the number of artifact bytes
+    invalidate_artifacts = CC 2, AC O(N) where N is the number of invalidated artifacts
 """
 from __future__ import annotations
 
@@ -30,6 +31,7 @@ def _artifact_dir(scenario_id: uuid.UUID, step_number: int) -> Path:
     """Build the filesystem path for a step's artifacts.
 
     Cyclomatic complexity: 1
+    Algorithmic complexity: O(1)
     """
     return Path(_settings.artifacts_path) / str(scenario_id) / f"step_{step_number}"
 
@@ -47,6 +49,7 @@ async def save_artifact(
     """Save artifact bytes to volume and create DB record.
 
     Cyclomatic complexity: 1
+    Algorithmic complexity: O(B) where B is the number of artifact bytes
 
     Args:
         db: Async database session.
@@ -94,6 +97,7 @@ async def load_artifact(
     """Load artifact metadata from DB and bytes from volume.
 
     Cyclomatic complexity: 2
+    Algorithmic complexity: O(B) where B is the number of artifact bytes
 
     Args:
         db: Async database session.
@@ -124,6 +128,7 @@ async def load_artifact_by_type(
     """Load the current artifact of a given type for a step.
 
     Cyclomatic complexity: 3
+    Algorithmic complexity: O(B) where B is the number of artifact bytes
 
     Args:
         db: Async database session.
@@ -171,6 +176,7 @@ async def invalidate_artifacts(
     """Mark artifacts from steps after *from_step* as not current.
 
     Cyclomatic complexity: 2
+    Algorithmic complexity: O(N) where N is the number of invalidated artifacts
 
     When a user re-runs or edits a step, all downstream artifacts become
     stale. This function sets ``is_current = False`` on those artifacts

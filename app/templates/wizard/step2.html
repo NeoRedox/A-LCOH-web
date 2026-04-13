@@ -1,5 +1,5 @@
 {% extends "wizard/layout.html" %}
-{% import "components/charts.html" as charts %}
+{# charts imported via step_results_full.html #}
 
 {% block step_content %}
 <div class="card">
@@ -22,46 +22,54 @@
         {% endif %}
 
         {% if step.status != 'disabled' %}
-        <form id="step-form">
+        <form id="step-form" novalidate>
             <div class="row">
                 <div class="col-md-6 mb-3">
-                    <label for="operating_temperature_C" class="form-label">Operating Temperature (C)</label>
+                    <label for="operating_temperature_C" class="form-label">Operating Temperature (°C)</label>
                     <input type="number" class="form-control" id="operating_temperature_C"
                            name="operating_temperature_C"
-                           value="{{ draft.get('operating_temperature_C', 60) }}"
-                           step="any"
+                           value="{{ draft.get('operating_temperature_C', '') }}"
+                           placeholder="e.g. 60"
+                           step="any" min="40" max="90" required
                            {% if step.status == 'locked' and not editing %}disabled{% endif %}>
+                    <div class="invalid-feedback">Enter a temperature between 40 and 90 °C.</div>
                 </div>
                 <div class="col-md-6 mb-3">
                     <label for="membrane_name" class="form-label">Membrane</label>
-                    <select class="form-select" id="membrane_name" name="membrane_name"
+                    <select class="form-select" id="membrane_name" name="membrane_name" required
                             {% if step.status == 'locked' and not editing %}disabled{% endif %}>
-                        {% set current_membrane = draft.get('membrane_name', 'Nafion 117') %}
-                        <option value="Nafion 115" {% if current_membrane == 'Nafion 115' %}selected{% endif %}>Nafion 115</option>
-                        <option value="Nafion 117" {% if current_membrane == 'Nafion 117' %}selected{% endif %}>Nafion 117</option>
-                        <option value="Gore 80" {% if current_membrane == 'Gore 80' %}selected{% endif %}>Gore 80</option>
+                        {% set current_membrane = draft.get('membrane_name', '') %}
+                        <option value="" disabled {% if not current_membrane %}selected{% endif %}>-- Select membrane --</option>
+                        {% for mem in membranes %}
+                        <option value="{{ mem.name }}" {% if current_membrane == mem.name %}selected{% endif %}>{{ mem.name }}</option>
+                        {% endfor %}
                     </select>
+                    <div class="invalid-feedback">Select a membrane.</div>
                 </div>
             </div>
 
             <div class="row">
                 <div class="col-md-6 mb-3">
                     <label for="catalyst_name" class="form-label">Catalyst</label>
-                    <select class="form-select" id="catalyst_name" name="catalyst_name"
+                    <select class="form-select" id="catalyst_name" name="catalyst_name" required
                             {% if step.status == 'locked' and not editing %}disabled{% endif %}>
-                        {% set current_catalyst = draft.get('catalyst_name', 'Iridium') %}
-                        <option value="Defended Iridium" {% if current_catalyst == 'Defended Iridium' %}selected{% endif %}>Defended Iridium</option>
-                        <option value="Iridium" {% if current_catalyst == 'Iridium' %}selected{% endif %}>Iridium</option>
-                        <option value="Ruthenium" {% if current_catalyst == 'Ruthenium' %}selected{% endif %}>Ruthenium</option>
+                        {% set current_catalyst = draft.get('catalyst_name', '') %}
+                        <option value="" disabled {% if not current_catalyst %}selected{% endif %}>-- Select catalyst --</option>
+                        {% for cat in catalysts %}
+                        <option value="{{ cat.name }}" {% if current_catalyst == cat.name %}selected{% endif %}>{{ cat.name }}</option>
+                        {% endfor %}
                     </select>
+                    <div class="invalid-feedback">Select a catalyst.</div>
                 </div>
                 <div class="col-md-6 mb-3">
-                    <label for="initial_loading_mg_per_cm2" class="form-label">Initial Loading (mg/cm2)</label>
+                    <label for="initial_loading_mg_per_cm2" class="form-label">Initial Loading (mg/cm²)</label>
                     <input type="number" class="form-control" id="initial_loading_mg_per_cm2"
                            name="initial_loading_mg_per_cm2"
-                           value="{{ draft.get('initial_loading_mg_per_cm2', 2) }}"
-                           step="any" min="0"
+                           value="{{ draft.get('initial_loading_mg_per_cm2', '') }}"
+                           placeholder="e.g. 2"
+                           step="any" min="0" max="10" required
                            {% if step.status == 'locked' and not editing %}disabled{% endif %}>
+                    <div class="invalid-feedback">Enter initial loading (0–10 mg/cm²).</div>
                 </div>
             </div>
 
@@ -70,53 +78,30 @@
                     <label for="cathode_pressure_bar" class="form-label">Cathode Pressure (bar)</label>
                     <input type="number" class="form-control" id="cathode_pressure_bar"
                            name="cathode_pressure_bar"
-                           value="{{ draft.get('cathode_pressure_bar', 30) }}"
-                           step="any" min="0"
+                           value="{{ draft.get('cathode_pressure_bar', '') }}"
+                           placeholder="e.g. 30"
+                           step="any" min="1" max="90" required
                            {% if step.status == 'locked' and not editing %}disabled{% endif %}>
+                    <div class="invalid-feedback">Enter cathode pressure (1–90 bar).</div>
                 </div>
                 <div class="col-md-6 mb-3">
                     <label for="add_recombination_catalyst" class="form-label">Add Recombination Catalyst</label>
-                    <select class="form-select" id="add_recombination_catalyst" name="add_recombination_catalyst"
+                    <select class="form-select" id="add_recombination_catalyst" name="add_recombination_catalyst" required
                             {% if step.status == 'locked' and not editing %}disabled{% endif %}>
-                        {% set current_recat = draft.get('add_recombination_catalyst', 'Yes') %}
+                        {% set current_recat = draft.get('add_recombination_catalyst', '') %}
+                        <option value="" disabled {% if not current_recat %}selected{% endif %}>-- Select --</option>
                         <option value="Yes" {% if current_recat == 'Yes' %}selected{% endif %}>Yes</option>
                         <option value="No" {% if current_recat == 'No' %}selected{% endif %}>No</option>
                     </select>
+                    <div class="invalid-feedback">Select Yes or No.</div>
                 </div>
             </div>
 
-            {% if step.status not in ('locked', 'disabled') or editing %}
-            <div class="d-flex gap-2 mt-3">
-                <button type="button" class="btn btn-outline-secondary"
-                        hx-post="/scenarios/{{ scenario.id }}/steps/{{ step_number }}/draft"
-                        hx-include="#step-form"
-                        hx-target="#draft-status"
-                        hx-swap="innerHTML">
-                    Save Draft
-                </button>
-                <button type="button" class="btn btn-primary"
-                        hx-post="/scenarios/{{ scenario.id }}/steps/{{ step_number }}/run"
-                        hx-include="#step-form"
-                        hx-target="#step-results"
-                        hx-swap="innerHTML">
-                    Run Step
-                </button>
-                {% if editing %}
-                <a href="/scenarios/{{ scenario_id }}/steps/{{ step_number }}"
-                   class="btn btn-outline-secondary">
-                    Cancel
-                </a>
-                {% endif %}
-            </div>
-            <div id="draft-status" class="mt-2"></div>
-            {% else %}
-            {% include "components/edit_controls.html" %}
-            {% endif %}
+            {% include "components/run_controls.html" %}
         </form>
         <div id="step-results" class="step-results mt-3">
-            {% include "components/step_results.html" %}
+            {% include "components/step_results_full.html" %}
         </div>
-        {{ charts.polarization_chart(step.output_summary) }}
         {% else %}
         <div class="alert alert-secondary">
             This step is not available yet. Complete the previous steps first.

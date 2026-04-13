@@ -26,15 +26,17 @@ class Scenario(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id"), nullable=False
     )
-    session_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("sessions.id"), nullable=False
+    session_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("sessions.id"), nullable=True
     )
     name: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(Text, server_default="draft", nullable=False)
     current_step: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
     method_version: Mapped[str] = mapped_column(Text, server_default="1.0.0", nullable=False)
+    # TODO 2026-03-10: Populate when running steps for reproducibility tracking
     engine_version_hash: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # TODO 2026-03-10: Supports scenario branching (not yet implemented). Remove if descoped.
     parent_scenario_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         UUID(as_uuid=True), ForeignKey("scenarios.id"), nullable=True
     )
@@ -51,11 +53,12 @@ class Scenario(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
     # Relationships
     user: Mapped[User] = relationship(back_populates="scenarios")
-    session: Mapped[Session] = relationship(back_populates="scenarios")
+    session: Mapped[Optional[Session]] = relationship(back_populates="scenarios")
     parent_scenario: Mapped[Optional[Scenario]] = relationship(
         remote_side="Scenario.id", back_populates="child_scenarios"
     )
     child_scenarios: Mapped[list[Scenario]] = relationship(back_populates="parent_scenario")
     steps: Mapped[list[ScenarioStep]] = relationship(back_populates="scenario")
+    # TODO 2026-03-10: Job relationship unused — Celery infrastructure not yet active
     jobs: Mapped[list[Job]] = relationship(back_populates="scenario")
     artifacts: Mapped[list[Artifact]] = relationship(back_populates="scenario")

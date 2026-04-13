@@ -1,17 +1,148 @@
-{# Receives: step (ScenarioStep), step_number, scenario_id #}
+{# Receives: step (ScenarioStep), step_number, scenario_id
+   Displays step results with proper formatting:
+   - Units in parentheses
+   - Thousands separator with comma
+   - Correct notation (kW, not KW)
+   - CAPEX (step 4) uses transposed horizontal layout
+
+   Cyclomatic complexity: 8
+   Algorithmic complexity: O(K) where K is number of output keys
+#}
+{# --- Units map: output_summary key → display label and unit --- #}
+{% set UNITS = {
+    'representative_length_h': ('Representative Length', 'h'),
+    'profile_time_interval_h': ('Time Interval', 'h'),
+    'max_power_kw': ('Max Power', 'kW'),
+    'avg_power_kw': ('Average Power', 'kW'),
+    'n_rows': ('Data Points', ''),
+    'membrane_name': ('Membrane', ''),
+    'membrane_thickness_cm': ('Membrane Thickness', 'cm'),
+    'membrane_temperature_K': ('Membrane Temperature', 'K'),
+    'catalyst_name': ('Catalyst', ''),
+    'catalyst_loading_mg_per_cm2': ('Catalyst Loading', 'mg/cm²'),
+    'catalyst_contact_resistance': ('Contact Resistance', 'ohm·cm²'),
+    'cathode_pressure_bar': ('Cathode Pressure', 'bar'),
+    'operating_temperature_K': ('Operating Temperature', 'K'),
+    'daily_h2_production_kg': ('Daily H₂ Production', 'kg/day'),
+    'daily_energy_consumption_kwh': ('Daily Energy Consumption', 'kWh/day'),
+    'daily_electricity_cost_usd': ('Daily Electricity Cost', 'USD/day'),
+    'avg_energy_per_kg_h2_kwh': ('Avg Energy per kg H₂', 'kWh/kg'),
+    'BOL_yearly_hydrogen_production': ('BOL Yearly H₂ Production', 'kg/year'),
+    'lcoh_usd_per_kg': ('LCOH', 'USD/kg'),
+    'eol_hours': ('EOL Hours Processed', 'h'),
+    'eol_lifetime_years': ('Stack Lifetime', 'years'),
+    'eol_membrane_thickness_um': ('EOL Membrane Thickness', 'µm'),
+    'eol_remaining_loading': ('EOL Remaining Loading', 'mg/cm²'),
+    'eol_final_hfr': ('EOL Final HFR', 'ohm·cm²'),
+    'first_year_h2_production_kg': ('First Year H₂ Production', 'kg/year'),
+    'h2_production_yearly_drop_kg': ('Yearly Production Drop', 'kg/year'),
+    'net_actual_value_musd': ('Net Actual Value', 'MUSD'),
+    'Electrolyzer_total_CAPEX_USD': ('Electrolyzer Total CAPEX', 'USD'),
+    'Installed_CAPEX_per_kW_USD': ('Installed CAPEX per kW', 'USD/kW'),
+    'Plant_capacity_kW': ('Plant Capacity', 'kW'),
+    'MEA_upfront_cost_per_cm2_USD': ('MEA Upfront Cost per cm²', 'USD/cm²'),
+    'MEA_replacement_cost_per_cm2_USD': ('MEA Replacement Cost per cm²', 'USD/cm²'),
+    'Complete_stack_cost_USD': ('Complete Stack Cost', 'USD'),
+    'Complete_stack_cost_per_kW_USD': ('Stack Cost per kW', 'USD/kW'),
+    'O_and_M_cost_per_year_USD': ('O&M Cost per Year', 'USD/year'),
+} %}
+
+{% if step.error_message %}
+<div class="alert alert-danger mt-3">
+    <i class="bi bi-x-circle-fill"></i> <strong>Error:</strong> {{ step.error_message }}
+</div>
+{% endif %}
 {% if step.output_summary %}
 <div class="card mt-3">
     <div class="card-header">Results</div>
     <div class="card-body">
-        <pre>{{ step.output_summary | tojson(indent=2) }}</pre>
+        {% if step_number == 4 %}
+        {# --- Step 4 CAPEX: transposed horizontal table --- #}
+        {% set s4 = step.output_summary %}
+        <div class="table-responsive">
+        <table class="table table-sm table-bordered mb-0 text-center">
+            <thead class="table-light">
+                <tr>
+                    <th>Plant Capacity</th>
+                    <th>Total CAPEX</th>
+                    <th>CAPEX/kW</th>
+                    <th>Stack Cost</th>
+                    <th>Stack/kW</th>
+                    <th>MEA Upfront/cm²</th>
+                    <th>MEA Replace/cm²</th>
+                    <th>O&M/year</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>{{ "{:,.0f}".format(s4.get('Plant_capacity_kW', 0)) }} (kW)</td>
+                    <td>{{ "{:,.0f}".format(s4.get('Electrolyzer_total_CAPEX_USD', 0)) }} (USD)</td>
+                    <td>{{ "{:,.0f}".format(s4.get('Installed_CAPEX_per_kW_USD', 0)) }} (USD/kW)</td>
+                    <td>{{ "{:,.0f}".format(s4.get('Complete_stack_cost_USD', 0)) }} (USD)</td>
+                    <td>{{ "{:,.0f}".format(s4.get('Complete_stack_cost_per_kW_USD', 0)) }} (USD/kW)</td>
+                    <td>{{ "{:,.4f}".format(s4.get('MEA_upfront_cost_per_cm2_USD', 0)) }} (USD/cm²)</td>
+                    <td>{{ "{:,.4f}".format(s4.get('MEA_replacement_cost_per_cm2_USD', 0)) }} (USD/cm²)</td>
+                    <td>{{ "{:,.0f}".format(s4.get('O_and_M_cost_per_year_USD', 0)) }} (USD/year)</td>
+                </tr>
+            </tbody>
+        </table>
+        </div>
+        {% else %}
+        {# --- Generic steps: vertical Parameter | Value (Unit) --- #}
+        <table class="table table-sm table-striped mb-0">
+            <thead><tr><th>Parameter</th><th>Value</th></tr></thead>
+            <tbody>
+                {% for key, value in step.output_summary.items() %}
+                {% if value is not mapping and value is not none
+                   and not key.startswith('chart_')
+                   and not key.startswith('table_')
+                   and key not in ('accumulated_data', 'membrane', 'catalyst', 'electrolysis_cell', 'contributions')
+                   and (value is string or value is number or value is boolean) %}
+                {% set meta = UNITS.get(key) %}
+                <tr>
+                    <td>{{ meta[0] if meta else key | replace('_', ' ') | title }}</td>
+                    <td>
+                        {% if value is number %}
+                            {% if value|abs >= 1000 %}
+                                {{ "{:,.0f}".format(value) }}
+                            {% elif value != 0 and value|abs < 0.0001 %}
+                                {{ "{:.6e}".format(value) }}
+                            {% elif value != 0 and value|abs < 0.01 %}
+                                {{ "{:,.4f}".format(value) }}
+                            {% else %}
+                                {{ "{:,.2f}".format(value) }}
+                            {% endif %}
+                            {% if meta and meta[1] %}<span class="text-muted ms-1">({{ meta[1] }})</span>{% endif %}
+                        {% else %}
+                            {{ value }}
+                            {% if meta and meta[1] %}<span class="text-muted ms-1">({{ meta[1] }})</span>{% endif %}
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endif %}
+                {% endfor %}
+                {# --- LCOH contributions inline (step 5) --- #}
+                {% if step.output_summary.get('contributions') %}
+                {% for cat, val in step.output_summary.contributions.items() %}
+                <tr>
+                    <td>{{ cat | replace('_', ' ') | title | replace('Lcoh Contribution', '') | replace('Oandm', 'O&M') | replace('Stackreposition', 'Stack Replacement') }} LCOH</td>
+                    <td>{{ "{:,.2f}".format(val) }} <span class="text-muted ms-1">(USD/kg)</span></td>
+                </tr>
+                {% endfor %}
+                {% endif %}
+            </tbody>
+        </table>
+        {% endif %}
     </div>
 </div>
 {% if step.status == 'ready_to_commit' %}
     {% if step.committed_at %}
     {# Re-commit: show modal trigger + modal together so HTMX delivers both #}
-    <button type="button" class="btn btn-warning mt-2" data-bs-toggle="modal" data-bs-target="#reCommitModal">
-        <i class="bi bi-exclamation-triangle"></i> Re-commit &amp; Invalidate subsequent steps
-    </button>
+    <div class="commit-action-wrapper">
+        <button type="button" class="btn btn-warning" data-bs-toggle="modal" data-bs-target="#reCommitModal">
+            <i class="bi bi-exclamation-triangle me-1"></i> Re-commit &amp; Invalidate subsequent steps
+        </button>
+    </div>
     <div class="modal fade" id="reCommitModal" tabindex="-1">
         <div class="modal-dialog">
             <div class="modal-content">
@@ -29,7 +160,7 @@
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
                     <form method="post" action="/scenarios/{{ scenario_id }}/steps/{{ step_number }}/commit" class="d-inline">
                         <button type="submit" class="btn btn-warning">
-                            <i class="bi bi-exclamation-triangle"></i> Re-commit &amp; Invalidate
+                            <i class="bi bi-exclamation-triangle me-1"></i> Re-commit &amp; Invalidate
                         </button>
                     </form>
                 </div>
@@ -38,9 +169,13 @@
     </div>
     {% else %}
     {# First commit: direct #}
-    <form method="post" action="/scenarios/{{ scenario_id }}/steps/{{ step.step_number }}/commit" class="mt-2">
-        <button type="submit" class="btn btn-success">Commit &amp; Next</button>
-    </form>
+    <div class="commit-action-wrapper">
+        <form method="post" action="/scenarios/{{ scenario_id }}/steps/{{ step.step_number }}/commit">
+            <button type="submit" class="btn btn-success">
+                <i class="bi bi-check-lg me-1"></i>Commit &amp; Next
+            </button>
+        </form>
+    </div>
     {% endif %}
 {% endif %}
 {% else %}

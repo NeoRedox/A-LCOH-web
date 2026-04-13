@@ -1,24 +1,32 @@
-{# stepper.html - receives steps (list of ScenarioStep) and current_step (int) #}
+{# stepper.html - receives steps (list of ScenarioStep), current_step (int), scenario_id #}
 {% macro render_stepper(steps, current_step, scenario_id) %}
-<ul class="stepper">
-    {% set step_labels = {1: "Power Profile", 2: "Cell Design", 3: "Plant Design", 4: "CAPEX", 5: "LCOH Scenario", 6: "Consolidation"} %}
+{% set step_labels = {1: "Power Profile", 2: "Cell Design", 3: "Plant Design", 4: "CAPEX", 5: "LCOH Scenario", 6: "Consolidation"} %}
+<ul class="cc-stepper">
     {% for step in steps|sort(attribute='step_number') %}
     <li class="{{ step.status }}{% if step.step_number == current_step %} active{% endif %}">
         {% if step.status == 'disabled' %}
-            <span class="text-muted">
-                {{ step.step_number }}. {{ step_labels[step.step_number] }}
-                <i class="bi bi-lock"></i>
+            <span>
+                <i class="bi bi-lock me-1" style="opacity:0.5;"></i>
+                {{ step_labels[step.step_number] }}
             </span>
         {% else %}
             <a href="/scenarios/{{ scenario_id }}/steps/{{ step.step_number }}">
-                {{ step.step_number }}. {{ step_labels[step.step_number] }}
-                {% if step.status == 'locked' %}<i class="bi bi-check-circle-fill text-success"></i>
-                {% elif step.status == 'running' %}<span class="spinner-border spinner-border-sm"></span>
-                {% elif step.status == 'error' %}<i class="bi bi-x-circle-fill text-danger"></i>
-                {% elif step.status == 'needs_rerun' %}<i class="bi bi-exclamation-triangle-fill text-warning"></i>
-                {% elif step.status == 'dirty' %}<i class="bi bi-pencil-fill text-purple"></i>
-                {% elif step.status == 'ready_to_commit' %}<i class="bi bi-check text-primary"></i>
-                {% endif %}
+                <span class="d-flex align-items-center justify-content-between gap-2">
+                    <span>{{ step_labels[step.step_number] }}</span>
+                    {% if step.status == 'locked' %}
+                    <i class="bi bi-check-circle-fill" style="color:#198754; flex-shrink:0;"></i>
+                    {% elif step.status == 'running' %}
+                    <span class="spinner-border spinner-border-sm" style="color:var(--cc-primary); flex-shrink:0;"></span>
+                    {% elif step.status == 'error' %}
+                    <i class="bi bi-x-circle-fill" style="color:var(--cc-danger); flex-shrink:0;"></i>
+                    {% elif step.status == 'needs_rerun' or step.status == 'needs-rerun' %}
+                    <i class="bi bi-exclamation-triangle-fill" style="color:#fd7e14; flex-shrink:0;"></i>
+                    {% elif step.status == 'dirty' %}
+                    <i class="bi bi-pencil-fill" style="color:#6f42c1; flex-shrink:0;"></i>
+                    {% elif step.status == 'ready_to_commit' %}
+                    <i class="bi bi-check-lg" style="color:var(--cc-primary); flex-shrink:0;"></i>
+                    {% endif %}
+                </span>
             </a>
         {% endif %}
     </li>

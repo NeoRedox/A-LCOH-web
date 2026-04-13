@@ -1,24 +1,28 @@
 """Wizard routes: step viewing, draft saving, execution, and committing.
 
 Cyclomatic complexity annotations are included per function.
+Algorithmic complexity annotations are included per function.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
 from datetime import datetime, timezone
+from functools import partial
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
+from sqlalchemy import select as sa_select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db
 from app.dependencies.auth import get_current_user
 from app.engine.executor import StepExecutor
 from app.models.user import User
-from app.services.scenario_service import get_scenario
+from app.services.scenario_service import count_user_runs_this_month, get_scenario
 from app.services.step_service import (
     commit_step,
     get_step,
@@ -30,6 +34,24 @@ from app.services.step_service import (
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["wizard"])
+
+
+def _htmx_error(message: str) -> HTMLResponse:
+    """Return an HTML error fragment for HTMX swap targets.
+
+    Uses status 200 so HTMX swaps the content instead of triggering
+    the htmx:responseError handler.
+
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    """
+    return HTMLResponse(
+        f'<div class="alert alert-danger mt-3">'
+        f'<i class="bi bi-x-circle-fill me-1"></i>'
+        f'<strong>Error:</strong> {message}'
+        f'</div>',
+        status_code=200,
+    )
 templates = Jinja2Templates(directory="app/templates")
 
 _STEP_TEMPLATES: dict[int, str] = {
@@ -50,11 +72,12 @@ async def _collect_form_data(request: Request) -> dict[str, Any]:
     Filters out empty string values to avoid storing blanks in the draft.
 
     # Cyclomatic complexity: 3
+    # Algorithmic complexity: O(F) where F is the number of form fields
     """
     form = await request.form()
     data: dict[str, Any] = {}
     for key, value in form.items():
-        if key == "scenario_id":
+        if key in ("scenario_id", "csv_file"):
             continue
         str_value = str(value).strip() if value else ""
         if str_value:
@@ -62,22 +85,46 @@ async def _collect_form_data(request: Request) -> dict[str, Any]:
     return data
 
 
+async def _load_step1_csv(
+    db: AsyncSession,
+    scenario_id: uuid.UUID,
+) -> bytes | None:
+    """Load the raw CSV uploaded during step 1 from stored artifacts.
+
+    Returns the CSV bytes if found, or None if no CSV artifact exists.
+
+    Cyclomatic complexity: 2
+    Algorithmic complexity: O(B) where B is the number of CSV bytes
+    """
+    from app.services.artifact_service import load_artifact_by_type
+
+    result = await load_artifact_by_type(db, scenario_id, 1, "csv")
+    if result is None:
+        logger.warning("Step 1 CSV artifact not found for scenario %s", scenario_id)
+        return None
+    return result[1]
+
+
 def _collect_prior_inputs(
     scenario_steps: list[Any],
     up_to_step: int,
 ) -> dict[int, dict[str, Any]]:
-    """Gather committed input_snapshot from all prior steps that have one.
+    """Gather committed input_snapshot from all prior steps.
 
     A step retains its ``input_snapshot`` even when its status changes to
-    'dirty' (user editing) or 'needs_rerun' (cascade invalidation).  We
-    collect from any prior step that has a snapshot, regardless of status.
+    'dirty' (user editing).  Steps without user inputs (e.g. step 4, 6)
+    may have ``input_snapshot = None``; these are included with an empty
+    dict so the executor validation does not reject them as missing.
+
+    Only committed steps (those with ``committed_at``) are included.
 
     # Cyclomatic complexity: 3
+    # Algorithmic complexity: O(N) where N is the number of steps in the scenario
     """
     inputs_by_step: dict[int, dict[str, Any]] = {}
     for s in scenario_steps:
-        if s.step_number < up_to_step and s.input_snapshot:
-            inputs_by_step[s.step_number] = s.input_snapshot
+        if s.step_number < up_to_step and s.committed_at is not None:
+            inputs_by_step[s.step_number] = s.input_snapshot or {}
     return inputs_by_step
 
 
@@ -95,20 +142,42 @@ async def view_step(
     Query params:
         edit: if 1, unlocks a locked step for editing.
 
-    # Cyclomatic complexity: 6
+    # Cyclomatic complexity: 8
+    # Algorithmic complexity: O(1)
     """
     if step_number < 1 or step_number > _MAX_STEP:
-        raise HTTPException(status_code=404, detail="Invalid step number")
+        return RedirectResponse(url="/", status_code=303)
 
     scenario = await get_scenario(db, scenario_id)
     if scenario is None or scenario.user_id != user.id:
-        raise HTTPException(status_code=404, detail="Scenario not found")
+        return RedirectResponse(url="/", status_code=303)
 
     step = await get_step(db, scenario_id, step_number)
     if step is None:
-        raise HTTPException(status_code=404, detail="Step not found")
+        return RedirectResponse(url="/", status_code=303)
 
-    editing = bool(edit) and step.status in ("locked", "dirty")
+    # Recover stuck 'running' steps: if a step has been running for over
+    # 5 minutes without producing output, something went wrong (container
+    # restart, timeout, uncaught error).  Reset to 'available' so the user
+    # can retry.
+    if step.status == "running" and step.started_at is not None:
+        elapsed = (datetime.now(timezone.utc) - step.started_at).total_seconds()
+        if elapsed > 30:  # 30 seconds
+            logger.warning(
+                "Step %d stuck in 'running' for %.0fs, resetting to available",
+                step_number, elapsed,
+            )
+            step.status = "available" if step.committed_at is None else "locked"
+            step.error_message = "Step timed out and was automatically reset. Please try again."
+            await db.commit()
+
+    # Finished scenarios cannot be edited
+    if scenario.status == "finished" and bool(edit):
+        return RedirectResponse(
+            url=f"/scenarios/{scenario_id}/steps/{step_number}", status_code=303
+        )
+
+    editing = bool(edit) and step.status in ("locked", "dirty") and scenario.status != "finished"
 
     # Cancel edit: when a dirty step is viewed without ?edit=1, restore
     # it to locked status.  The input_draft is preserved so the user can
@@ -130,20 +199,33 @@ async def view_step(
     else:
         draft = step.input_draft or {}
 
-    return templates.TemplateResponse(
-        template_name,
-        {
-            "request": request,
-            "user": user,
-            "scenario": scenario,
-            "steps": scenario.steps,
-            "step": step,
-            "step_number": step_number,
-            "scenario_id": scenario_id,
-            "draft": draft,
-            "editing": editing,
-        },
-    )
+    ctx: dict[str, Any] = {
+        "request": request,
+        "user": user,
+        "scenario": scenario,
+        "steps": scenario.steps,
+        "step": step,
+        "step_number": step_number,
+        "scenario_id": scenario_id,
+        "draft": draft,
+        "editing": editing,
+    }
+
+    # Step 2 needs DB-backed catalyst/membrane lists for dropdowns
+    if step_number == 2:
+        from app.models.catalyst import Catalyst as CatalystModel
+        from app.models.membrane import Membrane as MembraneModel
+        from sqlalchemy import select as sa_select
+        cat_rows = (await db.execute(
+            sa_select(CatalystModel).order_by(CatalystModel.name)
+        )).scalars().all()
+        mem_rows = (await db.execute(
+            sa_select(MembraneModel).order_by(MembraneModel.name)
+        )).scalars().all()
+        ctx["catalysts"] = cat_rows
+        ctx["membranes"] = mem_rows
+
+    return templates.TemplateResponse(template_name, ctx)
 
 
 @router.post("/scenarios/{scenario_id}/steps/{step_number}/draft")
@@ -157,10 +239,11 @@ async def save_draft(
     """Save form data as input_draft (HTMX endpoint).
 
     # Cyclomatic complexity: 3
+    # Algorithmic complexity: O(F) where F is the number of form fields
     """
     scenario = await get_scenario(db, scenario_id)
     if scenario is None or scenario.user_id != user.id:
-        raise HTTPException(status_code=404, detail="Scenario not found")
+        return _htmx_error("Scenario not found.")
 
     form_data = await _collect_form_data(request)
 
@@ -169,7 +252,7 @@ async def save_draft(
         await db.commit()
     except ValueError as exc:
         logger.error("Failed to save draft: %s", exc)
-        raise HTTPException(status_code=400, detail=str(exc))
+        return _htmx_error(str(exc))
 
     return HTMLResponse(
         '<div class="alert alert-success alert-dismissible fade show py-1 px-2" role="alert">'
@@ -189,28 +272,62 @@ async def run_step(
 ) -> HTMLResponse:
     """Execute a step and return results as HTMX partial.
 
-    Since the engine is not yet connected, this catches NotImplementedError
-    and returns a mock result for development purposes.
+    Runs the engine pipeline from stage 1 up to step_number, then
+    persists output summary and binary artifacts.
 
-    # Cyclomatic complexity: 5
+    # Cyclomatic complexity: 6
+    # Algorithmic complexity: O(N + F) where N is the number of steps and F is the number of form fields
     """
     scenario = await get_scenario(db, scenario_id)
     if scenario is None or scenario.user_id != user.id:
-        raise HTTPException(status_code=404, detail="Scenario not found")
+        return _htmx_error("Scenario not found.")
 
     step = await get_step(db, scenario_id, step_number)
     if step is None:
-        raise HTTPException(status_code=404, detail="Step not found")
+        return _htmx_error("Step not found.")
 
-    # Save the current form data as draft before running
+    # Guard: enforce max_runs_month tier limit
+    is_simulating = getattr(request.state, "is_simulating", False)
+    if not (user.is_admin and not is_simulating):
+        tier = request.state.active_tier
+        if tier and tier.max_runs_month is not None:
+            runs_this_month = await count_user_runs_this_month(db, user.id)
+            if runs_this_month >= tier.max_runs_month:
+                return _htmx_error(
+                    f"Monthly run limit reached ({tier.max_runs_month} runs). "
+                    f'<a href="/billing/upgrade" style="color:var(--cc-primary);">Upgrade your plan →</a>'
+                )
+
+    # Guard: reject if already running (prevents duplicate executions)
+    if step.status == "running":
+        return templates.TemplateResponse(
+            "components/step_results_full.html",
+            {
+                "request": request,
+                "step": step,
+                "step_number": step_number,
+                "scenario_id": scenario_id,
+            },
+        )
+
+    # Extract CSV file bytes if present (step 1 Customized profile)
+    csv_bytes: bytes | None = None
+    form = await request.form()
+    csv_upload = form.get("csv_file")
+    if csv_upload and hasattr(csv_upload, "read"):
+        csv_bytes = await csv_upload.read()
+
+    # Save the current form data as draft before running.
+    # Always save — even an empty dict for steps with no user inputs (e.g. 4, 6)
+    # so that commit_step copies a non-null input_snapshot.
     form_data = await _collect_form_data(request)
-    if form_data:
-        await save_input_draft(db, scenario_id, step_number, form_data)
+    await save_input_draft(db, scenario_id, step_number, form_data)
 
-    # Mark step as running
+    # Mark step as running (clear any previous error)
     now = datetime.now(timezone.utc)
     await update_step_status(
-        db, scenario_id, step_number, "running", started_at=now
+        db, scenario_id, step_number, "running",
+        started_at=now, error_message=None,
     )
     await db.commit()
 
@@ -218,24 +335,117 @@ async def run_step(
     inputs_by_step = _collect_prior_inputs(scenario.steps, step_number)
     inputs_by_step[step_number] = step.input_draft or {}
 
+    # When re-running the pipeline for step > 1, the engine re-executes
+    # stage 1 from scratch.  If step 1 used a Customized CSV profile,
+    # the original CSV must be loaded from the stored artifact because
+    # it is not part of the current request form.
+    if csv_bytes is None and step_number > 1:
+        step1_inputs = inputs_by_step.get(1, {})
+        if step1_inputs.get("used_power_profile") == "Customized":
+            csv_bytes = await _load_step1_csv(db, scenario_id)
+
+    # Inject DB-loaded catalyst/membrane data into step 2 inputs so the
+    # engine reads from DB instead of CSV files.
+    step2_inputs = inputs_by_step.get(2, {})
+    if step2_inputs.get("catalyst_name") and "_catalyst_db_data" not in step2_inputs:
+        from app.models.catalyst import Catalyst as CatalystModel
+        from app.models.membrane import Membrane as MembraneModel
+        cat_row = (await db.execute(
+            sa_select(CatalystModel).where(
+                CatalystModel.name == step2_inputs["catalyst_name"]
+            )
+        )).scalar_one_or_none()
+        if cat_row:
+            step2_inputs["_catalyst_db_data"] = {
+                "name": cat_row.name,
+                "exchange_current_298k": cat_row.exchange_current_298k,
+                "hfr_growth_constant": cat_row.hfr_growth_constant,
+                "initial_loading": cat_row.initial_loading,
+                "peak_dissolution": cat_row.peak_dissolution,
+                "contact_resistance": cat_row.contact_resistance,
+                "exchange_current_inf_60c": cat_row.exchange_current_inf_60c,
+                "potential_step_dissolution": cat_row.potential_step_dissolution,
+                "shutdown_degradation_factor": cat_row.shutdown_degradation_factor,
+            }
+    if step2_inputs.get("membrane_name") and "_membrane_db_data" not in step2_inputs:
+        from app.models.membrane import Membrane as MembraneModel
+        mem_row = (await db.execute(
+            sa_select(MembraneModel).where(
+                MembraneModel.name == step2_inputs["membrane_name"]
+            )
+        )).scalar_one_or_none()
+        if mem_row:
+            step2_inputs["_membrane_db_data"] = {
+                "name": mem_row.name,
+                "initial_thickness_cm": mem_row.initial_thickness_cm,
+                "density_g_per_cm3": mem_row.density_g_per_cm3,
+                "frr_data": mem_row.frr_data,
+            }
+    inputs_by_step[2] = step2_inputs
+
     # Attempt to run the engine
     try:
         from app.config import get_settings
+        from app.services.artifact_service import save_artifact
 
         settings = get_settings()
         executor = StepExecutor(engine_base_path=settings.engine_base_path)
-        result = executor.run_step(step_number, inputs_by_step)
-        output_summary = result.output_summary
-    except NotImplementedError:
-        # Engine not yet connected: return mock result for development
-        logger.info(
-            "Engine not implemented for step %d, using mock result",
-            step_number,
+        # Run synchronous engine in thread pool to avoid blocking the event loop
+        result = await asyncio.to_thread(
+            executor.run_step, step_number, inputs_by_step,
+            csv_bytes=csv_bytes,
         )
-        output_summary = {
-            "status": "mock",
-            "message": "Engine not yet connected",
-        }
+        output_summary = result.output_summary
+
+        # Persist binary artifacts (parquet, json, etc.)
+        for filename, data in result.artifacts.items():
+            artifact_type = filename.rsplit(".", 1)[-1] if "." in filename else "bin"
+            await save_artifact(
+                db,
+                scenario_id,
+                step.id,
+                step_number,
+                filename,
+                data,
+                artifact_type=artifact_type,
+            )
+
+        # Persist the raw CSV so subsequent steps can replay stage 1
+        if step_number == 1 and csv_bytes is not None:
+            step1_obj = await get_step(db, scenario_id, 1)
+            await save_artifact(
+                db, scenario_id, step1_obj.id, 1,
+                "uploaded_profile.csv", csv_bytes,
+                artifact_type="csv",
+                content_type="text/csv",
+            )
+    except (ValueError, RuntimeError, KeyError, TypeError) as exc:
+        # Validation or engine error — reset step and return error partial.
+        logger.error("Engine error for step %d: %s", step_number, exc, exc_info=True)
+        if isinstance(exc, KeyError):
+            exc = ValueError(f"Missing required field: {exc}. Please fill in all fields.")
+        try:
+            await db.rollback()
+            await update_step_status(
+                db, scenario_id, step_number, "error",
+                error_message=str(exc), ended_at=datetime.now(timezone.utc),
+            )
+            await db.commit()
+        except Exception as db_exc:
+            logger.error("Failed to update step status after error: %s", db_exc)
+            await db.rollback()
+        step = await get_step(db, scenario_id, step_number)
+        if step is None:
+            return _htmx_error("Step not found after error reset.")
+        return templates.TemplateResponse(
+            "components/step_results_full.html",
+            {
+                "request": request,
+                "step": step,
+                "step_number": step_number,
+                "scenario_id": scenario_id,
+            },
+        )
 
     # Update step with results
     ended = datetime.now(timezone.utc)
@@ -253,7 +463,7 @@ async def run_step(
     step = await get_step(db, scenario_id, step_number)
 
     return templates.TemplateResponse(
-        "components/step_results.html",
+        "components/step_results_full.html",
         {
             "request": request,
             "step": step,
@@ -276,14 +486,22 @@ async def commit_step_route(
     If the step was previously locked (re-commit), invalidate subsequent steps.
 
     # Cyclomatic complexity: 4
+    # Algorithmic complexity: O(N) where N is the number of subsequent steps
     """
     scenario = await get_scenario(db, scenario_id)
     if scenario is None or scenario.user_id != user.id:
-        raise HTTPException(status_code=404, detail="Scenario not found")
+        return RedirectResponse(url="/?error=not_found", status_code=303)
 
     current_step = await get_step(db, scenario_id, step_number)
     if current_step is None:
-        raise HTTPException(status_code=404, detail="Step not found")
+        return RedirectResponse(url="/?error=not_found", status_code=303)
+
+    # Only allow commit if the step has been executed successfully
+    if current_step.status != "ready_to_commit":
+        return RedirectResponse(
+            url=f"/scenarios/{scenario_id}/steps/{step_number}?error=step_not_ready",
+            status_code=303,
+        )
 
     # Detect re-commit: if the step was previously committed (has a
     # committed_at timestamp), subsequent steps must be invalidated.
@@ -295,10 +513,43 @@ async def commit_step_route(
         await commit_step(db, scenario_id, step_number)
     except ValueError as exc:
         logger.error("Failed to commit step: %s", exc)
-        raise HTTPException(status_code=400, detail=str(exc))
+        return RedirectResponse(
+            url=f"/scenarios/{scenario_id}/steps/{step_number}?error=commit_failed",
+            status_code=303,
+        )
+
+    # Track highest committed step
+    if step_number > scenario.current_step:
+        scenario.current_step = step_number
 
     if is_recommit:
         await invalidate_subsequent_steps(db, scenario_id, step_number)
+
+    # When step 6 is committed, lock the entire scenario
+    if step_number == _MAX_STEP:
+        scenario.status = "finished"
+        scenario.finished_at = datetime.now(timezone.utc)
+
+        # Populate KPI columns from step outputs
+        step3 = await get_step(db, scenario_id, 3)
+        if step3 and step3.output_summary:
+            h2_raw = step3.output_summary.get("BOL_yearly_hydrogen_production")
+            if h2_raw is not None:
+                scenario.final_h2_kg_per_year = float(h2_raw)
+
+        step4 = await get_step(db, scenario_id, 4)
+        if step4 and step4.output_summary:
+            installed = step4.output_summary.get("Plant_installed_cost", {})
+            capex_raw = installed.get("Electrolyzer_total_capex")
+            if capex_raw is not None:
+                scenario.final_capex_usd = float(capex_raw)
+
+        step5 = await get_step(db, scenario_id, 5)
+        if step5 and step5.output_summary:
+            summary = step5.output_summary
+            scenario.final_lcoh_usd_per_kg = summary.get("lcoh_usd_per_kg")
+            # TODO 2026-03-10: final_efficiency_kwh_per_kg — engine does not yet
+            # expose a single efficiency metric; derive once output schema is extended.
 
     await db.commit()
 
@@ -320,14 +571,15 @@ async def step_status(
     """Polling endpoint to check step status (for async execution).
 
     # Cyclomatic complexity: 3
+    # Algorithmic complexity: O(1)
     """
     scenario = await get_scenario(db, scenario_id)
     if scenario is None or scenario.user_id != user.id:
-        raise HTTPException(status_code=404, detail="Scenario not found")
+        return {"step_number": step_number, "status": "error", "output_summary": None, "error_message": "Scenario not found"}
 
     step = await get_step(db, scenario_id, step_number)
     if step is None:
-        raise HTTPException(status_code=404, detail="Step not found")
+        return {"step_number": step_number, "status": "error", "output_summary": None, "error_message": "Step not found"}
 
     return {
         "step_number": step.step_number,
@@ -347,18 +599,22 @@ async def download_pdf(
     """Generate and download PDF report for a scenario.
 
     # Cyclomatic complexity: 3
+    # Algorithmic complexity: O(L) where L is the complexity of PDF generation
     """
     from app.services.pdf_service import generate_pdf
 
     scenario = await get_scenario(db, scenario_id)
     if scenario is None or scenario.user_id != user.id:
-        raise HTTPException(status_code=404, detail="Scenario not found")
+        return RedirectResponse(url="/?error=not_found", status_code=303)
 
     try:
         pdf_bytes = await generate_pdf(db, scenario_id)
     except (ValueError, RuntimeError) as exc:
         logger.error("PDF generation failed for scenario %s: %s", scenario_id, exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+        return RedirectResponse(
+            url=f"/scenarios/{scenario_id}/steps/6?error=pdf_failed",
+            status_code=303,
+        )
 
     filename = f"lcoh_report_{scenario_id}.pdf"
     return Response(

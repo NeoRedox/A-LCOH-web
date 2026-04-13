@@ -1,9 +1,15 @@
 """Job tracking service.
 
+STATUS: NOT CURRENTLY USED (2026-03-10)
+No code path creates or queries Job records. Step execution runs
+synchronously via asyncio.to_thread() in wizard.py. Preserved for
+future Celery worker migration.
+
 Provides CRUD helpers for the ``jobs`` table, used to track
 Celery task execution state alongside the web application.
 
 Cyclomatic complexity: create_job = 1, update_job_status = 3
+Algorithmic complexity: Included below each function.
 """
 from __future__ import annotations
 
@@ -26,6 +32,7 @@ async def create_job(
     """Create a job record.
 
     Cyclomatic complexity: 1
+    Algorithmic complexity: O(1)
 
     Args:
         db: Async database session.
@@ -58,6 +65,7 @@ async def update_job_status(
     """Update job status and optional metadata fields.
 
     Cyclomatic complexity: 3
+    Algorithmic complexity: O(1)
 
     Args:
         db: Async database session.

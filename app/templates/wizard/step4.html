@@ -26,28 +26,10 @@
         </div>
 
         <form id="step-form">
-            {% if step.status not in ('locked', 'disabled') or editing %}
-            <div class="d-flex gap-2 mt-3">
-                <button type="button" class="btn btn-primary"
-                        hx-post="/scenarios/{{ scenario.id }}/steps/{{ step_number }}/run"
-                        hx-include="#step-form"
-                        hx-target="#step-results"
-                        hx-swap="innerHTML">
-                    Run Step
-                </button>
-                {% if editing %}
-                <a href="/scenarios/{{ scenario_id }}/steps/{{ step_number }}"
-                   class="btn btn-outline-secondary">
-                    Cancel
-                </a>
-                {% endif %}
-            </div>
-            {% else %}
-            {% include "components/edit_controls.html" %}
-            {% endif %}
+            {% include "components/run_controls.html" %}
         </form>
         <div id="step-results" class="step-results mt-3">
-            {% include "components/step_results.html" %}
+            {% include "components/step_results_full.html" %}
         </div>
         {% else %}
         <div class="alert alert-secondary">

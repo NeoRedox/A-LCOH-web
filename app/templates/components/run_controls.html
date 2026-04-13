@@ -1,0 +1,41 @@
+{# Run/Draft controls with loading indicator.
+   Receives: scenario, scenario_id, step_number, step, editing (bool)
+
+   Uses HTMX hx-indicator to show/hide spinner natively.
+   Uses HTMX hx-disabled-elt to disable buttons during request.
+#}
+
+{% if step.status not in ('locked', 'disabled') or editing %}
+<div class="d-flex gap-2 mt-4 flex-wrap" id="run-controls">
+    <button type="button" class="btn btn-outline-secondary" id="btn-save-draft"
+            hx-post="/scenarios/{{ scenario.id }}/steps/{{ step_number }}/draft"
+            hx-include="#step-form"
+            hx-target="#draft-status"
+            hx-swap="innerHTML">
+        <i class="bi bi-floppy me-1"></i>Save Draft
+    </button>
+    <button type="button" class="btn btn-primary" id="btn-run-step"
+            hx-post="/scenarios/{{ scenario.id }}/steps/{{ step_number }}/run"
+            hx-include="#step-form"
+            hx-encoding="multipart/form-data"
+            hx-target="#step-results"
+            hx-swap="innerHTML"
+            hx-disabled-elt="#btn-run-step, #btn-save-draft"
+            hx-indicator="#run-indicator">
+        <i class="bi bi-play-fill me-1"></i>Run Step
+    </button>
+    {% if editing %}
+    <a href="/scenarios/{{ scenario_id }}/steps/{{ step_number }}"
+       class="btn btn-outline-secondary">
+        <i class="bi bi-x me-1"></i>Cancel
+    </a>
+    {% endif %}
+</div>
+<div id="draft-status" class="mt-2 small" style="color:var(--cc-muted-2);"></div>
+<div id="run-indicator" class="run-indicator htmx-indicator">
+    <div class="spinner-border spinner-border-sm" role="status" style="color:var(--cc-primary);"></div>
+    <span>Running engine calculations… This may take a moment.</span>
+</div>
+{% else %}
+{% include "components/edit_controls.html" %}
+{% endif %}

@@ -1,5 +1,5 @@
 {% extends "wizard/layout.html" %}
-{% import "components/charts.html" as charts %}
+{# charts imported via step_results_full.html #}
 
 {% block step_content %}
 <div class="card">
@@ -22,46 +22,50 @@
         {% endif %}
 
         {% if step.status != 'disabled' %}
-        <form id="step-form">
+        <form id="step-form" novalidate>
             <input type="hidden" name="scenario_id" value="{{ scenario.id }}">
 
             <div class="mb-3">
                 <label class="form-label fw-bold">Power Profile Type</label>
                 <div class="form-check">
                     <input class="form-check-input" type="radio" name="used_power_profile"
-                           id="profile_generated" value="Generated"
-                           {% if draft.get('used_power_profile', 'Generated') == 'Generated' %}checked{% endif %}
+                           id="profile_generated" value="Generated" required
+                           {% if draft.get('used_power_profile') == 'Generated' %}checked{% endif %}
                            onchange="toggleProfileFields()"
                            {% if step.status == 'locked' and not editing %}disabled{% endif %}>
                     <label class="form-check-label" for="profile_generated">Generated</label>
                 </div>
                 <div class="form-check">
                     <input class="form-check-input" type="radio" name="used_power_profile"
-                           id="profile_customized" value="Customized"
+                           id="profile_customized" value="Customized" required
                            {% if draft.get('used_power_profile') == 'Customized' %}checked{% endif %}
                            onchange="toggleProfileFields()"
                            {% if step.status == 'locked' and not editing %}disabled{% endif %}>
                     <label class="form-check-label" for="profile_customized">Customized</label>
                 </div>
+                <div class="invalid-feedback">Select a power profile type.</div>
             </div>
 
-            <div id="generated-fields" {% if draft.get('used_power_profile') == 'Customized' %}style="display:none"{% endif %}>
+            <div id="generated-fields" {% if draft.get('used_power_profile') != 'Generated' %}style="display:none"{% endif %}>
                 <div class="mb-3">
                     <label class="form-label fw-bold">Profile Sub-type</label>
                     <div class="form-check">
                         <input class="form-check-input" type="radio" name="power_profile_type"
-                               id="ppt_pv" value="PV"
-                               {% if draft.get('power_profile_type', 'PV') == 'PV' %}checked{% endif %}
+                               id="ppt_pv" value="PV" required
+                               {% if draft.get('power_profile_type') == 'PV' %}checked{% endif %}
+                               onchange="toggleSubType()"
                                {% if step.status == 'locked' and not editing %}disabled{% endif %}>
                         <label class="form-check-label" for="ppt_pv">PV</label>
                     </div>
                     <div class="form-check">
                         <input class="form-check-input" type="radio" name="power_profile_type"
-                               id="ppt_constant" value="Constant"
+                               id="ppt_constant" value="Constant" required
                                {% if draft.get('power_profile_type') == 'Constant' %}checked{% endif %}
+                               onchange="toggleSubType()"
                                {% if step.status == 'locked' and not editing %}disabled{% endif %}>
                         <label class="form-check-label" for="ppt_constant">Constant</label>
                     </div>
+                    <div class="invalid-feedback">Select PV or Constant.</div>
                 </div>
 
                 <div class="row">
@@ -71,10 +75,12 @@
                                name="plant_design_capacity_kw"
                                value="{{ draft.get('plant_design_capacity_kw', '') }}"
                                placeholder="1000"
-                               step="any"
+                               step="any" min="1" required
                                {% if step.status == 'locked' and not editing %}disabled{% endif %}>
+                        <div class="invalid-feedback">Enter the plant design capacity in kW.</div>
                     </div>
-                    <div class="col-md-4 mb-3">
+                    <div class="col-md-4 mb-3" id="capacity-factor-group"
+                         {% if draft.get('power_profile_type') == 'Constant' %}style="display:none"{% endif %}>
                         <label for="generated_capacity_factor" class="form-label">Capacity Factor</label>
                         <input type="number" class="form-control" id="generated_capacity_factor"
                                name="generated_capacity_factor"
@@ -82,6 +88,7 @@
                                placeholder="0.25"
                                step="any" min="0" max="1"
                                {% if step.status == 'locked' and not editing %}disabled{% endif %}>
+                        <div class="invalid-feedback">Enter capacity factor (0–1).</div>
                     </div>
                     <div class="col-md-4 mb-3">
                         <label for="electricity_price_usd_kwh" class="form-label">Electricity Price (USD/kWh)</label>
@@ -89,13 +96,14 @@
                                name="electricity_price_usd_kwh"
                                value="{{ draft.get('electricity_price_usd_kwh', '') }}"
                                placeholder="0.05"
-                               step="any" min="0"
+                               step="any" min="0" required
                                {% if step.status == 'locked' and not editing %}disabled{% endif %}>
+                        <div class="invalid-feedback">Enter the electricity price (≥ 0).</div>
                     </div>
                 </div>
             </div>
 
-            <div id="customized-fields" {% if draft.get('used_power_profile', 'Generated') != 'Customized' %}style="display:none"{% endif %}>
+            <div id="customized-fields" {% if draft.get('used_power_profile') != 'Customized' %}style="display:none"{% endif %}>
                 <div class="mb-3">
                     <label for="csv_file" class="form-label">Upload CSV Power Profile</label>
                     <input type="file" class="form-control" id="csv_file" name="csv_file"
@@ -104,38 +112,11 @@
                 </div>
             </div>
 
-            {% if step.status not in ('locked', 'disabled') or editing %}
-            <div class="d-flex gap-2 mt-3">
-                <button type="button" class="btn btn-outline-secondary"
-                        hx-post="/scenarios/{{ scenario.id }}/steps/{{ step_number }}/draft"
-                        hx-include="#step-form"
-                        hx-target="#draft-status"
-                        hx-swap="innerHTML">
-                    Save Draft
-                </button>
-                <button type="button" class="btn btn-primary"
-                        hx-post="/scenarios/{{ scenario.id }}/steps/{{ step_number }}/run"
-                        hx-include="#step-form"
-                        hx-target="#step-results"
-                        hx-swap="innerHTML">
-                    Run Step
-                </button>
-                {% if editing %}
-                <a href="/scenarios/{{ scenario_id }}/steps/{{ step_number }}"
-                   class="btn btn-outline-secondary">
-                    Cancel
-                </a>
-                {% endif %}
-            </div>
-            <div id="draft-status" class="mt-2"></div>
-            {% else %}
-            {% include "components/edit_controls.html" %}
-            {% endif %}
+            {% include "components/run_controls.html" %}
         </form>
         <div id="step-results" class="step-results mt-3">
-            {% include "components/step_results.html" %}
+            {% include "components/step_results_full.html" %}
         </div>
-        {{ charts.power_profile_chart(step.output_summary) }}
         {% else %}
         <div class="alert alert-secondary">
             This step is not available yet. Complete the previous steps first.
@@ -148,10 +129,45 @@
 {% block extra_js %}
 {{ super() }}
 <script>
+    /**
+     * Toggle Generated vs Customized profile field groups.
+     *
+     * Cyclomatic complexity: 2
+     * Algorithmic complexity: O(F) where F is the number of form fields
+     */
     function toggleProfileFields() {
         var generated = document.getElementById('profile_generated').checked;
         document.getElementById('generated-fields').style.display = generated ? '' : 'none';
         document.getElementById('customized-fields').style.display = generated ? 'none' : '';
+        var genInputs = document.querySelectorAll('#generated-fields input[type="number"]');
+        genInputs.forEach(function(inp) { inp.required = generated; });
+        var csvInput = document.getElementById('csv_file');
+        if (csvInput) csvInput.required = !generated;
+        if (generated) toggleSubType();
     }
+
+    /**
+     * Toggle Capacity Factor visibility based on sub-type (PV vs Constant).
+     * When Constant is selected, capacity factor is fixed to 1 and hidden.
+     *
+     * Cyclomatic complexity: 2
+     * Algorithmic complexity: O(1)
+     */
+    function toggleSubType() {
+        var isConstant = document.getElementById('ppt_constant').checked;
+        var cfGroup = document.getElementById('capacity-factor-group');
+        var cfInput = document.getElementById('generated_capacity_factor');
+        if (isConstant) {
+            cfGroup.style.display = 'none';
+            cfInput.value = '1';
+        } else {
+            cfGroup.style.display = '';
+            if (cfInput.value === '1') cfInput.value = '';
+        }
+    }
+    document.addEventListener('DOMContentLoaded', function() {
+        toggleProfileFields();
+        toggleSubType();
+    });
 </script>
 {% endblock %}

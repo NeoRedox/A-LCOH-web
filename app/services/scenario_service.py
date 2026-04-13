@@ -6,13 +6,15 @@ transaction; functions here only ``flush`` when they need generated values
 (e.g. server-side defaults).
 
 Cyclomatic complexity annotations are included per function.
+Algorithmic complexity: Included below each function.
 """
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timezone
 from typing import Optional
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -31,7 +33,7 @@ _OTHER_STEP_STATUS = "disabled"
 async def create_scenario(
     db: AsyncSession,
     user_id: uuid.UUID,
-    session_id: uuid.UUID,
+    session_id: Optional[uuid.UUID] = None,
     name: Optional[str] = None,
     description: Optional[str] = None,
 ) -> Scenario:
@@ -42,6 +44,7 @@ async def create_scenario(
     - Steps 2-6: 'disabled' (must complete prior steps first)
 
     Cyclomatic complexity: 2
+    Algorithmic complexity: O(1)
     """
     scenario = Scenario(
         user_id=user_id,
@@ -72,10 +75,14 @@ async def get_scenario(
     """Get a scenario by ID, eagerly loading steps.
 
     Cyclomatic complexity: 1
+    Algorithmic complexity: O(1)
     """
     stmt = (
         select(Scenario)
-        .options(selectinload(Scenario.steps))
+        .options(
+            selectinload(Scenario.steps),
+            selectinload(Scenario.session),
+        )
         .where(Scenario.id == scenario_id)
     )
     result = await db.execute(stmt)
@@ -90,6 +97,7 @@ async def list_user_scenarios(
     """List scenarios for a user, optionally filtered by session.
 
     Cyclomatic complexity: 2
+    Algorithmic complexity: O(N) where N is the number of scenarios for the user
     """
     stmt = (
         select(Scenario)
@@ -113,6 +121,7 @@ async def create_session(
     """Create a new session for a user.
 
     Cyclomatic complexity: 1
+    Algorithmic complexity: O(1)
     """
     session_obj = Session(
         user_id=user_id,
@@ -124,6 +133,48 @@ async def create_session(
     return session_obj
 
 
+async def count_user_scenarios(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+) -> int:
+    """Count all scenarios belonging to a user (across all sessions).
+
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    """
+    result = await db.execute(
+        select(func.count()).select_from(Scenario).where(Scenario.user_id == user_id)
+    )
+    return result.scalar_one()
+
+
+async def count_user_runs_this_month(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+) -> int:
+    """Count step executions for a user in the current calendar month.
+
+    A 'run' is any ScenarioStep that has been started (started_at IS NOT NULL)
+    during the current month.
+
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    """
+    now = datetime.now(timezone.utc)
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+    result = await db.execute(
+        select(func.count())
+        .select_from(ScenarioStep)
+        .join(Scenario, Scenario.id == ScenarioStep.scenario_id)
+        .where(
+            Scenario.user_id == user_id,
+            ScenarioStep.started_at >= month_start,
+        )
+    )
+    return result.scalar_one()
+
+
 async def list_user_sessions(
     db: AsyncSession,
     user_id: uuid.UUID,
@@ -131,6 +182,7 @@ async def list_user_sessions(
     """List all sessions for a user.
 
     Cyclomatic complexity: 1
+    Algorithmic complexity: O(N) where N is the number of sessions for the user
     """
     stmt = (
         select(Session)

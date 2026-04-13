@@ -1,29 +1,39 @@
 {% extends "layouts/base.html" %}
 {% from "components/stepper.html" import render_stepper %}
 
-{% block title %}Step {{ step_number }} — {{ scenario.name or "Scenario" }} — LCOH Platform{% endblock %}
+{% block title %}Step {{ step_number }} — {{ scenario.name or "Scenario" }} — Calicat{% endblock %}
+
+{% block breadcrumb %}
+{% if scenario.session_id %}
+<li><span class="separator">/</span></li>
+<li><a href="/">My sessions</a></li>
+<li><span class="separator">/</span></li>
+<li><a href="/sessions/{{ scenario.session_id }}">{{ scenario.session.name if scenario.session else "Session" }}</a></li>
+{% endif %}
+<li><span class="separator">/</span></li>
+<li><span class="current">{{ scenario.name or "New Scenario" }}</span></li>
+{% endblock %}
 
 {% block content %}
-<nav aria-label="breadcrumb">
-    <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a href="/">Dashboard</a></li>
-        <li class="breadcrumb-item"><a href="/sessions/{{ scenario.session_id }}">Session</a></li>
-        <li class="breadcrumb-item active">{{ scenario.name or "Scenario" }}</li>
-    </ol>
-</nav>
+<div class="d-flex gap-4 align-items-start">
 
-<div class="row">
-    <div class="col-md-3">
-        <div class="card mb-3">
-            <div class="card-header">Steps</div>
-            <div class="card-body p-2">
+    {# ── Step Sidebar ──────────────────────────────────────── #}
+    <div class="flex-shrink-0" style="width:220px;">
+        <div class="card">
+            <div class="card-header" style="font-size:0.95rem; padding:16px 20px;">
+                <i class="bi bi-list-check me-2" style="color:var(--cc-primary);"></i>Steps
+            </div>
+            <div class="card-body" style="padding:12px 8px;">
                 {{ render_stepper(steps, step_number, scenario.id) }}
             </div>
         </div>
     </div>
-    <div class="col-md-9">
+
+    {# ── Step Content ──────────────────────────────────────── #}
+    <div class="flex-grow-1 min-width-0">
         {% block step_content %}{% endblock %}
     </div>
+
 </div>
 {% endblock %}
 
@@ -35,14 +45,12 @@
      * Uses navigator.sendBeacon so the request completes during navigation.
      *
      * Cyclomatic complexity: 4
+     * Algorithmic complexity: O(F) where F is the number of form fields
      */
     (function() {
         var form = document.getElementById('step-form');
         if (!form) return;
 
-        /* Only auto-save when the form is in an editable state.
-         * Locked read-only forms have all fields disabled and FormData
-         * would be empty, which could overwrite a valid draft. */
         var editable = {{ 'true' if (step.status not in ('locked', 'disabled') or editing) else 'false' }};
         if (!editable) return;
 
@@ -66,5 +74,97 @@
 
         window.addEventListener('beforeunload', autoSave);
     })();
+
+    /**
+     * Validate form before HTMX sends the Run Step request.
+     * Adds Bootstrap 'was-validated' class to show per-field feedback.
+     * Cancels the HTMX request if validation fails.
+     *
+     * Cyclomatic complexity: 3
+     * Algorithmic complexity: O(F) where F is the number of form fields
+     */
+    document.addEventListener('htmx:configRequest', function(evt) {
+        var trigger = evt.detail.elt;
+        if (!trigger || trigger.id !== 'btn-run-step') return;
+        var form = document.getElementById('step-form');
+        if (!form) return;
+        form.classList.add('was-validated');
+        if (!form.checkValidity()) {
+            evt.preventDefault();
+            var first = form.querySelector(':invalid');
+            if (first) first.focus();
+        }
+    });
+
+    // Re-enable Run button after HTMX response
+    document.addEventListener('htmx:afterRequest', function(evt) {
+        var btn = document.getElementById('btn-run-step');
+        if (btn) btn.disabled = false;
+    });
+
+    /**
+     * Move .commit-action-wrapper from #step-results into #run-controls so the
+     * Commit / Re-commit button appears alongside the other action buttons.
+     * Runs on both initial load and after HTMX swaps #step-results.
+     *
+     * Cyclomatic complexity: 3
+     * Algorithmic complexity: O(1)
+     */
+    function hoistCommitButton() {
+        var results = document.getElementById('step-results');
+        var controls = document.getElementById('run-controls');
+        if (!results || !controls) return;
+        var wrapper = results.querySelector('.commit-action-wrapper');
+        if (!wrapper) return;
+        // Remove any previously hoisted wrapper to avoid duplicates
+        var existing = controls.querySelector('.commit-action-wrapper');
+        if (existing) existing.remove();
+        controls.appendChild(wrapper);
+    }
+    document.addEventListener('DOMContentLoaded', hoistCommitButton);
+    document.addEventListener('htmx:afterSwap', function(evt) {
+        if (evt.detail.target && evt.detail.target.id === 'step-results') {
+            hoistCommitButton();
+        }
+    });
+
+    /**
+     * Destroy all Chart.js instances inside #step-results before HTMX swaps
+     * new content in. Prevents canvas accumulation and vertical squashing.
+     *
+     * Cyclomatic complexity: 2
+     * Algorithmic complexity: O(C) where C is the number of active Chart instances
+     */
+    document.addEventListener('htmx:beforeSwap', function(evt) {
+        var target = evt.detail.target;
+        if (!target || target.id !== 'step-results') return;
+        var canvases = target.querySelectorAll('canvas');
+        canvases.forEach(function(c) {
+            var inst = Chart.getChart(c);
+            if (inst) inst.destroy();
+        });
+    });
+
+    // Global HTMX error handler: show alert on server errors (5xx)
+    document.addEventListener('htmx:responseError', function(evt) {
+        var target = evt.detail.target;
+        if (target) {
+            target.innerHTML = '<div class="alert alert-danger mt-3">' +
+                '<i class="bi bi-x-circle-fill me-1"></i>' +
+                '<strong>Server Error:</strong> The request failed. Please try again.' +
+                '</div>';
+        }
+    });
+
+    // Handle network errors (no response at all)
+    document.addEventListener('htmx:sendError', function(evt) {
+        var target = evt.detail.target;
+        if (target) {
+            target.innerHTML = '<div class="alert alert-danger mt-3">' +
+                '<i class="bi bi-x-circle-fill me-1"></i>' +
+                '<strong>Network Error:</strong> Could not reach the server.' +
+                '</div>';
+        }
+    });
 </script>
 {% endblock %}

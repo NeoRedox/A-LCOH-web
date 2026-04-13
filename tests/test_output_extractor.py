@@ -44,11 +44,15 @@ def test_extract_step2_produces_curves():
             "electrolysis_cell": {"cathode_pressure": 30},
             "polarization_curve": {
                 "Current density": [0.1, 0.2, 0.3],
+                "Open circuit voltage (V)": [1.23, 1.23, 1.23],
+                "HFR free Voltage (V)": [1.4, 1.5, 1.55],
                 "Cell Voltage (V)": [1.5, 1.6, 1.7],
             },
             "crossover_curve": {
                 "Current density (A/cm2)": [0.25, 0.5],
                 "H2 crossover flux (mmol/m2s)": [0.1, 0.2],
+                "Percentage of H2 in O2 without GRC": [2.0, 1.0],
+                "Percentage of H2 in O2 with GRC": [1.5, 0.8],
             },
         }
     }
@@ -64,20 +68,31 @@ def test_extract_step3_separates_bop():
         {"Stream": "S-101", "Flow (kg/h)": 100.0},
         {"Stream": "S-102", "Flow (kg/h)": 200.0},
     ]
+    def _make_step3_row(hour: int, power: float) -> dict:
+        return {
+            "Operation time (h)": hour,
+            "Time of the day (h)": hour,
+            "Plant power input (kW)": power,
+            "Current density (A/cm2)": 1.5,
+            "Price of electricity ($USD/kWh)": 0.05,
+            "Stacks energy consumption per train (kWh)": power * 0.9,
+            "Pump power per train (kW)": 5.0,
+            "Main cooler power per train (kW)": 3.0,
+            "Compression power per train (kW)": 10.0,
+            "Plant H2 generation (kg H2)": 2.0,
+            "Plant energy consumption (kWh)": power,
+            "BOP energy and mass balances": bop_streams,
+        }
+
     raw = {
-        "Model_data": [
+        "Model_data": [_make_step3_row(0, 1000.0), _make_step3_row(1, 1500.0)],
+        "accumulated_data": [
             {
-                "Operation time (h)": 0,
-                "Plant power input (kW)": 1000.0,
-                "BOP energy and mass balances": bop_streams,
-            },
-            {
-                "Operation time (h)": 1,
-                "Plant power input (kW)": 1500.0,
-                "BOP energy and mass balances": bop_streams,
-            },
+                "Accumulated hydrogen generation (kg H2)": 4.0,
+                "Accumulated energy consumption (kWh)": 2500.0,
+                "Accumulated electricity cost ($USD)": 125.0,
+            }
         ],
-        "accumulated_data": {"total_h2_kg": 50.0},
         "BOL_yearly_hydrogen_production": 18250.0,
     }
     summary, artifacts = extract_step_output(step_number=3, raw_results=raw)
@@ -109,11 +124,25 @@ def test_extract_step4_no_artifacts():
 
 def test_extract_step5_produces_lcoh_parquets():
     """Step 5 produces operation_log and lcoh_yearly parquets."""
+
+    def _make_step5_row(hour: int, power: float) -> dict:
+        return {
+            "Operation time (h)": hour,
+            "Time of the day (h)": hour % 24,
+            "Plant power input (kW)": power,
+            "Cell voltage (V)": 1.8,
+            "HFR free cell voltage (V)": 1.6,
+            "Current density (A/cm2)": 1.5,
+            "Loading (mg/cm2)": 2.0,
+            "Membrane Thickness (cm)": 0.018,
+            "Percentage of H2 in O2 after GRC": 1.0,
+            "Plant H2 generation (kg H2)": 2.0,
+            "HFR of cell (ohm*cm2)": 0.1,
+            "Stack efficiency (kWh/kg H2)": 55.0,
+        }
+
     raw = {
-        "Model_data": [
-            {"Operation time (h)": 0, "Plant power input (kW)": 1000.0},
-            {"Operation time (h)": 1, "Plant power input (kW)": 1500.0},
-        ],
+        "Model_data": [_make_step5_row(0, 1000.0), _make_step5_row(1, 1500.0)],
         "LCOH_calculation": {
             "LCOH ($USD/kg)": 5.2,
             "contributions_dict": {
@@ -121,8 +150,16 @@ def test_extract_step5_produces_lcoh_parquets():
                 "CAPEX_LCOH_contribution": 1.5,
             },
             "LCOH_data": [
-                {"Project time (years)": 0, "LCOH": 8.0},
-                {"Project time (years)": 1, "LCOH": 5.2},
+                {
+                    "Project time (years)": 1,
+                    "Levelyzed electricity cost ($USD)": 100.0,
+                    "Levelyzed Capital expenses ($USD)": 50.0,
+                    "Levelyzed replacement cost ($USD)": 10.0,
+                    "Levelyzed O&M costs ($USD)": 5.0,
+                    "Accumulated levelized margin (M$USD)": -0.5,
+                    "Amount of hydrogen produced (kg)": 1000.0,
+                    "Levelyzed amount of H2 produced (kg)": 900.0,
+                },
             ],
         },
     }

@@ -14,6 +14,7 @@ def test_scenario_service_has_required_functions() -> None:
     """Verify all required async functions exist in scenario_service.
 
     Cyclomatic complexity: 2
+    Algorithmic complexity: O(R) where R is the number of required functions
     """
     required = [
         "create_scenario",
@@ -32,6 +33,7 @@ def test_step_service_has_required_functions() -> None:
     """Verify all required async functions exist in step_service.
 
     Cyclomatic complexity: 2
+    Algorithmic complexity: O(R) where R is the number of required functions
     """
     required = [
         "get_step",
@@ -50,6 +52,7 @@ def test_create_scenario_signature() -> None:
     """Validate create_scenario accepts the expected parameters.
 
     Cyclomatic complexity: 1
+    Algorithmic complexity: O(1)
     """
     sig = inspect.signature(scenario_service.create_scenario)
     params = list(sig.parameters.keys())
@@ -62,6 +65,7 @@ def test_get_scenario_signature() -> None:
     """Validate get_scenario accepts the expected parameters.
 
     Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
     """
     sig = inspect.signature(scenario_service.get_scenario)
     params = list(sig.parameters.keys())
@@ -73,6 +77,7 @@ def test_list_user_scenarios_signature() -> None:
     """Validate list_user_scenarios accepts the expected parameters.
 
     Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
     """
     sig = inspect.signature(scenario_service.list_user_scenarios)
     params = list(sig.parameters.keys())
@@ -85,6 +90,7 @@ def test_create_session_signature() -> None:
     """Validate create_session accepts the expected parameters.
 
     Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
     """
     sig = inspect.signature(scenario_service.create_session)
     params = list(sig.parameters.keys())
@@ -97,6 +103,7 @@ def test_list_user_sessions_signature() -> None:
     """Validate list_user_sessions accepts the expected parameters.
 
     Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
     """
     sig = inspect.signature(scenario_service.list_user_sessions)
     params = list(sig.parameters.keys())
@@ -108,6 +115,7 @@ def test_get_step_signature() -> None:
     """Validate get_step accepts the expected parameters.
 
     Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
     """
     sig = inspect.signature(step_service.get_step)
     params = list(sig.parameters.keys())
@@ -120,6 +128,7 @@ def test_save_input_draft_signature() -> None:
     """Validate save_input_draft accepts the expected parameters.
 
     Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
     """
     sig = inspect.signature(step_service.save_input_draft)
     params = list(sig.parameters.keys())
@@ -133,6 +142,7 @@ def test_update_step_status_signature() -> None:
     """Validate update_step_status accepts the expected parameters.
 
     Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
     """
     sig = inspect.signature(step_service.update_step_status)
     params = list(sig.parameters.keys())
@@ -147,6 +157,7 @@ def test_commit_step_signature() -> None:
     """Validate commit_step accepts the expected parameters.
 
     Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
     """
     sig = inspect.signature(step_service.commit_step)
     params = list(sig.parameters.keys())
@@ -159,6 +170,7 @@ def test_invalidate_subsequent_steps_signature() -> None:
     """Validate invalidate_subsequent_steps accepts the expected parameters.
 
     Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
     """
     sig = inspect.signature(step_service.invalidate_subsequent_steps)
     params = list(sig.parameters.keys())

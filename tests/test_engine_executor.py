@@ -27,11 +27,19 @@ def test_step_executor_validates_missing_prior_inputs():
 
 
 def test_step_executor_step1_needs_no_prior():
-    """Step 1 should not require prior inputs (only its own)."""
+    """Step 1 should not require prior inputs (only its own).
+
+    With all required fields supplied, the executor should pass validation
+    and fail only at engine execution (RuntimeError / KeyError / TypeError),
+    NOT at the missing-inputs ValueError stage.
+    """
     executor = StepExecutor(engine_base_path="/tmp/fake")
-    # Should raise NotImplementedError (engine not connected yet), NOT ValueError
-    with pytest.raises(NotImplementedError):
-        executor.run_step(step_number=1, inputs_by_step={1: {"used_power_profile": "Generated"}})
+    with pytest.raises((RuntimeError, KeyError, TypeError)):
+        executor.run_step(step_number=1, inputs_by_step={1: {
+            "used_power_profile": "Generated",
+            "plant_design_capacity_kw": "1000",
+            "electricity_price_usd_kwh": "0.05",
+        }})
 
 
 def test_step_result_structure():

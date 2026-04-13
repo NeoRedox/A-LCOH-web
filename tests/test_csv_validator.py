@@ -1,6 +1,7 @@
 """Tests for CSV validator.
 
 Cyclomatic complexity: all test functions = 1
+Algorithmic complexity: O(1)
 """
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ def test_valid_csv() -> None:
     """Verify that a well-formed CSV passes validation and returns correct stats.
 
     Cyclomatic complexity: 1
+    Algorithmic complexity: O(1)
     """
     csv_data: bytes = b"hours,Power input (kW),Price of electricity ($USD/kWh)\n0,100,0.03\n1,200,0.03\n"
     result: dict = validate_power_profile_csv(csv_data)  # type: ignore[type-arg]
@@ -24,6 +26,7 @@ def test_missing_columns() -> None:
     """Verify that missing required columns raise CSVValidationError.
 
     Cyclomatic complexity: 1
+    Algorithmic complexity: O(1)
     """
     csv_data: bytes = b"hours,Power\n0,100\n"
     with pytest.raises(CSVValidationError, match="Missing required columns"):
@@ -34,6 +37,7 @@ def test_empty_csv() -> None:
     """Verify that an empty CSV (headers only) raises CSVValidationError.
 
     Cyclomatic complexity: 1
+    Algorithmic complexity: O(1)
     """
     csv_data: bytes = b"hours,Power input (kW),Price of electricity ($USD/kWh)\n"
     with pytest.raises(CSVValidationError, match="empty"):
@@ -44,6 +48,7 @@ def test_negative_power() -> None:
     """Verify that negative power values raise CSVValidationError.
 
     Cyclomatic complexity: 1
+    Algorithmic complexity: O(1)
     """
     csv_data: bytes = b"hours,Power input (kW),Price of electricity ($USD/kWh)\n0,-100,0.03\n"
     with pytest.raises(CSVValidationError, match="negative"):
@@ -59,6 +64,7 @@ def test_invalid_csv_format() -> None:
     missing columns.
 
     Cyclomatic complexity: 1
+    Algorithmic complexity: O(1)
     """
     csv_data: bytes = b""
     with pytest.raises(CSVValidationError):

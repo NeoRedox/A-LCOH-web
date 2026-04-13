@@ -85,7 +85,7 @@
             {% include "components/step_results_full.html" %}
         </div>
         {# ── Optimization section ─────────────────────────────────── #}
-        {% if step.status == 'locked' or step.status == 'committed' %}
+        {% if step.status == 'locked' %}
         <div class="mt-4 d-flex justify-content-end">
             <button type="button" class="btn btn-outline-primary"
                     data-bs-toggle="modal" data-bs-target="#optimizeModal">
@@ -106,94 +106,5 @@
 
 {% block extra_js %}
 {{ super() }}
-<script>
-    /**
-     * Handle optimization config form submission.
-     * Collects form fields, POSTs JSON to /scenarios/{id}/optimize,
-     * then injects an HTMX polling partial into #optimization-section.
-     *
-     * Cyclomatic complexity: 4
-     * Algorithmic complexity: O(1)
-     */
-    (function() {
-        var btn = document.getElementById('btn-start-optimization');
-        if (!btn) return;
-
-        btn.addEventListener('click', function() {
-            var form = document.getElementById('optimization-config-form');
-            if (!form) return;
-
-            // Collect checked membrane candidates
-            var memChecks = form.querySelectorAll('input[name="membrane_candidates"]:checked');
-            var membranes = Array.from(memChecks).map(function(cb) { return cb.value; });
-
-            var objective = (form.querySelector('input[name="objective"]:checked') || {}).value || 'min_lcoh';
-            var pressureMin = parseInt(form.querySelector('#pressure_min_bar').value, 10) || 10;
-            var pressureMax = parseInt(form.querySelector('#pressure_max_bar').value, 10) || 70;
-            var meshPoints = parseInt(form.querySelector('#mesh_points').value, 10) || 11;
-
-            var body = {
-                objective: objective,
-                membrane_candidates: membranes,
-                pressure_range_bar: [pressureMin, pressureMax],
-                mesh_points: meshPoints
-            };
-
-            // Close modal
-            var modalEl = document.getElementById('optimizeModal');
-            if (modalEl) {
-                var modal = bootstrap.Modal.getInstance(modalEl);
-                if (modal) modal.hide();
-            }
-
-            // Show spinner while waiting for 202
-            var section = document.getElementById('optimization-section');
-            if (section) {
-                section.innerHTML = '<div class="text-center py-3">' +
-                    '<div class="spinner-border" style="color:var(--cc-primary);"></div>' +
-                    '</div>';
-            }
-
-            fetch('/scenarios/{{ scenario_id }}/optimize', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest'
-                },
-                body: JSON.stringify(body)
-            })
-            .then(function(resp) {
-                if (resp.status === 202) {
-                    return resp.json().then(function(data) {
-                        var runId = data.run_id;
-                        if (section && runId) {
-                            var placeholder = document.createElement('div');
-                            placeholder.setAttribute('hx-get', '/optimization/' + runId + '/progress-partial');
-                            placeholder.setAttribute('hx-trigger', 'load');
-                            placeholder.setAttribute('hx-swap', 'outerHTML');
-                            placeholder.style.minHeight = '80px';
-                            section.innerHTML = '';
-                            section.appendChild(placeholder);
-                            htmx.process(placeholder);
-                        }
-                    });
-                } else {
-                    return resp.json().then(function(err) {
-                        var msg = (err && err.detail) ? err.detail : 'Error al iniciar la optimización.';
-                        if (section) {
-                            section.innerHTML = '<div class="alert alert-danger">' +
-                                '<i class="bi bi-x-circle-fill me-1"></i>' + msg + '</div>';
-                        }
-                    });
-                }
-            })
-            .catch(function() {
-                if (section) {
-                    section.innerHTML = '<div class="alert alert-danger">' +
-                        '<i class="bi bi-x-circle-fill me-1"></i>Error de red al iniciar la optimización.</div>';
-                }
-            });
-        });
-    })();
-</script>
+{% include "components/optimization_submit_js.html" %}
 {% endblock %}

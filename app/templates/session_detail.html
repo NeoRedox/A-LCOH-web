@@ -125,6 +125,10 @@
 {% endif %}
 
 {# ── Session optimization result placeholder ───────────────── #}
+{# TODO 2026-04-13: HTMX progress polling for session optimization runs is not yet implemented.
+   Input: session_run_id returned by POST /sessions/{id}/optimize (202 response).
+   Output: HTML partial via GET /session-optimization/{run_id}/progress-partial (endpoint + template needed).
+   Currently shows a static success/error alert after the 202 response. #}
 <div id="session-optimization-section" class="mt-3"></div>
 
 {# ── Session optimization modal ────────────────────────────── #}

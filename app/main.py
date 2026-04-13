@@ -15,12 +15,16 @@ from app.config import get_settings
 from app.db import async_session_factory
 from app.dependencies.auth import AuthRedirectError
 from app.dependencies.billing import InsufficientTierError
+from app.models.tier import Tier
+from app.models.user import User
 from app.services.billing_service import get_user_active_tier
 from app.routers.account import router as account_router
 from app.routers.admin import router as admin_router
 from app.routers.auth import router as auth_router
 from app.routers.billing import router as billing_router
+from app.routers.catalysts import router as catalysts_router
 from app.routers.dashboard import router as dashboard_router
+from app.routers.membranes import router as membranes_router
 from app.routers.wizard import router as wizard_router
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -39,21 +43,49 @@ app = FastAPI(
 # 1. Registered first → innermost → runs after session is populated
 @app.middleware("http")
 async def inject_sidebar_context(request: Request, call_next):
-    """Inject active_tier into request.state for sidebar rendering.
+    """Inject active_tier, is_simulating, and all_tiers into request.state.
 
-    # Cyclomatic complexity: 3
-    # Algorithmic complexity: O(1)
+    For admin users, checks for a simulated tier slug in session and loads the
+    matching tier so the UI renders as if the admin were that tier. Also loads
+    all active tiers for the admin "Use as:" combobox.
+
+    # Cyclomatic complexity: 6
+    # Algorithmic complexity: O(T) where T is number of active tiers
     """
     import uuid as _uuid
+    from sqlalchemy import select as _select
+
     request.state.active_tier = None
+    request.state.is_simulating = False
+    request.state.all_tiers = []
+
     user_id_str: str | None = request.session.get("user_id")
-    if user_id_str:
-        try:
-            user_id = _uuid.UUID(user_id_str)
-            async with async_session_factory() as db:
-                request.state.active_tier = await get_user_active_tier(db, user_id)
-        except Exception:
-            pass
+    if not user_id_str:
+        return await call_next(request)
+
+    try:
+        user_id = _uuid.UUID(user_id_str)
+        async with async_session_factory() as db:
+            user_row = await db.get(User, user_id)
+            if user_row and user_row.is_admin:
+                tiers_result = await db.execute(
+                    _select(Tier).where(Tier.is_active == True).order_by(Tier.rank)  # noqa: E712
+                )
+                all_tiers = list(tiers_result.scalars().all())
+                request.state.all_tiers = all_tiers
+
+                simulated_slug: str | None = request.session.get("simulated_tier_slug")
+                if simulated_slug:
+                    simulated = next((t for t in all_tiers if t.slug == simulated_slug), None)
+                    if simulated:
+                        request.state.active_tier = simulated
+                        request.state.is_simulating = True
+                        return await call_next(request)
+
+            request.state.active_tier = await get_user_active_tier(db, user_id)
+    except Exception:
+        pass
+
     return await call_next(request)
 
 
@@ -134,7 +166,9 @@ app.include_router(account_router)
 app.include_router(admin_router)
 app.include_router(auth_router)
 app.include_router(billing_router)
+app.include_router(catalysts_router)
 app.include_router(dashboard_router)
+app.include_router(membranes_router)
 app.include_router(wizard_router)
 
 

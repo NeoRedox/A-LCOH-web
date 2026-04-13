@@ -1,9 +1,15 @@
 """Celery worker configuration.
 
+STATUS: NOT CURRENTLY USED (2026-03-10)
+Step execution currently runs synchronously via asyncio.to_thread()
+in app/routers/wizard.py. This Celery config is preserved for future
+migration to async worker execution.
+
 Configures the Celery app with Redis as broker and result backend.
 Tasks are auto-discovered from the ``app.tasks`` package.
 
 Cyclomatic complexity: module-level = 1 (no branching)
+Algorithmic complexity: O(1)
 """
 from __future__ import annotations
 

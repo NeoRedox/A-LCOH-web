@@ -1,7 +1,10 @@
 """PDF generation service.
 
-Renders a LaTeX template with Jinja2, compiles with pdflatex,
-and returns the PDF bytes. Generated on-demand, not stored.
+Renders a LaTeX template with Jinja2, generates matplotlib charts,
+compiles with pdflatex, and returns the PDF bytes.
+
+Cyclomatic complexity: generate_pdf = 5
+Algorithmic complexity: O(L) where L is the length of the generated LaTeX content
 """
 from __future__ import annotations
 
@@ -11,10 +14,27 @@ import tempfile
 import uuid
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 import jinja2
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.chart_service import (
+    generate_capex_breakdown_chart,
+    generate_crossover_chart,
+    generate_current_density_chart,
+    generate_h2_production_over_time_chart,
+    generate_h2_production_yearly_chart,
+    generate_lcoh_breakdown_chart,
+    generate_lcoh_yearly_stacked_chart,
+    generate_membrane_catalyst_chart,
+    generate_membrane_crossover_chart,
+    generate_net_cash_flow_chart,
+    generate_polarization_chart,
+    generate_power_profile_chart,
+    generate_power_profile_stacked_chart,
+    generate_voltage_over_time_chart,
+)
 from app.services.scenario_service import get_scenario
 
 logger = logging.getLogger(__name__)
@@ -41,6 +61,7 @@ def _latex_escape(text: str) -> str:
     """Escape special LaTeX characters.
 
     Cyclomatic complexity: 2
+    Algorithmic complexity: O(L) where L is the length of the input text
     """
     special_chars = {
         "&": r"\&",
@@ -58,6 +79,34 @@ def _latex_escape(text: str) -> str:
     return text
 
 
+def _humanize_key(key: str) -> str:
+    """Convert snake_case keys to readable labels for LaTeX tables.
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(L) where L is the length of the key
+    """
+    return key.replace("_", " ").replace("  ", " ").title()
+
+
+def _format_number(value: Any) -> str:
+    """Format a value for display in LaTeX, escaping special characters.
+
+    Cyclomatic complexity: 5
+    Algorithmic complexity: O(L) where L is the length of the string representation
+    """
+    if isinstance(value, float):
+        if abs(value) >= 1000:
+            return f"{value:,.0f}"
+        if 0 < abs(value) < 0.0001:
+            return f"{value:.6e}"
+        return f"{value:.4f}"
+    if isinstance(value, int):
+        return f"{value:,}"
+    if isinstance(value, (dict, list)):
+        return "---"
+    return _latex_escape(str(value))
+
+
 async def generate_pdf(
     db: AsyncSession,
     scenario_id: uuid.UUID,
@@ -65,14 +114,16 @@ async def generate_pdf(
     """Generate a PDF report for a scenario.
 
     1. Load scenario data from DB
-    2. Render LaTeX template with Jinja2
-    3. Compile with pdflatex
-    4. Return PDF bytes
+    2. Generate matplotlib charts to temp dir
+    3. Render LaTeX template with Jinja2
+    4. Compile with pdflatex
+    5. Return PDF bytes
 
     Raises ValueError if scenario not found.
     Raises RuntimeError if pdflatex compilation fails.
 
-    Cyclomatic complexity: 4
+    Cyclomatic complexity: 5
+    Algorithmic complexity: O(L) where L is the length of the generated LaTeX content
     """
     scenario = await get_scenario(db, scenario_id)
     if scenario is None:
@@ -86,32 +137,189 @@ async def generate_pdf(
     if scenario.session is not None:
         session_name = _latex_escape(scenario.session.name or "")
 
-    template_vars: dict[str, object] = {
-        "scenario_name": _latex_escape(scenario.name or "Untitled"),
-        "session_name": session_name,
-        "method_version": scenario.method_version,
-        "report_date": date.today().isoformat(),
-        "final_lcoh": str(scenario.final_lcoh_usd_per_kg or "N/A"),
-        "final_capex": str(scenario.final_capex_usd or "N/A"),
-        "final_h2_production": str(scenario.final_h2_kg_per_year or "N/A"),
-        "final_efficiency": str(scenario.final_efficiency_kwh_per_kg or "N/A"),
-    }
-
-    for step_num in range(1, 7):
-        step = steps_by_number.get(step_num)
-        key = f"step{step_num}_summary"
-        template_vars[key] = step.output_summary if step else None
-
-    # Render LaTeX
-    template = _latex_env.get_template("report.tex")
-    rendered_tex = template.render(**template_vars)
-
-    # Compile PDF in temp directory
+    # Compile PDF in temp directory (charts + LaTeX)
     with tempfile.TemporaryDirectory() as tmpdir:
-        tex_path = Path(tmpdir) / "report.tex"
+        tmppath = Path(tmpdir)
+
+        # Copy logo to temp directory so pdflatex can find it
+        logo_src = _TEMPLATE_DIR / "calicat_logo.png"
+        if logo_src.exists():
+            import shutil
+            shutil.copy2(logo_src, tmppath / "calicat_logo.png")
+
+        # --- Generate charts ---
+        chart_paths: dict[str, str] = {}
+
+        step1_summary = steps_by_number.get(1)
+        if step1_summary and step1_summary.output_summary:
+            try:
+                p = generate_power_profile_chart(step1_summary.output_summary, tmppath)
+                chart_paths["power_profile"] = str(p)
+            except Exception as exc:
+                logger.warning("Failed to generate power profile chart: %s", exc)
+
+        step2_summary = steps_by_number.get(2)
+        if step2_summary and step2_summary.output_summary:
+            try:
+                p = generate_polarization_chart(step2_summary.output_summary, tmppath)
+                chart_paths["polarization"] = str(p)
+            except Exception as exc:
+                logger.warning("Failed to generate polarization chart: %s", exc)
+            try:
+                p = generate_crossover_chart(step2_summary.output_summary, tmppath)
+                chart_paths["crossover"] = str(p)
+            except Exception as exc:
+                logger.warning("Failed to generate crossover chart: %s", exc)
+
+        step3_summary = steps_by_number.get(3)
+        if step3_summary and step3_summary.output_summary:
+            try:
+                p = generate_power_profile_stacked_chart(
+                    step3_summary.output_summary, tmppath
+                )
+                chart_paths["power_profile_stacked"] = str(p)
+            except Exception as exc:
+                logger.warning("Failed to generate stacked power profile: %s", exc)
+
+        step4_summary = steps_by_number.get(4)
+        if step4_summary and step4_summary.output_summary:
+            try:
+                p = generate_capex_breakdown_chart(step4_summary.output_summary, tmppath)
+                chart_paths["capex_breakdown"] = str(p)
+            except Exception as exc:
+                logger.warning("Failed to generate CAPEX chart: %s", exc)
+
+        step5_summary = steps_by_number.get(5)
+        if step5_summary and step5_summary.output_summary:
+            s5 = step5_summary.output_summary
+            # Chart 10: LCOH contributions (bar)
+            try:
+                p = generate_lcoh_breakdown_chart(s5, tmppath)
+                chart_paths["lcoh_breakdown"] = str(p)
+            except Exception as exc:
+                logger.warning("Failed to generate LCOH breakdown chart: %s", exc)
+            # Chart 4: Voltage over time
+            try:
+                p = generate_voltage_over_time_chart(s5, tmppath)
+                chart_paths["voltage_over_time"] = str(p)
+            except Exception as exc:
+                logger.warning("Failed to generate voltage over time chart: %s", exc)
+            # Chart 5: H2 production over time
+            try:
+                p = generate_h2_production_over_time_chart(s5, tmppath)
+                chart_paths["h2_production_time"] = str(p)
+            except Exception as exc:
+                logger.warning("Failed to generate H2 production time chart: %s", exc)
+            # Chart 6: Current density drop
+            try:
+                p = generate_current_density_chart(s5, tmppath)
+                chart_paths["current_density_drop"] = str(p)
+            except Exception as exc:
+                logger.warning("Failed to generate current density chart: %s", exc)
+            # Chart 7: Membrane & catalyst degradation
+            try:
+                p = generate_membrane_catalyst_chart(s5, tmppath)
+                chart_paths["membrane_catalyst_deg"] = str(p)
+            except Exception as exc:
+                logger.warning("Failed to generate membrane/catalyst chart: %s", exc)
+            # Chart 8: Membrane & H2 crossover
+            try:
+                p = generate_membrane_crossover_chart(s5, tmppath)
+                chart_paths["membrane_crossover"] = str(p)
+            except Exception as exc:
+                logger.warning("Failed to generate membrane crossover chart: %s", exc)
+            # Chart 9: LCOH yearly stacked
+            try:
+                p = generate_lcoh_yearly_stacked_chart(s5, tmppath)
+                chart_paths["lcoh_yearly_stacked"] = str(p)
+            except Exception as exc:
+                logger.warning("Failed to generate LCOH yearly chart: %s", exc)
+            # Chart 11: Net cash flow
+            try:
+                p = generate_net_cash_flow_chart(s5, tmppath)
+                chart_paths["net_cash_flow"] = str(p)
+            except Exception as exc:
+                logger.warning("Failed to generate net cash flow chart: %s", exc)
+            # Chart 12: H2 production yearly
+            try:
+                p = generate_h2_production_yearly_chart(s5, tmppath)
+                chart_paths["h2_production_yearly"] = str(p)
+            except Exception as exc:
+                logger.warning("Failed to generate H2 yearly chart: %s", exc)
+
+        # --- Build template vars ---
+        lcoh_val = "N/A"
+        if step5_summary and step5_summary.output_summary:
+            lcoh_raw = step5_summary.output_summary.get("lcoh_usd_per_kg")
+            if lcoh_raw is not None:
+                lcoh_val = f"{float(lcoh_raw):.2f}"
+
+        capex_val = "N/A"
+        if step4_summary and step4_summary.output_summary:
+            installed = step4_summary.output_summary.get("Plant_installed_cost", {})
+            capex_raw = installed.get("Electrolyzer_total_capex")
+            if capex_raw is not None:
+                capex_val = f"{float(capex_raw):,.0f}"
+
+        h2_val = "N/A"
+        step3_summary = steps_by_number.get(3)
+        if step3_summary and step3_summary.output_summary:
+            h2_raw = step3_summary.output_summary.get("BOL_yearly_hydrogen_production")
+            if h2_raw is not None:
+                h2_val = f"{float(h2_raw):,.0f}"
+
+        # Extract input parameters for text blocks
+        discount_rate: float | None = None
+        hydrogen_price: float | None = None
+        step5_step = steps_by_number.get(5)
+        if step5_step and step5_step.input_draft:
+            discount_rate = step5_step.input_draft.get("discount_rate")
+            hydrogen_price = step5_step.input_draft.get(
+                "hydrogen_price_usd_per_kg"
+            )
+
+        # Total electrode area from step3 inputs (plant design has cell dims)
+        total_electrode_area_cm2: float | None = None
+        step3_step_obj = steps_by_number.get(3)
+        if step3_step_obj and step3_step_obj.input_draft:
+            s3_in = step3_step_obj.input_draft
+            area = float(s3_in.get("electrode_area_cm2", 0))
+            cells = int(s3_in.get("n_cells_per_stack", 0))
+            stacks = int(s3_in.get("n_stacks_per_train", 0))
+            if area and cells and stacks:
+                total_electrode_area_cm2 = area * cells * stacks
+
+        template_vars: dict[str, object] = {
+            "scenario_name": _latex_escape(scenario.name or "Untitled"),
+            "session_name": session_name,
+            "method_version": scenario.method_version,
+            "report_date": date.today().isoformat(),
+            "final_lcoh": lcoh_val,
+            "final_capex": capex_val,
+            "final_h2_production": h2_val,
+            "final_efficiency": str(scenario.final_efficiency_kwh_per_kg or "N/A"),
+            "charts": chart_paths,
+            "humanize": _humanize_key,
+            "format_number": _format_number,
+            # Input parameters for text blocks
+            "discount_rate": discount_rate,
+            "hydrogen_price_usd_per_kg": hydrogen_price,
+            "total_electrode_area_cm2": total_electrode_area_cm2,
+        }
+
+        for step_num in range(1, 7):
+            step = steps_by_number.get(step_num)
+            key = f"step{step_num}_summary"
+            template_vars[key] = step.output_summary if step else None
+
+        # --- Render LaTeX ---
+        template = _latex_env.get_template("report.tex")
+        rendered_tex = template.render(**template_vars)
+
+        tex_path = tmppath / "report.tex"
         tex_path.write_text(rendered_tex, encoding="utf-8")
 
-        # Run pdflatex twice (for cross-references)
+        # --- Compile PDF (run pdflatex twice for cross-references) ---
         result: subprocess.CompletedProcess[str] | None = None
         for _ in range(2):
             result = subprocess.run(
@@ -127,10 +335,20 @@ async def generate_pdf(
                 timeout=60,
             )
 
-        pdf_path = Path(tmpdir) / "report.pdf"
+        pdf_path = tmppath / "report.pdf"
         if not pdf_path.exists():
             stderr_msg = result.stderr[:500] if result else "pdflatex did not run"
-            logger.error("pdflatex failed: %s", stderr_msg)
-            raise RuntimeError(f"PDF compilation failed: {stderr_msg}")
+            # pdflatex writes errors to stdout, not stderr
+            stdout_tail = result.stdout[-2000:] if result else ""
+            error_lines = [
+                line for line in (result.stdout or "").split("\n")
+                if line.startswith("!") or "Error" in line
+            ] if result else []
+            error_summary = "; ".join(error_lines[:5]) or stderr_msg or "Unknown LaTeX error"
+            logger.error(
+                "pdflatex failed. errors: %s\nstdout tail: %s",
+                error_summary, stdout_tail,
+            )
+            raise RuntimeError(f"PDF compilation failed: {error_summary[:300]}")
 
         return pdf_path.read_bytes()

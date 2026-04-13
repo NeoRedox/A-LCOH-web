@@ -124,12 +124,20 @@
 </div>
 {% endif %}
 
-{# ── Session optimization result placeholder ───────────────── #}
-{# TODO 2026-04-13: HTMX progress polling for session optimization runs is not yet implemented.
-   Input: session_run_id returned by POST /sessions/{id}/optimize (202 response).
-   Output: HTML partial via GET /session-optimization/{run_id}/progress-partial (endpoint + template needed).
-   Currently shows a static success/error alert after the 202 response. #}
+{# ── Session optimization progress — restores on page reload if a run is active ── #}
+{% if active_session_run %}
+<div id="session-optimization-section" class="mt-3"
+     hx-get="/session-optimization/{{ active_session_run.id }}/progress-partial"
+     hx-trigger="load"
+     hx-swap="innerHTML">
+    <div class="text-center py-3">
+        <div class="spinner-border spinner-border-sm" style="color:var(--cc-primary);"></div>
+        <span class="ms-2 text-muted">Cargando estado de optimización...</span>
+    </div>
+</div>
+{% else %}
 <div id="session-optimization-section" class="mt-3"></div>
+{% endif %}
 
 {# ── Session optimization modal ────────────────────────────── #}
 {% if completed_scenarios | length >= 2 %}
@@ -269,14 +277,17 @@
             .then(function(resp) {
                 if (resp.status === 202) {
                     return resp.json().then(function(data) {
-                        if (!section) return;
-                        var runsCount = (data.runs || []).length;
-                        section.innerHTML =
-                            '<div class="alert alert-success">' +
-                            '<i class="bi bi-check-circle-fill me-1"></i>' +
-                            'Optimización de sesión iniciada para <strong>' + runsCount + '</strong> escenario(s). ' +
-                            'Los resultados se mostrarán en cada escenario cuando finalice.' +
-                            '</div>';
+                        var sessionRunId = data.session_run_id;
+                        if (section && sessionRunId) {
+                            var placeholder = document.createElement('div');
+                            placeholder.setAttribute('hx-get', '/session-optimization/' + sessionRunId + '/progress-partial');
+                            placeholder.setAttribute('hx-trigger', 'load');
+                            placeholder.setAttribute('hx-swap', 'outerHTML');
+                            placeholder.style.minHeight = '80px';
+                            section.innerHTML = '';
+                            section.appendChild(placeholder);
+                            htmx.process(placeholder);
+                        }
                     });
                 } else {
                     return resp.json().then(function(err) {

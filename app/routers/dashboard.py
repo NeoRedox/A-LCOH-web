@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import get_db
 from app.dependencies.auth import get_current_user
 from app.models.session import Session
+from app.models.session_optimization import SessionOptimizationRun
 from app.models.user import User
 from app.services.billing_service import get_user_active_tier
 from app.services.scenario_service import (
@@ -92,7 +93,7 @@ async def session_detail(
 ) -> HTMLResponse:
     """Render session detail with its scenarios.
 
-    # Cyclomatic complexity: 2
+    # Cyclomatic complexity: 3
     # Algorithmic complexity: O(N) where N is the number of scenarios in the session
     """
     stmt = (
@@ -107,6 +108,18 @@ async def session_detail(
 
     scenarios = await list_user_scenarios(db, user.id, session_id=session_id)
 
+    # Find latest active session optimization run to restore HTMX polling on page reload
+    active_session_run_result = await db.execute(
+        select(SessionOptimizationRun)
+        .where(
+            SessionOptimizationRun.session_id == session_id,
+            SessionOptimizationRun.status.in_(["running", "finalizing"]),
+        )
+        .order_by(SessionOptimizationRun.created_at.desc())
+        .limit(1)
+    )
+    active_session_run = active_session_run_result.scalar_one_or_none()
+
     return templates.TemplateResponse(
         "session_detail.html",
         {
@@ -114,6 +127,7 @@ async def session_detail(
             "user": user,
             "session": session_obj,
             "scenarios": scenarios,
+            "active_session_run": active_session_run,
         },
     )
 

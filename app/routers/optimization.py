@@ -219,6 +219,56 @@ async def get_optimization_progress_partial(
     )
 
 
+@router.get(
+    "/session-optimization/{session_run_id}/progress-partial",
+    response_class=HTMLResponse,
+)
+async def get_session_optimization_progress_partial(
+    request: Request,
+    session_run_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> HTMLResponse:
+    """Return HTML partial for session optimization progress (HTMX polling target).
+
+    Cyclomatic complexity: 3
+    Algorithmic complexity: O(N) where N is number of sub-runs
+    """
+    session_run_result = await db.execute(
+        select(SessionOptimizationRun)
+        .options(selectinload(SessionOptimizationRun.best_promoted_scenario))
+        .where(SessionOptimizationRun.id == session_run_id)
+    )
+    session_run = session_run_result.scalar_one_or_none()
+    if session_run is None:
+        raise HTTPException(status_code=404, detail="Session optimization run not found")
+
+    sub_runs = list(
+        (
+            await db.execute(
+                select(OptimizationRun)
+                .options(selectinload(OptimizationRun.scenario))
+                .where(OptimizationRun.session_run_id == session_run_id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    if sub_runs and sub_runs[0].scenario.user_id != user.id:
+        raise HTTPException(status_code=403, detail="Access denied")
+
+    return templates.TemplateResponse(
+        "components/session_optimization_progress.html",
+        {
+            "request": request,
+            "session_run": session_run,
+            "session_run_id": str(session_run_id),
+            "sub_runs": sub_runs,
+        },
+    )
+
+
 @router.post(
     "/sessions/{session_id}/optimize",
     response_model=SessionOptimizationStartResponse,

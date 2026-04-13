@@ -1,0 +1,285 @@
+"""Celery tasks for finalizing optimization runs.
+
+finalize_optimization_run: picks best case, promotes to Scenario (Module 1)
+                           or delegates to session finalize (Module 2).
+finalize_session_optimization_run: picks global best across session sub-runs.
+
+Cyclomatic complexity: finalize_optimization_run=5, finalize_session=3
+Algorithmic complexity: O(1) per function (SQL queries do the work)
+"""
+from __future__ import annotations
+
+import logging
+import uuid
+from datetime import datetime, timezone
+
+from sqlalchemy import delete, select, update
+from sqlalchemy.orm import Session as SASession
+
+from app.models.optimization_run import OptimizationCase, OptimizationRun
+from app.models.scenario import Scenario
+from app.models.scenario_step import ScenarioStep
+from app.models.session_optimization import SessionOptimizationRun
+from app.worker import celery_app
+
+logger = logging.getLogger(__name__)
+
+
+def _get_sync_session() -> SASession:
+    """Reuse the sync session factory from run_optimization_case.
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(1)
+    """
+    from app.tasks.run_optimization_case import _get_sync_session as _get
+    return _get()
+
+
+@celery_app.task(name="finalize_optimization_run")
+def finalize_optimization_run(run_id: str) -> None:
+    """Finalize an optimization run: pick best, promote, clean up.
+
+    Cyclomatic complexity: 5
+    Algorithmic complexity: O(1)
+    """
+    run_uuid = uuid.UUID(run_id)
+    db = _get_sync_session()
+
+    try:
+        run: OptimizationRun = db.execute(
+            select(OptimizationRun).where(OptimizationRun.id == run_uuid)
+        ).scalar_one()
+
+        if run.completed_cases == 0:
+            run.status = "failed"
+            run.completed_at = datetime.now(timezone.utc)
+            db.commit()
+            _check_session_run_complete(db, run)
+            return
+
+        if run.failed_cases > run.total_cases / 2:
+            run.status = "partial"
+        else:
+            run.status = "completed"
+
+        # Select best case
+        if run.objective == "max_nav":
+            order_col = OptimizationCase.nav_musd.desc()
+        else:
+            order_col = OptimizationCase.lcoh_usd_per_kg.asc()
+
+        best_case: OptimizationCase = db.execute(
+            select(OptimizationCase)
+            .where(
+                OptimizationCase.run_id == run_uuid,
+                OptimizationCase.status == "completed",
+            )
+            .order_by(order_col)
+            .limit(1)
+        ).scalar_one()
+
+        run.best_case_id = best_case.id
+
+        # Module 1 standalone: promote immediately
+        if run.session_run_id is None:
+            parent = db.execute(
+                select(Scenario).where(Scenario.id == run.scenario_id)
+            ).scalar_one()
+
+            new_scenario = _promote_case_sync(db, best_case, parent)
+            run.promoted_scenario_id = new_scenario.id
+
+            # Clean up transient cases
+            db.execute(
+                delete(OptimizationCase).where(OptimizationCase.run_id == run_uuid)
+            )
+
+        run.completed_at = datetime.now(timezone.utc)
+        db.commit()
+
+        _check_session_run_complete(db, run)
+
+    except Exception:
+        logger.exception("Failed to finalize optimization run %s", run_id)
+        db.rollback()
+    finally:
+        db.close()
+
+
+def _promote_case_sync(
+    db: SASession,
+    case: OptimizationCase,
+    parent: Scenario,
+) -> Scenario:
+    """Synchronous version of promote_case_to_scenario for Celery workers.
+
+    Cyclomatic complexity: 2
+    Algorithmic complexity: O(1)
+    """
+    parent_steps = {
+        s.step_number: s
+        for s in db.execute(
+            select(ScenarioStep)
+            .where(ScenarioStep.scenario_id == parent.id)
+        ).scalars().all()
+    }
+
+    now = datetime.now(timezone.utc)
+    result_summary = case.result_summary or {}
+
+    new_scenario = Scenario(
+        user_id=parent.user_id,
+        session_id=parent.session_id,
+        parent_scenario_id=parent.id,
+        name=f"Optimo de '{parent.name}' - {case.membrane_name}, {case.cathode_pressure_bar} bar",
+        status="completed",
+        current_step=5,
+        method_version=parent.method_version,
+        final_lcoh_usd_per_kg=case.lcoh_usd_per_kg,
+        finished_at=now,
+    )
+    db.add(new_scenario)
+    db.flush()
+
+    run: OptimizationRun = db.execute(
+        select(OptimizationRun).where(OptimizationRun.id == case.run_id)
+    ).scalar_one()
+    run.promoted_scenario_id = new_scenario.id
+
+    step_data = [
+        (1, parent_steps.get(1), None),
+        (2, parent_steps.get(2), {
+            "membrane_name": case.membrane_name,
+            "cathode_pressure_bar": float(case.cathode_pressure_bar),
+        }),
+        (3, parent_steps.get(3), {
+            "n_stacks_per_train": case.n_stacks_per_train,
+            "n_trains": case.n_trains,
+        }),
+        (4, None, None),
+        (5, parent_steps.get(5), None),
+        (6, None, None),
+    ]
+
+    stage_key_map = {1: None, 2: "stage_2", 3: "stage_3", 4: "stage_4", 5: "stage_5", 6: None}
+
+    for step_num, parent_step, input_overrides in step_data:
+        base_inputs = (parent_step.input_snapshot or {}) if parent_step else None
+        if input_overrides and base_inputs:
+            inputs = {**base_inputs, **input_overrides}
+        elif input_overrides:
+            inputs = input_overrides
+        else:
+            inputs = base_inputs
+
+        stage_key = stage_key_map.get(step_num)
+        output = result_summary.get(stage_key) if stage_key else (
+            parent_step.output_summary if parent_step else None
+        )
+
+        db.add(ScenarioStep(
+            scenario_id=new_scenario.id,
+            step_number=step_num,
+            status="committed" if step_num <= 5 else "disabled",
+            input_snapshot=inputs,
+            output_summary=output,
+            committed_at=now if step_num <= 5 else None,
+        ))
+
+    db.flush()
+    return new_scenario
+
+
+def _check_session_run_complete(db: SASession, run: OptimizationRun) -> None:
+    """If this run belongs to a session optimization, check if all runs are done.
+
+    Cyclomatic complexity: 3
+    Algorithmic complexity: O(1)
+    """
+    if run.session_run_id is None:
+        return
+
+    db.execute(
+        update(SessionOptimizationRun)
+        .where(SessionOptimizationRun.id == run.session_run_id)
+        .values(runs_completed=SessionOptimizationRun.runs_completed + 1)
+    )
+    db.commit()
+
+    session_run = db.execute(
+        select(SessionOptimizationRun)
+        .where(SessionOptimizationRun.id == run.session_run_id)
+    ).scalar_one()
+
+    if session_run.runs_completed >= session_run.total_runs:
+        finalize_session_optimization_run.delay(str(session_run.id))
+
+
+@celery_app.task(name="finalize_session_optimization_run")
+def finalize_session_optimization_run(session_run_id: str) -> None:
+    """Finalize a session optimization: pick global best, promote, clean up.
+
+    Cyclomatic complexity: 3
+    Algorithmic complexity: O(N) where N is number of sub-runs
+    """
+    session_run_uuid = uuid.UUID(session_run_id)
+    db = _get_sync_session()
+
+    try:
+        session_run = db.execute(
+            select(SessionOptimizationRun)
+            .where(SessionOptimizationRun.id == session_run_uuid)
+        ).scalar_one()
+
+        sub_runs = list(db.execute(
+            select(OptimizationRun)
+            .where(OptimizationRun.session_run_id == session_run_uuid)
+        ).scalars().all())
+
+        best_case_ids = [r.best_case_id for r in sub_runs if r.best_case_id]
+        if not best_case_ids:
+            session_run.status = "failed"
+            session_run.completed_at = datetime.now(timezone.utc)
+            db.commit()
+            return
+
+        if session_run.objective == "max_nav":
+            order_col = OptimizationCase.nav_musd.desc()
+        else:
+            order_col = OptimizationCase.lcoh_usd_per_kg.asc()
+
+        global_best = db.execute(
+            select(OptimizationCase)
+            .where(OptimizationCase.id.in_(best_case_ids))
+            .order_by(order_col)
+            .limit(1)
+        ).scalar_one()
+
+        best_run = db.execute(
+            select(OptimizationRun).where(OptimizationRun.id == global_best.run_id)
+        ).scalar_one()
+
+        parent = db.execute(
+            select(Scenario).where(Scenario.id == best_run.scenario_id)
+        ).scalar_one()
+
+        new_scenario = _promote_case_sync(db, global_best, parent)
+        session_run.best_promoted_scenario_id = new_scenario.id
+
+        sub_run_ids = [r.id for r in sub_runs]
+        db.execute(
+            delete(OptimizationCase)
+            .where(OptimizationCase.run_id.in_(sub_run_ids))
+        )
+
+        session_run.status = "completed"
+        session_run.completed_at = datetime.now(timezone.utc)
+        db.commit()
+
+    except Exception:
+        logger.exception(
+            "Failed to finalize session optimization run %s", session_run_id,
+        )
+        db.rollback()
+    finally:
+        db.close()

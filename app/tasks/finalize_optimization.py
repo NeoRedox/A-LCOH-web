@@ -141,11 +141,6 @@ def _promote_case_sync(
     db.add(new_scenario)
     db.flush()
 
-    run: OptimizationRun = db.execute(
-        select(OptimizationRun).where(OptimizationRun.id == case.run_id)
-    ).scalar_one()
-    run.promoted_scenario_id = new_scenario.id
-
     step_data = [
         (1, parent_steps.get(1), None),
         (2, parent_steps.get(2), {

@@ -131,8 +131,10 @@ def test_bug01_loading_loss_func_argument_order() -> None:
     Algorithmic complexity: O(N) where N is length of source string
     """
     import sys
-    import importlib
-    _REF_PATH = "/srv/docker/admin/A_LCOH/docs/reference_code/A-LCOH-software"
+    import os
+    _REF_PATH = os.path.abspath(
+        os.path.join(os.path.dirname(__file__), "..", "..", "docs", "reference_code", "A-LCOH-software")
+    )
     _added = _REF_PATH not in sys.path
     try:
         if _added:
@@ -176,7 +178,10 @@ def test_bug02_h2_recombination_func_amplifier_no_name_error() -> None:
     Algorithmic complexity: O(1)
     """
     import sys
-    _REF_PATH = "/srv/docker/admin/A_LCOH/docs/reference_code/A-LCOH-software"
+    import os
+    _REF_PATH = os.path.abspath(
+        os.path.join(os.path.dirname(__file__), "..", "..", "docs", "reference_code", "A-LCOH-software")
+    )
     _added = _REF_PATH not in sys.path
     try:
         if _added:

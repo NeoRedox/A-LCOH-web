@@ -1,0 +1,154 @@
+{% extends "layouts/base.html" %}
+
+{% block title %}{{ "New Catalyst" if is_new else "Edit " + catalyst.name }} — Admin{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="/">Dashboard</a></li>
+        <li class="breadcrumb-item"><a href="/admin">Admin</a></li>
+        <li class="breadcrumb-item active">{{ "New Catalyst" if is_new else catalyst.name }}</li>
+    </ol>
+</nav>
+
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">{{ "New Catalyst" if is_new else "Edit: " + catalyst.name }}</h5>
+            </div>
+            <div class="card-body">
+                <form method="post" action="/admin/catalysts/save" class="needs-validation" novalidate>
+                    {% if not is_new %}
+                    <input type="hidden" name="catalyst_id" value="{{ catalyst.id }}">
+                    {% endif %}
+
+                    <div class="mb-3">
+                        <label for="name" class="form-label fw-bold">Catalyst Name</label>
+                        <input type="text" class="form-control" id="name" name="name"
+                               value="{{ catalyst.name if catalyst else '' }}" required>
+                        <div class="invalid-feedback">Provide a unique catalyst name.</div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="exchange_current_298k" class="form-label">Exchange current @ 298K (A/cm²)</label>
+                            <input type="number" class="form-control" id="exchange_current_298k"
+                                   name="exchange_current_298k" step="any" required
+                                   value="{{ catalyst.exchange_current_298k if catalyst else '' }}">
+                            <div class="invalid-feedback">Required.</div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="hfr_growth_constant" class="form-label">HFR growth constant (ohm·cm⁴/Ah)</label>
+                            <input type="number" class="form-control" id="hfr_growth_constant"
+                                   name="hfr_growth_constant" step="any" required
+                                   value="{{ catalyst.hfr_growth_constant if catalyst else '' }}">
+                            <div class="invalid-feedback">Required.</div>
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="initial_loading" class="form-label">Initial Loading (mg/cm²)</label>
+                            <input type="number" class="form-control" id="initial_loading"
+                                   name="initial_loading" step="any" min="0" required
+                                   value="{{ catalyst.initial_loading if catalyst else '' }}">
+                            <div class="invalid-feedback">Required.</div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="contact_resistance" class="form-label">Contact resistance (ohm·cm²)</label>
+                            <input type="number" class="form-control" id="contact_resistance"
+                                   name="contact_resistance" step="any" min="0" required
+                                   value="{{ catalyst.contact_resistance if catalyst else '' }}">
+                            <div class="invalid-feedback">Required.</div>
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="peak_dissolution" class="form-label">Peak dissolution (µg/h/cm²)</label>
+                            <input type="number" class="form-control" id="peak_dissolution"
+                                   name="peak_dissolution" step="any" min="0" required
+                                   value="{{ catalyst.peak_dissolution if catalyst else '' }}">
+                            <div class="invalid-feedback">Required.</div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="exchange_current_inf_60c" class="form-label">I₀ @ inf loading 60°C (A/cm²)</label>
+                            <input type="number" class="form-control" id="exchange_current_inf_60c"
+                                   name="exchange_current_inf_60c" step="any" required
+                                   value="{{ catalyst.exchange_current_inf_60c if catalyst else '' }}">
+                            <div class="invalid-feedback">Required.</div>
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="potential_step_dissolution" class="form-label">Potential step dissolution (µg/cm²)</label>
+                            <input type="number" class="form-control" id="potential_step_dissolution"
+                                   name="potential_step_dissolution" step="any" min="0" required
+                                   value="{{ catalyst.potential_step_dissolution if catalyst else '' }}">
+                            <div class="invalid-feedback">Required.</div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="shutdown_degradation_factor" class="form-label">Shutdown degradation factor (ohm·cm²/shutdown)</label>
+                            <input type="number" class="form-control" id="shutdown_degradation_factor"
+                                   name="shutdown_degradation_factor" step="any" required
+                                   value="{{ catalyst.shutdown_degradation_factor if catalyst else '' }}">
+                            <div class="invalid-feedback">Required.</div>
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="min_tier_slug" class="form-label fw-bold">
+                                Min tier
+                                <span class="text-muted fw-normal small">— who can see/use this</span>
+                            </label>
+                            <select class="form-select" id="min_tier_slug" name="min_tier_slug">
+                                <option value="">— Visible to all users</option>
+                                {% for t in tiers %}
+                                <option value="{{ t.slug }}"
+                                    {{ "selected" if catalyst and catalyst.min_tier_slug == t.slug else "" }}>
+                                    {{ t.name }} (${{ "%.0f"|format(t.price_usd_month) }}/mo)
+                                </option>
+                                {% endfor %}
+                                {% if not tiers %}
+                                <option disabled>No paid tiers configured yet</option>
+                                {% endif %}
+                            </select>
+                        </div>
+                        <div class="col-md-6 mb-3 d-flex align-items-end">
+                            <div class="form-check mb-2">
+                                <input type="checkbox" class="form-check-input" id="is_system"
+                                       name="is_system" {{ "checked" if catalyst and catalyst.is_system else "" }}>
+                                <label class="form-check-label" for="is_system">
+                                    System record <span class="text-muted small">(locked — read-only)</span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary">Save</button>
+                        <a href="/catalysts" class="btn btn-outline-secondary">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    /* Bootstrap form validation */
+    document.querySelector('form.needs-validation').addEventListener('submit', function(e) {
+        if (!this.checkValidity()) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+        this.classList.add('was-validated');
+    });
+</script>
+{% endblock %}

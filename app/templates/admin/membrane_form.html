@@ -1,0 +1,145 @@
+{% extends "layouts/base.html" %}
+
+{% block title %}{{ "New Membrane" if is_new else "Edit " + membrane.name }} — Admin{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="/">Dashboard</a></li>
+        <li class="breadcrumb-item"><a href="/admin">Admin</a></li>
+        <li class="breadcrumb-item active">{{ "New Membrane" if is_new else membrane.name }}</li>
+    </ol>
+</nav>
+
+<div class="row justify-content-center">
+    <div class="col-lg-10">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">{{ "New Membrane" if is_new else "Edit: " + membrane.name }}</h5>
+            </div>
+            <div class="card-body">
+                <form method="post" action="/admin/membranes/save" id="membrane-form" novalidate>
+                    {% if not is_new %}
+                    <input type="hidden" name="membrane_id" value="{{ membrane.id }}">
+                    {% endif %}
+
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <label for="name" class="form-label fw-bold">Membrane Name</label>
+                            <input type="text" class="form-control" id="name" name="name"
+                                   value="{{ membrane.name if membrane else '' }}" required>
+                            <div class="invalid-feedback">Provide a unique membrane name.</div>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label for="initial_thickness_cm" class="form-label">Initial Thickness (cm)</label>
+                            <input type="number" class="form-control" id="initial_thickness_cm"
+                                   name="initial_thickness_cm" step="any" min="0" required
+                                   value="{{ membrane.initial_thickness_cm if membrane else '' }}">
+                            <div class="invalid-feedback">Required.</div>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label for="density_g_per_cm3" class="form-label">Density (g/cm³)</label>
+                            <input type="number" class="form-control" id="density_g_per_cm3"
+                                   name="density_g_per_cm3" step="any" min="0" required
+                                   value="{{ membrane.density_g_per_cm3 if membrane else '' }}">
+                            <div class="invalid-feedback">Required.</div>
+                        </div>
+                    </div>
+
+                    <hr>
+                    <h6>FRR Data (Fluoride Release Rate)</h6>
+                    <p class="text-muted small">Each row: Temperature (K), Current Density (A/cm²), FRR (g/h/cm²)</p>
+
+                    <div class="table-responsive">
+                        <table class="table table-sm" id="frr-table">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Temperature (K)</th>
+                                    <th>Current Density (A/cm²)</th>
+                                    <th>FRR (g/h/cm²)</th>
+                                    <th style="width:50px"></th>
+                                </tr>
+                            </thead>
+                            <tbody id="frr-tbody">
+                                {% if membrane and membrane.frr_data %}
+                                {% for entry in membrane.frr_data %}
+                                <tr>
+                                    <td><input type="number" class="form-control form-control-sm" name="frr_temp" step="any" value="{{ entry.temperature_k }}" required></td>
+                                    <td><input type="number" class="form-control form-control-sm" name="frr_cd" step="any" value="{{ entry.current_density }}" required></td>
+                                    <td><input type="number" class="form-control form-control-sm" name="frr_val" step="any" value="{{ entry.frr }}" required></td>
+                                    <td><button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest('tr').remove()"><i class="bi bi-x"></i></button></td>
+                                </tr>
+                                {% endfor %}
+                                {% endif %}
+                            </tbody>
+                        </table>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-secondary mb-3" id="btn-add-frr">
+                        <i class="bi bi-plus"></i> Add FRR Row
+                    </button>
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="min_tier_slug" class="form-label fw-bold">
+                                Min tier
+                                <span class="text-muted fw-normal small">— who can see/use this</span>
+                            </label>
+                            <select class="form-select" id="min_tier_slug" name="min_tier_slug">
+                                <option value="">— Visible to all users</option>
+                                {% for t in tiers %}
+                                <option value="{{ t.slug }}"
+                                    {{ "selected" if membrane and membrane.min_tier_slug == t.slug else "" }}>
+                                    {{ t.name }} (${{ "%.0f"|format(t.price_usd_month) }}/mo)
+                                </option>
+                                {% endfor %}
+                                {% if not tiers %}
+                                <option disabled>No paid tiers configured yet</option>
+                                {% endif %}
+                            </select>
+                        </div>
+                        <div class="col-md-6 mb-3 d-flex align-items-end">
+                            <div class="form-check mb-2">
+                                <input type="checkbox" class="form-check-input" id="is_system"
+                                       name="is_system" {{ "checked" if membrane and membrane.is_system else "" }}>
+                                <label class="form-check-label" for="is_system">
+                                    System record <span class="text-muted small">(locked — read-only)</span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary">Save</button>
+                        <a href="/membranes" class="btn btn-outline-secondary">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    /* Add new FRR row */
+    document.getElementById('btn-add-frr').addEventListener('click', function() {
+        var tbody = document.getElementById('frr-tbody');
+        var tr = document.createElement('tr');
+        tr.innerHTML =
+            '<td><input type="number" class="form-control form-control-sm" name="frr_temp" step="any" required></td>' +
+            '<td><input type="number" class="form-control form-control-sm" name="frr_cd" step="any" required></td>' +
+            '<td><input type="number" class="form-control form-control-sm" name="frr_val" step="any" required></td>' +
+            '<td><button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest(\'tr\').remove()"><i class="bi bi-x"></i></button></td>';
+        tbody.appendChild(tr);
+    });
+
+    /* Bootstrap validation on submit */
+    document.getElementById('membrane-form').addEventListener('submit', function(e) {
+        if (!this.checkValidity()) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+        this.classList.add('was-validated');
+    });
+</script>
+{% endblock %}

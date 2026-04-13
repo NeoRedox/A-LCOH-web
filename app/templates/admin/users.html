@@ -1,0 +1,76 @@
+{% extends "layouts/base.html" %}
+
+{% block title %}Users — Admin — Calicat{% endblock %}
+
+{% block breadcrumb %}
+<li><span class="separator">/</span></li>
+<li><span class="current">Admin / Users</span></li>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h4 class="mb-0"><i class="bi bi-people me-2"></i>Users</h4>
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-sm table-hover mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Email</th>
+                        <th>Display Name</th>
+                        <th>Admin</th>
+                        <th>Active</th>
+                        <th>Last Login</th>
+                        <th>Joined</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for u in users %}
+                    <tr>
+                        <td>{{ u.email }}</td>
+                        <td class="text-muted">{{ u.display_name or '—' }}</td>
+                        <td>
+                            {% if u.is_admin %}
+                            <span class="badge bg-warning text-dark">Admin</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if u.is_active %}
+                            <span class="badge bg-success">Yes</span>
+                            {% else %}
+                            <span class="badge bg-danger">No</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-muted small">
+                            {{ u.last_login_at.strftime('%Y-%m-%d %H:%M') if u.last_login_at else '—' }}
+                        </td>
+                        <td class="text-muted small">
+                            {{ u.created_at.strftime('%Y-%m-%d') }}
+                        </td>
+                        <td class="text-end">
+                            <form method="post"
+                                  action="/admin/users/{{ u.id }}/toggle-admin"
+                                  onsubmit="return confirm('{% if u.is_admin %}Remove admin from {{ u.email }}?{% else %}Grant admin to {{ u.email }}?{% endif %}')">
+                                <button type="submit"
+                                        class="btn btn-sm {% if u.is_admin %}btn-outline-warning{% else %}btn-outline-secondary{% endif %}">
+                                    {% if u.is_admin %}
+                                    <i class="bi bi-shield-minus"></i>
+                                    {% else %}
+                                    <i class="bi bi-shield-plus"></i>
+                                    {% endif %}
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="7" class="text-center text-muted py-4">No users yet.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,95 @@
+{% extends "layouts/base.html" %}
+
+{% block title %}Membranes — Calicat{% endblock %}
+
+{% block breadcrumb %}
+<li><span class="separator">/</span></li>
+<li><span class="current">Membranes</span></li>
+{% endblock %}
+
+{% block content %}
+{% set is_real_admin = user.is_admin and not request.state.is_simulating %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h4 class="mb-0"><i class="bi bi-layers me-2"></i>Membranes</h4>
+    {% if is_real_admin %}
+    <a href="/admin/membranes/new" class="btn btn-sm btn-primary">
+        <i class="bi bi-plus-lg"></i> New Membrane
+    </a>
+    {% endif %}
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-sm table-hover mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th></th>
+                        <th>Name</th>
+                        <th
+                            data-bs-toggle="tooltip"
+                            data-bs-placement="top"
+                            title="Beginning-of-life membrane thickness (cm). Thicker membranes have higher ohmic resistance but lower H₂ crossover and slower fluoride-release degradation. Determines initial cell resistance alongside conductivity."
+                            style="cursor:help; border-bottom: 1px dashed #aaa">
+                            Thickness (cm) <i class="bi bi-question-circle text-muted" style="font-size:0.75rem"></i>
+                        </th>
+                        <th
+                            data-bs-toggle="tooltip"
+                            data-bs-placement="top"
+                            title="Membrane material density (g/cm³). Used to convert the fluoride release rate (mass flux, g/h/cm²) into thickness loss per hour: Δthickness = FRR / (F_mass_fraction × density)."
+                            style="cursor:help; border-bottom: 1px dashed #aaa">
+                            Density (g/cm³) <i class="bi bi-question-circle text-muted" style="font-size:0.75rem"></i>
+                        </th>
+                        <th
+                            data-bs-toggle="tooltip"
+                            data-bs-placement="top"
+                            title="Fluoride Release Rate lookup table (g/h/cm²) indexed by temperature (K) and current density (A/cm²). Primary degradation mechanism: hydrolytic chain scission reduces membrane thickness each operating hour, increasing resistance and crossover over the project lifetime."
+                            style="cursor:help; border-bottom: 1px dashed #aaa">
+                            FRR data points <i class="bi bi-question-circle text-muted" style="font-size:0.75rem"></i>
+                        </th>
+                        {% if is_real_admin %}<th>Min tier</th>{% endif %}
+                        {% if is_real_admin %}<th class="text-end">Actions</th>{% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for mem in membranes %}
+                    <tr>
+                        <td class="text-center" style="width:2rem">
+                            {% if mem.is_system %}
+                            <i class="bi bi-lock-fill text-secondary" title="System record"></i>
+                            {% endif %}
+                        </td>
+                        <td class="fw-semibold">{{ mem.name }}</td>
+                        <td>{{ mem.initial_thickness_cm }}</td>
+                        <td>{{ mem.density_g_per_cm3 }}</td>
+                        <td>{{ mem.frr_data | length }} entries</td>
+                        {% if is_real_admin %}
+                        <td>
+                            {% if mem.min_tier_slug %}
+                            <span class="badge bg-secondary">{{ mem.min_tier_slug }}</span>
+                            {% else %}
+                            <span class="text-muted small">free</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            <a href="/admin/membranes/{{ mem.id }}/edit"
+                               class="btn btn-sm btn-outline-secondary">
+                                <i class="bi bi-pencil"></i>
+                            </a>
+                        </td>
+                        {% endif %}
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="{{ 7 if is_real_admin else 5 }}"
+                            class="text-center text-muted py-4">
+                            No membranes in the library yet.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

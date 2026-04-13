@@ -8,13 +8,22 @@ per-step extractors that separate each step's output into:
 - **artifacts** (dict of filename to bytes, stored as files in Docker volume)
 
 Cyclomatic complexity: extract_step_output = 2
+Algorithmic complexity: extract_step_output = O(1)
 Cyclomatic complexity: _extract_step1 = 1
+Algorithmic complexity: _extract_step1 = O(N) where N is number of rows
 Cyclomatic complexity: _extract_step2 = 1
-Cyclomatic complexity: _extract_step3 = 1
+Algorithmic complexity: _extract_step2 = O(N) where N is number of points
+Cyclomatic complexity: _extract_step3 = 2
+Algorithmic complexity: _extract_step3 = O(N) where N is number of rows
 Cyclomatic complexity: _extract_step4 = 1
-Cyclomatic complexity: _extract_step5 = 2
+Algorithmic complexity: _extract_step4 = O(S) where S is size of data
+Cyclomatic complexity: _extract_step5 = 4
+Algorithmic complexity: _extract_step5 = O(N) where N is number of rows
 Cyclomatic complexity: _extract_step6 = 1
+Algorithmic complexity: _extract_step6 = O(S) where S is size of data
 Cyclomatic complexity: _df_to_parquet_bytes = 1
+Algorithmic complexity: _df_to_parquet_bytes = O(N) where N is number of rows
+Algorithmic complexity: Included below each function.
 """
 from __future__ import annotations
 
@@ -22,6 +31,7 @@ import io
 import json
 from typing import Any, Callable
 
+import numpy as np
 import pandas as pd
 
 
@@ -49,6 +59,8 @@ def extract_step_output(
     ------
     ValueError
         If *step_number* has no registered extractor.
+    Cyclomatic complexity: 2
+    Algorithmic complexity: O(1)
     """
     extractor = _EXTRACTORS.get(step_number)
     if extractor is None:
@@ -65,10 +77,16 @@ def _df_to_parquet_bytes(df: pd.DataFrame) -> bytes:
     """Serialize a DataFrame to Parquet bytes in memory.
 
     Cyclomatic complexity: 1
+    Algorithmic complexity: O(N) where N is the number of rows in the DataFrame
     """
     buf = io.BytesIO()
     df.to_parquet(buf, index=False, engine="pyarrow")
     return buf.getvalue()
+
+
+# Maximum data points to embed in output_summary for Chart.js rendering.
+# Keeps JSONB size manageable while providing enough resolution for charts.
+_MAX_CHART_POINTS = 200
 
 
 # -- Per-step extractors (private) --------------------------------------------
@@ -82,22 +100,63 @@ _STEP1_COLUMNS: list[str] = [
 ]
 
 
+def _downsample(values: list[float], max_points: int) -> list[float]:
+    """Downsample a list of floats to at most max_points via uniform stride.
+
+    Cyclomatic complexity: 2
+    Algorithmic complexity: O(max_points)
+    """
+    n = len(values)
+    if n <= max_points:
+        return values
+    stride = n / max_points
+    return [values[int(i * stride)] for i in range(max_points)]
+
+
 def _extract_step1(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes]]:
     """Extract step 1 (power profile) output.
 
-    Summary: scalar KPIs.  Artifact: operation_data.parquet.
+    Summary: scalar KPIs + chart series (downsampled to ≤200 points).
+    Artifact: operation_data.parquet.
     Cyclomatic complexity: 1
+    Algorithmic complexity: O(N) where N is the number of operation data rows
     """
     rows = raw["operation_data"]
     df = pd.DataFrame(rows, columns=_STEP1_COLUMNS)
 
     power_col = "Power input (kW)"
+    hour_col = "Operation time (h)"
+    price_col = "Price of electricity ($USD/kWh)"
+
+    power_values = [float(v) for v in df[power_col]]
+    hour_values = [float(v) for v in df[hour_col]]
+    price_values = [float(v) for v in df[price_col]]
+
+    # First 24 rows for the PDF power-profile data table (representative day)
+    _TABLE_MAX_ROWS = 24
+    table_rows = min(_TABLE_MAX_ROWS, len(df))
+    table_operation_data: list[dict[str, float]] = []
+    tod_col = "Time of the day (h)"
+    for i in range(table_rows):
+        table_operation_data.append({
+            "hour": float(df.iloc[i][hour_col]),
+            "time_of_day": float(df.iloc[i][tod_col]),
+            "power_kw": round(float(df.iloc[i][power_col]), 2),
+            "price": round(float(df.iloc[i][price_col]), 4),
+        })
+
     summary: dict[str, Any] = {
         "representative_length_h": raw["representative_length_h"],
         "profile_time_interval_h": raw["profile_time_interval_h"],
         "max_power_kw": raw["max_power_kw"],
         "avg_power_kw": float(df[power_col].mean()),
         "n_rows": len(df),
+        # First 24h for PDF data table
+        "table_operation_data": table_operation_data,
+        # Chart series (downsampled for frontend rendering)
+        "chart_hours": _downsample(hour_values, _MAX_CHART_POINTS),
+        "chart_power_kw": _downsample(power_values, _MAX_CHART_POINTS),
+        "chart_price_usd_kwh": _downsample(price_values, _MAX_CHART_POINTS),
     }
     artifacts: dict[str, bytes] = {
         "operation_data.parquet": _df_to_parquet_bytes(df),
@@ -108,20 +167,59 @@ def _extract_step1(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes
 def _extract_step2(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes]]:
     """Extract step 2 (cell design) output.
 
-    Summary: membrane/catalyst/cell metadata.
+    Summary: membrane/catalyst/cell metadata + chart series.
     Artifacts: polarization_curve.parquet, crossover_curve.parquet.
     Cyclomatic complexity: 1
+    Algorithmic complexity: O(N) where N is the number of points in the curves
     """
     output = raw["output"]
 
-    summary: dict[str, Any] = {
-        "membrane": output["membrane"],
-        "catalyst": output["catalyst"],
-        "electrolysis_cell": output["electrolysis_cell"],
-    }
+    membrane = output["membrane"]
+    catalyst = output["catalyst"]
+    cell = output["electrolysis_cell"]
 
     pol_df = pd.DataFrame(output["polarization_curve"])
     cross_df = pd.DataFrame(output["crossover_curve"])
+
+    # Downsample polarization curve for Chart.js
+    cd_vals = [float(v) for v in pol_df["Current density"]]
+    ocv_vals = [float(v) for v in pol_df["Open circuit voltage (V)"]]
+    hfr_vals = [float(v) for v in pol_df["HFR free Voltage (V)"]]
+    cell_v_vals = [float(v) for v in pol_df["Cell Voltage (V)"]]
+    # Ohmic loss = Cell Voltage - HFR-free Voltage (matches reference chart label)
+    ohmic_loss_vals = [cv - hf for cv, hf in zip(cell_v_vals, hfr_vals)]
+
+    # Crossover curve (typically small, ≤20 points — no downsampling needed)
+    cross_cd = [float(v) for v in cross_df["Current density (A/cm2)"]]
+    cross_h2_flux = [float(v) for v in cross_df["H2 crossover flux (mmol/m2s)"]]
+    cross_h2_pct = [float(v) for v in cross_df["Percentage of H2 in O2 without GRC"]]
+    cross_h2_grc = [float(v) for v in cross_df["Percentage of H2 in O2 with GRC"]]
+
+    summary: dict[str, Any] = {
+        "membrane_name": membrane.get("name", "N/A"),
+        "membrane_thickness_cm": membrane.get("initial_thickness_cm"),
+        "membrane_temperature_K": membrane.get("operating_Temperature_K"),
+        "catalyst_name": catalyst.get("name", "N/A"),
+        "catalyst_loading_mg_per_cm2": catalyst.get("loading_mg_per_cm2"),
+        "catalyst_contact_resistance": catalyst.get("contact_resistance"),
+        "cathode_pressure_bar": cell.get("cathode_pressure"),
+        "operating_temperature_K": cell.get("operating_Temperature_K"),
+        # Keep nested for PDF report
+        "membrane": membrane,
+        "catalyst": catalyst,
+        "electrolysis_cell": cell,
+        # Polarization chart series (downsampled)
+        "chart_pol_current_density": _downsample(cd_vals, _MAX_CHART_POINTS),
+        "chart_pol_ocv": _downsample(ocv_vals, _MAX_CHART_POINTS),
+        "chart_pol_hfr_free": _downsample(hfr_vals, _MAX_CHART_POINTS),
+        "chart_pol_cell_voltage": _downsample(cell_v_vals, _MAX_CHART_POINTS),
+        "chart_pol_ohmic_loss": _downsample(ohmic_loss_vals, _MAX_CHART_POINTS),
+        # Crossover chart series (dual-axis: percentage + flux)
+        "chart_cross_current_density": cross_cd,
+        "chart_cross_h2_flux": cross_h2_flux,
+        "chart_cross_h2_pct": cross_h2_pct,
+        "chart_cross_h2_grc": cross_h2_grc,
+    }
 
     artifacts: dict[str, bytes] = {
         "polarization_curve.parquet": _df_to_parquet_bytes(pol_df),
@@ -139,6 +237,7 @@ def _extract_step3(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes
     Summary: accumulated_data + BOL_yearly_hydrogen_production.
     Artifacts: modeling_data.parquet (without BOP), bop_streams.json.
     Cyclomatic complexity: 1
+    Algorithmic complexity: O(N) where N is the number of modeling data rows
     """
     model_rows = raw["Model_data"]
     df = pd.DataFrame(model_rows)
@@ -150,10 +249,99 @@ def _extract_step3(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes
     }
     df = df.drop(columns=[bop_col])
 
+    # Daily operation chart data (Chart 3 in notebook): Current density bars
+    # + Electricity price line on first representative day (≤24 rows).
+    _DAILY_MAX_HOURS = 24
+    daily_mask = df["Operation time (h)"] < _DAILY_MAX_HOURS
+    daily_df = df[daily_mask]
+    chart_daily_tod = [float(v) for v in daily_df["Time of the day (h)"]]
+    chart_daily_current_density = [
+        float(v) for v in daily_df["Current density (A/cm2)"]
+    ]
+    chart_daily_price = [
+        float(v) for v in daily_df["Price of electricity ($USD/kWh)"]
+    ]
+
+    # Extract power breakdown series for the stacked power profile chart.
+    # Use Operation time (h) as x-axis to cover full range (24h or 8760h).
+    # Downsample to keep chart data reasonable for the frontend.
+    _PP_MAX_POINTS = 300
+    n_hours = len(df)
+    chart_hours_s3 = [float(v) for v in df["Operation time (h)"]]
+    chart_stack_energy = [float(v) for v in df["Stacks energy consumption per train (kWh)"]]
+    chart_pump_power = [float(v) for v in df["Pump power per train (kW)"]]
+    chart_cooler_power = [float(v) for v in df["Main cooler power per train (kW)"]]
+    chart_compression_power = [float(v) for v in df["Compression power per train (kW)"]]
+    chart_h2_production = [float(v) for v in df["Plant H2 generation (kg H2)"]]
+    # Compute cumulative H2 on full data BEFORE downsampling for accuracy
+    chart_h2_cumulative = [float(v) for v in np.cumsum(chart_h2_production)]
+
+    # Plant-level power and stacking metadata for the Calicat reference chart.
+    # The chart draws overlapping bars: one per stack + a gray bar for total
+    # plant power (including PSU/BOP overhead above the stacks).
+    chart_plant_energy = [float(v) for v in df["Plant energy consumption (kWh)"]]
+    chart_power_input = [float(v) for v in df["Plant power input (kW)"]]
+
+    # Extract n_stacks and n_trains from the plant_operation_obj
+    plant_op = raw.get("plant_operation_obj")
+    n_stacks: int = 1
+    n_trains: int = 1
+    if plant_op is not None:
+        n_stacks = int(getattr(
+            plant_op.stacks_per_train_obj, "n_stacks_per_train", 1
+        ))
+        n_trains = int(getattr(plant_op, "n_trains", 1))
+
+    # Daily KPIs from BOL 24h simulation (accumulated_data)
+    accum_list = raw.get("accumulated_data", [])
+    daily_h2_kg = 0.0
+    daily_energy_kwh = 0.0
+    daily_electricity_cost_usd = 0.0
+    if accum_list and isinstance(accum_list, list) and len(accum_list) > 0:
+        last_record = accum_list[-1]
+        daily_h2_kg = float(last_record.get(
+            "Accumulated hydrogen generation (kg H2)", 0
+        ))
+        daily_energy_kwh = float(last_record.get(
+            "Accumulated energy consumption (kWh)", 0
+        ))
+        daily_electricity_cost_usd = float(last_record.get(
+            "Accumulated electricity cost ($USD)", 0
+        ))
+
+    # Average energy per kg H2
+    avg_energy_per_kg_h2 = (
+        round(daily_energy_kwh / daily_h2_kg, 2)
+        if daily_h2_kg > 0
+        else 0.0
+    )
+
     summary: dict[str, Any] = {
         "accumulated_data": raw.get("accumulated_data", {}),
         "BOL_yearly_hydrogen_production": raw["BOL_yearly_hydrogen_production"],
-        "n_rows": len(df),
+        "n_rows": n_hours,
+        # Daily KPIs for PDF report text blocks
+        "daily_h2_production_kg": round(daily_h2_kg, 2),
+        "daily_energy_consumption_kwh": round(daily_energy_kwh, 2),
+        "daily_electricity_cost_usd": round(daily_electricity_cost_usd, 2),
+        "avg_energy_per_kg_h2_kwh": avg_energy_per_kg_h2,
+        # Daily operation chart (Chart 3): current density + electricity price
+        "chart_daily_tod": chart_daily_tod,
+        "chart_daily_current_density": chart_daily_current_density,
+        "chart_daily_price": chart_daily_price,
+        # Power breakdown chart series (downsampled for frontend rendering)
+        "chart_pp_hours": _downsample(chart_hours_s3, _PP_MAX_POINTS),
+        "chart_pp_stack_energy": _downsample(chart_stack_energy, _PP_MAX_POINTS),
+        "chart_pp_pump_power": _downsample(chart_pump_power, _PP_MAX_POINTS),
+        "chart_pp_cooler_power": _downsample(chart_cooler_power, _PP_MAX_POINTS),
+        "chart_pp_compression_power": _downsample(chart_compression_power, _PP_MAX_POINTS),
+        "chart_pp_h2_production": _downsample(chart_h2_production, _PP_MAX_POINTS),
+        "chart_pp_h2_cumulative": _downsample(chart_h2_cumulative, _PP_MAX_POINTS),
+        # Stacking chart: total plant power, power input curve, stack count
+        "chart_pp_plant_energy": _downsample(chart_plant_energy, _PP_MAX_POINTS),
+        "chart_pp_power_input": _downsample(chart_power_input, _PP_MAX_POINTS),
+        "chart_pp_n_stacks": n_stacks,
+        "chart_pp_n_trains": n_trains,
     }
 
     bop_bytes = json.dumps(bop_by_hour, ensure_ascii=False).encode("utf-8")
@@ -168,9 +356,45 @@ def _extract_step4(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes
     """Extract step 4 (CAPEX) output.
 
     All data is small enough to live entirely in the summary.
+    Adds flattened scalar KPIs at the top level so step_results.html can
+    render them (it filters out nested dicts).
     Cyclomatic complexity: 1
+    Algorithmic complexity: O(S) where S is the size of the raw dictionary
     """
     summary: dict[str, Any] = dict(raw)
+
+    # Flatten key scalar KPIs for the results table
+    installed = raw.get("Plant_installed_cost", {})
+    mea_up = raw.get("MEA_upfront_costs", {})
+    mea_repl = raw.get("MEA_replacement_costs", {})
+    stack_ref = raw.get("Stack_cost_reference", {})
+    om = raw.get("Operation_and_maintenance_cost", {})
+
+    summary["Electrolyzer_total_CAPEX_USD"] = float(
+        installed.get("Electrolyzer_total_capex", 0)
+    )
+    summary["Installed_CAPEX_per_kW_USD"] = float(
+        installed.get("Installed_Electrolyzer_CAPEX_cost_kW", 0)
+    )
+    summary["Plant_capacity_kW"] = float(
+        installed.get("Plant_capacity_kW", 0)
+    )
+    summary["MEA_upfront_cost_per_cm2_USD"] = float(
+        mea_up.get("MEA_upfront_cost_per_cm2", 0)
+    )
+    summary["MEA_replacement_cost_per_cm2_USD"] = float(
+        mea_repl.get("MEA_replacement_cost_per_cm2", 0)
+    )
+    summary["Complete_stack_cost_USD"] = float(
+        stack_ref.get("complete_stack_cost", 0)
+    )
+    summary["Complete_stack_cost_per_kW_USD"] = float(
+        stack_ref.get("complete_stack_cost_per_kW", 0)
+    )
+    summary["O_and_M_cost_per_year_USD"] = float(
+        om.get("Operation_and_maintenance_cost_USD_per_year", 0)
+    )
+
     artifacts: dict[str, bytes] = {}
     return summary, artifacts
 
@@ -178,15 +402,17 @@ def _extract_step4(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes
 def _extract_step5(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes]]:
     """Extract step 5 (LCOH calculation) output.
 
-    Summary: LCOH value and contribution breakdown.
+    Summary: LCOH value, contribution breakdown, degradation time series
+    (downsampled), LCOH yearly data, and EOL scalar KPIs.
     Artifacts: operation_log.parquet, lcoh_yearly.parquet.
-    Cyclomatic complexity: 2
+    Cyclomatic complexity: 3
+    Algorithmic complexity: O(N) where N is the number of modeling data rows
     """
     lcoh_calc = raw["LCOH_calculation"]
 
-    summary: dict[str, Any] = {
-        "lcoh_usd_per_kg": lcoh_calc["LCOH ($USD/kg)"],
-        "contributions": lcoh_calc["contributions_dict"],
+    # Convert numpy floats to native Python floats for JSON serialization
+    contributions_clean: dict[str, float] = {
+        k: float(v) for k, v in lcoh_calc["contributions_dict"].items()
     }
 
     # Operation log from Model_data
@@ -198,6 +424,154 @@ def _extract_step5(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes
 
     # LCOH yearly progression
     lcoh_df = pd.DataFrame(lcoh_calc["LCOH_data"])
+
+    # --- Degradation time series (downsampled for Chart.js) ---
+    _DEG_MAX_POINTS = 300
+    deg_hours = [float(v) for v in op_df["Operation time (h)"]]
+    deg_cell_voltage = [float(v) for v in op_df["Cell voltage (V)"]]
+    deg_hfr_free = [float(v) for v in op_df["HFR free cell voltage (V)"]]
+    deg_current_density = [float(v) for v in op_df["Current density (A/cm2)"]]
+    deg_loading = [float(v) for v in op_df["Loading (mg/cm2)"]]
+    # Convert cm to μm for display
+    deg_membrane_um = [float(v) * 10_000 for v in op_df["Membrane Thickness (cm)"]]
+    deg_h2_crossover = [float(v) for v in op_df["Percentage of H2 in O2 after GRC"]]
+    deg_h2_production = [float(v) for v in op_df["Plant H2 generation (kg H2)"]]
+    # Convert kg → mol for the production rate chart (H2 molar mass = 2.016 g/mol)
+    _H2_MOLAR_MASS_KG = 0.002016
+    deg_h2_production_mol = [kg / _H2_MOLAR_MASS_KG for kg in deg_h2_production]
+    # Compute cumulative H2 on full data BEFORE downsampling for accuracy
+    deg_h2_cumulative = [float(v) for v in np.cumsum(deg_h2_production)]
+
+    # --- Chart 9: Voltage drift and energy consumption per kg (notebook cell 70) ---
+    # Filter to one specific hour per day (hour 12) to get daily snapshots,
+    # then compute drift = (energy_t - energy_t-1) * 3600 / 96485 / 24 * 1e6 µV/h
+    # with 3-point moving-average smoothing.
+    _DRIFT_HOUR = 12
+    _FARADAY_CONST = 96485
+    _HOURS_PER_DAY = 24
+    at_hour_col = "Time of the day (h)"
+    energy_col = "Stack efficiency (kWh/kg H2)"
+    drift_hours_kh: list[float] = []
+    drift_smoothed: list[float] = []
+    drift_energy_per_kg: list[float] = []
+    if at_hour_col in op_df.columns and energy_col in op_df.columns:
+        at_hour_df = op_df[op_df[at_hour_col] == _DRIFT_HOUR]
+        if len(at_hour_df) > 2:
+            epkg = [float(v) for v in at_hour_df[energy_col]]
+            t_h = [float(v) for v in at_hour_df["Operation time (h)"]]
+
+            # Raw drift (N-1 points)
+            raw_drift: list[float] = []
+            for i in range(1, len(epkg)):
+                day_d = (epkg[i] - epkg[i - 1]) * 3600 / _FARADAY_CONST
+                raw_drift.append(day_d / _HOURS_PER_DAY * 1e6)
+
+            # 3-point moving average (notebook algorithm, edge-padded)
+            if len(raw_drift) >= 3:
+                prev = [raw_drift[0]] + raw_drift[:-1]
+                nxt = raw_drift[1:] + [raw_drift[-1]]
+                drift_smoothed = [
+                    (a + b + c) / 3
+                    for a, b, c in zip(prev, raw_drift, nxt)
+                ]
+            else:
+                drift_smoothed = list(raw_drift)
+
+            # Align axes: N-1 points, using first N-1 time values
+            drift_hours_kh = [v * 1e-3 for v in t_h[:-1]]
+            drift_energy_per_kg = epkg[:-1]
+
+    # --- LCOH yearly data (typically ≤25 rows, no downsampling needed) ---
+    # Filter out the "Total" row: its "Project time" is the sum of all years
+    # (e.g. 300 for 25 years), so exclude any row with year > 100.
+    _MAX_REASONABLE_YEAR = 100
+    lcoh_yearly_filtered = lcoh_df[
+        lcoh_df["Project time (years)"].apply(
+            lambda x: isinstance(x, (int, float)) and x <= _MAX_REASONABLE_YEAR
+        )
+    ]
+    lcoh_years = [int(v) for v in lcoh_yearly_filtered["Project time (years)"]]
+    lcoh_lev_electricity = [
+        float(v) for v in lcoh_yearly_filtered["Levelyzed electricity cost ($USD)"]
+    ]
+    lcoh_lev_capex = [
+        float(v) for v in lcoh_yearly_filtered["Levelyzed Capital expenses ($USD)"]
+    ]
+    lcoh_lev_replacement = [
+        float(v) for v in lcoh_yearly_filtered["Levelyzed replacement cost ($USD)"]
+    ]
+    lcoh_lev_om = [
+        float(v) for v in lcoh_yearly_filtered["Levelyzed O&M costs ($USD)"]
+    ]
+    lcoh_accum_margin = [
+        float(v) for v in lcoh_yearly_filtered["Accumulated levelized margin (M$USD)"]
+    ]
+    lcoh_h2_produced = [
+        float(v) for v in lcoh_yearly_filtered["Amount of hydrogen produced (kg)"]
+    ]
+    lcoh_lev_h2_produced = [
+        float(v) for v in lcoh_yearly_filtered["Levelyzed amount of H2 produced (kg)"]
+    ]
+
+    # --- EOL scalar KPIs (from last log entry) ---
+    last_entry = model_rows[-1] if model_rows else {}
+    eol_hours = int(last_entry.get("Operation time (h)", 0))
+    eol_membrane_um = float(last_entry.get("Membrane Thickness (cm)", 0)) * 10_000
+    eol_loading = float(last_entry.get("Loading (mg/cm2)", 0))
+    eol_hfr = float(last_entry.get("HFR of cell (ohm*cm2)", 0))
+
+    # --- Additional text-block KPIs for PDF report ---
+    _HOURS_PER_YEAR = 8760
+    eol_lifetime_years = round(eol_hours / _HOURS_PER_YEAR, 2) if eol_hours else 0.0
+
+    first_year_h2_kg = round(lcoh_h2_produced[0], 0) if lcoh_h2_produced else 0.0
+    h2_yearly_drop_kg = (
+        round(lcoh_h2_produced[0] - lcoh_h2_produced[1], 0)
+        if len(lcoh_h2_produced) > 1
+        else 0.0
+    )
+    net_actual_value_musd = (
+        round(lcoh_accum_margin[-1], 2) if lcoh_accum_margin else 0.0
+    )
+
+    summary: dict[str, Any] = {
+        "lcoh_usd_per_kg": float(lcoh_calc["LCOH ($USD/kg)"]),
+        "contributions": contributions_clean,
+        # EOL KPIs
+        "eol_hours": eol_hours,
+        "eol_lifetime_years": eol_lifetime_years,
+        "eol_membrane_thickness_um": round(eol_membrane_um, 1),
+        "eol_remaining_loading": round(eol_loading, 4),
+        "eol_final_hfr": round(eol_hfr, 6),
+        # LCOH text-block KPIs for PDF report
+        "first_year_h2_production_kg": first_year_h2_kg,
+        "h2_production_yearly_drop_kg": h2_yearly_drop_kg,
+        "net_actual_value_musd": net_actual_value_musd,
+        # Degradation chart series (downsampled)
+        "chart_deg_hours": _downsample(deg_hours, _DEG_MAX_POINTS),
+        "chart_deg_cell_voltage": _downsample(deg_cell_voltage, _DEG_MAX_POINTS),
+        "chart_deg_hfr_free_voltage": _downsample(deg_hfr_free, _DEG_MAX_POINTS),
+        "chart_deg_current_density": _downsample(deg_current_density, _DEG_MAX_POINTS),
+        "chart_deg_loading": _downsample(deg_loading, _DEG_MAX_POINTS),
+        "chart_deg_membrane_thickness_um": _downsample(deg_membrane_um, _DEG_MAX_POINTS),
+        "chart_deg_h2_crossover_pct": _downsample(deg_h2_crossover, _DEG_MAX_POINTS),
+        "chart_deg_h2_production": _downsample(deg_h2_production, _DEG_MAX_POINTS),
+        "chart_deg_h2_production_mol": _downsample(deg_h2_production_mol, _DEG_MAX_POINTS),
+        "chart_deg_h2_cumulative": _downsample(deg_h2_cumulative, _DEG_MAX_POINTS),
+        # Chart 9: Voltage drift and energy consumption per kg
+        "chart_drift_hours_kh": _downsample(drift_hours_kh, _DEG_MAX_POINTS),
+        "chart_drift_uvh": _downsample(drift_smoothed, _DEG_MAX_POINTS),
+        "chart_drift_energy_per_kg": _downsample(drift_energy_per_kg, _DEG_MAX_POINTS),
+        # LCOH yearly chart series
+        "chart_lcoh_years": lcoh_years,
+        "chart_lcoh_lev_electricity": lcoh_lev_electricity,
+        "chart_lcoh_lev_capex": lcoh_lev_capex,
+        "chart_lcoh_lev_replacement": lcoh_lev_replacement,
+        "chart_lcoh_lev_om": lcoh_lev_om,
+        "chart_lcoh_accum_margin": lcoh_accum_margin,
+        "chart_lcoh_h2_produced": lcoh_h2_produced,
+        "chart_lcoh_lev_h2_produced": lcoh_lev_h2_produced,
+    }
 
     artifacts: dict[str, bytes] = {
         "operation_log.parquet": _df_to_parquet_bytes(op_df),
@@ -211,6 +585,7 @@ def _extract_step6(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes
 
     Summary: status marker.  Artifact: full scenario results as JSON.
     Cyclomatic complexity: 1
+    Algorithmic complexity: O(S) where S is the size of the raw dictionary
     """
     summary: dict[str, Any] = {"status": "consolidated"}
     scenario_bytes = json.dumps(raw, ensure_ascii=False, default=str).encode("utf-8")

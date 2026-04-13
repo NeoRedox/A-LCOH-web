@@ -1,0 +1,216 @@
+"""Stage 4: CAPEX calculation — cost breakdown for plant components.
+
+Reference: base_refcode_doNotModify/modules/stage_4_capex.py
+
+Cyclomatic complexity: run = 3
+Algorithmic complexity: O(R) where R is number of rows in cost CSVs
+"""
+from __future__ import annotations
+
+import os
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from app.engine.stages._engine_imports import setup_engine_path, get_engine_data_path
+
+
+def run(
+    engine_base_path: str,
+    plant_obj: Any,
+    plant_max_capacity_input_kw: float,
+) -> dict[str, Any]:
+    """Execute stage 4: calculate CAPEX breakdown.
+
+    Cyclomatic complexity: 3
+    Algorithmic complexity: O(R) where R is number of rows in cost library CSVs
+
+    Parameters
+    ----------
+    engine_base_path:
+        Path to project root containing ``Model Database Input/``.
+    plant_obj:
+        Plant_operation object from stage 3.
+    plant_max_capacity_input_kw:
+        Max power input in kW (from stage 1).
+
+    Returns
+    -------
+    dict matching reference ``capex_dict_result`` structure.
+    """
+    setup_engine_path()
+    data_path = get_engine_data_path()
+
+    catalyst_name = plant_obj.stacks_per_train_obj.electrolysis_cell_obj.catalyst_obj.name
+    n_trains = plant_obj.n_trains
+    n_stacks_per_train = plant_obj.stacks_per_train_obj.n_stacks_per_train
+    n_cells_per_stack = plant_obj.stacks_per_train_obj.n_cells_per_stack
+    area_of_electrode = plant_obj.stacks_per_train_obj.area_of_electrode
+    total_electrode_area = plant_obj.total_electrode_area
+    initial_loading = plant_obj.stacks_per_train_obj.electrolysis_cell_obj.catalyst_obj.initial_loading
+
+    # --- 1) Catalyst costs ---
+    catalyst_cost_path = os.path.join(
+        data_path, "Model Database Input", "CAPEX library",
+        "Catalyst cost library", f"{catalyst_name} Cost Library.csv"
+    )
+    catcost_df = pd.read_csv(catalyst_cost_path).round(3)
+
+    cost_by_gram = float(
+        catcost_df.loc[catcost_df["Cost name"] == "Total", "Cost by gram of catalyst ($USD/g)"].iloc[0]
+    )
+    catalyst_markup = 1.3
+
+    cost_by_cm2 = round(cost_by_gram / 1000 * initial_loading, 4)
+    recycling_fraction = float(catcost_df["Recycling (-)"].iloc[0])
+    catalyst_price_cm2 = round(cost_by_cm2 * catalyst_markup, 3)
+    recycling_cost_difference_cm2 = round(catalyst_price_cm2 * recycling_fraction, 3)
+
+    # --- 2) Stack replacement cost ---
+    stack_costs_path = os.path.join(
+        data_path, "Model Database Input", "CAPEX library",
+        "Stack cost library", "Stack Active Materials Costs.csv"
+    )
+    stackcost_df = pd.read_csv(stack_costs_path)
+    stackcost_df.loc[stackcost_df["Element"] == "Anode Catalyst", "Cost by Unit (USD/unit)"] = catalyst_price_cm2
+    stackcost_df.loc[stackcost_df["Element"] == "Anode Catalyst", "Cost by Electrode area (USD/cm2)"] = catalyst_price_cm2
+
+    cost_of_diffuser_cm2 = float(
+        stackcost_df.loc[stackcost_df["Element"] == "Diffuser", "Cost by Electrode area (USD/cm2)"].iloc[0]
+    )
+
+    # Defended Iridium special case
+    if catalyst_name in ["Defended Iridium", "Defended iridium", "Defender Iridium"]:
+        defender_loading = 0.1
+        defender_markup = 1.3
+        amplifier_cost_path = os.path.join(
+            data_path, "Model Database Input", "CAPEX library",
+            "Catalyst cost library", "Amplifier Cost Library.csv"
+        )
+        searlescatcost_df = pd.read_csv(amplifier_cost_path)
+        cost_by_gram_searles = float(
+            searlescatcost_df.loc[searlescatcost_df["Cost name"] == "Total", "Cost by gram of catalyst ($USD/g)"].iloc[0]
+        )
+        cost_by_cm2_searles = round(cost_by_gram_searles / 1000 * defender_loading, 4)
+        cost_defender = defender_markup * (cost_of_diffuser_cm2 + cost_by_cm2_searles)
+        stackcost_df.loc[stackcost_df["Element"] == "Diffuser", "Cost by Electrode area (USD/cm2)"] = cost_defender
+
+    stackcost_df["Cost per stack (USD)"] = (
+        stackcost_df["Cost by Electrode area (USD/cm2)"] * area_of_electrode * n_cells_per_stack
+    ).round(0)
+
+    stackcost_df.loc["Total"] = stackcost_df.sum(numeric_only=True)
+    stackcost_df.loc["Total", "Element"] = "Total"
+    for col in ["Evaluating case value", "Evaluating case unit", "Evaluating Price (USD)",
+                "Cost by Unit (USD/unit)", "Manufacture efficiency (-)",
+                "Ratio from Unit to electrode area (Unit/cm2)"]:
+        if col in stackcost_df.columns:
+            stackcost_df.loc["Total", col] = np.nan
+
+    stackcost_df = stackcost_df.round(3)
+
+    # --- 3) Balance of stack ---
+    bos_path = os.path.join(
+        data_path, "Model Database Input", "CAPEX library",
+        "Stack cost library", "Balance of Stack.csv"
+    )
+    bos_df = pd.read_csv(bos_path)
+    bos_df["Cost per stack (USD)"] = (
+        bos_df["Cost per electrode area on stack (USD/cm2)"] * area_of_electrode * n_cells_per_stack
+    )
+    # Rows 3 and 4 have per-cell multiplier
+    bos_df.loc[bos_df.index[3], "Cost per stack (USD)"] *= n_cells_per_stack
+    bos_df.loc[bos_df.index[4], "Cost per stack (USD)"] *= n_cells_per_stack
+    bos_df = bos_df.round(2)
+    bos_df.loc["Total"] = bos_df.sum(numeric_only=True)
+    balance_of_stack_cost_stack = bos_df.loc["Total", "Cost per stack (USD)"]
+    cost_of_balance_of_stacks = balance_of_stack_cost_stack * n_stacks_per_train * n_trains
+
+    # --- Calculations ---
+    upfront_per_stack = int(stackcost_df.loc["Total", "Cost per stack (USD)"])
+    upfront_per_cm2 = float(
+        stackcost_df.loc[stackcost_df["Element"] == "Total", "Cost by Electrode area (USD/cm2)"].iloc[0]
+    )
+    upfront_in_plant = int(upfront_per_stack * n_stacks_per_train * n_trains)
+
+    replacement_per_cm2 = float(round(upfront_per_cm2 - recycling_cost_difference_cm2, 4))
+    replacement_per_stack = int(replacement_per_cm2 * area_of_electrode * n_cells_per_stack)
+    replacement_in_plant = replacement_per_stack * n_stacks_per_train * n_trains
+
+    complete_stack_cost = int(balance_of_stack_cost_stack + upfront_per_stack)
+    power_supply_eff = plant_obj.stacks_per_train_obj.Power_supply_efficiency
+    complete_stack_cost_per_kw = int(
+        complete_stack_cost / (plant_max_capacity_input_kw * power_supply_eff / n_stacks_per_train / n_trains)
+    )
+
+    # --- BOP costs ---
+    bop_path = os.path.join(
+        data_path, "Model Database Input", "CAPEX library",
+        "BOP library", "Balance of Plant details kW.csv"
+    )
+    # Handle case-insensitive filename
+    if not os.path.exists(bop_path):
+        bop_path = os.path.join(
+            data_path, "Model Database Input", "CAPEX library",
+            "BOP library", "Balance of Plant details kW.csv"
+        )
+    bop_df = pd.read_csv(bop_path)
+    bop_df["Total Cost"] = bop_df["Cost per power (USD/kW)"] * plant_max_capacity_input_kw
+
+    bopcost = int(bop_df.loc[bop_df["BOP Division"] == "Total", "Total Cost"].iloc[0])
+    system_cost = bopcost + complete_stack_cost * n_stacks_per_train * n_trains
+    system_cost_kw = round(system_cost / plant_max_capacity_input_kw, 3)
+
+    # --- Plant installation costs ---
+    bop_labor_factor = 0
+    bopcost_and_labor = (bopcost + cost_of_balance_of_stacks) * (1 + bop_labor_factor)
+    installation_cost = bopcost_and_labor * 0.12
+    site_prep_cost = (bopcost_and_labor + installation_cost) * 0.02
+    permitting_cost = (bopcost_and_labor + installation_cost) * 0.15
+    contingency_cost = (bopcost_and_labor + installation_cost) * 0.15
+    engineering_cost = (bopcost_and_labor + installation_cost) * 0.1
+
+    electrolyzer_total_capex = round(
+        bopcost_and_labor + installation_cost + site_prep_cost
+        + permitting_cost + contingency_cost + engineering_cost, 0
+    )
+
+    installed_capex_per_kw = round(electrolyzer_total_capex / plant_max_capacity_input_kw, 1)
+
+    # O&M costs
+    om_per_kw = float(30 * (plant_max_capacity_input_kw / 10) ** (-0.05))
+    om_cost_per_year = om_per_kw * plant_max_capacity_input_kw
+
+    return {
+        "MEA_upfront_costs": {
+            "MEA_upfront_cost_per_cm2": upfront_per_cm2,
+            "total_electrode_area": total_electrode_area,
+            "MEA_upfront_cost_in_plant": upfront_in_plant,
+        },
+        "MEA_replacement_costs": {
+            "MEA_replacement_cost_per_cm2": replacement_per_cm2,
+            "total_electrode_area": total_electrode_area,
+            "MEA_replacement_cost": replacement_in_plant,
+        },
+        "Stack_cost_reference": {
+            "complete_stack_cost_per_kW": complete_stack_cost_per_kw,
+            "nominal_stack_consumption_kW": plant_max_capacity_input_kw / n_trains / n_stacks_per_train,
+            "complete_stack_cost": complete_stack_cost,
+        },
+        "BOP_cost_reference": {
+            "system_cost_kW": system_cost_kw,
+            "Plant_capacity_kW": plant_max_capacity_input_kw,
+            "Plant_system_cost": system_cost_kw * plant_max_capacity_input_kw,
+        },
+        "Plant_installed_cost": {
+            "Installed_Electrolyzer_CAPEX_cost_kW": installed_capex_per_kw,
+            "Plant_capacity_kW": plant_max_capacity_input_kw,
+            "Electrolyzer_total_capex": electrolyzer_total_capex,
+        },
+        "Operation_and_maintenance_cost": {
+            "operation_and_maintenance_per_kW": om_per_kw,
+            "Plant_capacity_kW": plant_max_capacity_input_kw,
+            "Operation_and_maintenance_cost_USD_per_year": om_cost_per_year,
+        },
+    }

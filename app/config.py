@@ -91,6 +91,33 @@ class Settings:
             "http://localhost:6010",
         )
     )
+    smtp_host: str = field(
+        default_factory=lambda: os.environ.get("LCOH_SMTP_HOST", "localhost")
+    )
+    smtp_port: int = field(
+        default_factory=lambda: int(os.environ.get("LCOH_SMTP_PORT", "1025"))
+    )
+    smtp_user: str = field(
+        default_factory=lambda: os.environ.get("LCOH_SMTP_USER", "")
+    )
+    smtp_password: str = field(
+        default_factory=lambda: os.environ.get("LCOH_SMTP_PASSWORD", "")
+    )
+    smtp_use_tls: bool = field(
+        default_factory=lambda: os.environ.get(
+            "LCOH_SMTP_USE_TLS", "false"
+        ).lower() in ("true", "1", "yes")
+    )
+    smtp_start_tls: bool = field(
+        default_factory=lambda: os.environ.get(
+            "LCOH_SMTP_START_TLS", "false"
+        ).lower() in ("true", "1", "yes")
+    )
+    email_from: str = field(
+        default_factory=lambda: os.environ.get(
+            "LCOH_EMAIL_FROM", "noreply@calicat.io"
+        )
+    )
 
 
 def get_settings() -> Settings:

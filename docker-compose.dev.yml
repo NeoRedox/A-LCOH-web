@@ -16,6 +16,9 @@ services:
       - LCOH_GATEWAY_WEBHOOK_SECRET=whsec_dev_secret_here
       - LCOH_WEBHOOK_BASE_URL=http://a_lcoh-lcoh-web-1:8000
       - LCOH_APP_BASE_URL=http://10.27.43.53:6010
+      - LCOH_SMTP_HOST=mailpit
+      - LCOH_SMTP_PORT=1025
+      - LCOH_EMAIL_FROM=noreply@calicat.io
     volumes:
       - ./app:/app/app
       - ./alembic:/app/alembic
@@ -25,6 +28,7 @@ services:
       - neoredox_apps_lcoh_artifacts:/data/artifacts
     networks:
       - neoredox_net
+      - shared_tools_net
     depends_on:
       - lcoh-redis
 
@@ -63,4 +67,6 @@ volumes:
 
 networks:
   neoredox_net:
+    external: true
+  shared_tools_net:
     external: true

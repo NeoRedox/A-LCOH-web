@@ -1,0 +1,8 @@
+﻿Detail,Qty,Unit cost case 625 cm2,Cost ($USD),Cost per electrode area on stack (USD/cm2)
+"End Plate, Anode",1,400,400,0.64
+Current collector,2,100,200,0.53
+"End Plate, Cathode",1,400,400,0.64
+Bipolar plates,24,100,"2,400",0.16
+Gaskets,100,15,"1,500",0.024
+Frame and seals,1,800,800,1.28
+Stack labor,1,2000,"2,000",3.2

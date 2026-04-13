@@ -1,0 +1,4 @@
+Catalyst name,Exchange current at 298 K (A/cm2),HFR growth constant (ohm*cm4/Ah),Initial Loading (mg/cm2),Peak dissolution (ug/h/cm2),Contact resistance (ohm*cm2),Exchange current at inf loading 60C (A/cm2),Potential step dissolution (ug/cm2),Shutdown degradation factor (ohm*cm2/shutdown)
+Amplifier,1.00E-10,4.00E-07,1.5,6.40E-04,0.03,0.00000004,0.001,0.9976
+Defended Iridium,6.70E-07,6.00E-07,3,7.80E-03,0.04,0.00018,0.0078,0.9976
+Iridium,6.70E-07,1.20E-06,3,7.80E-03,0.04,0.00018,0.0078,0.993

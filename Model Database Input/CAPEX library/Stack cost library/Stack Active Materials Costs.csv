@@ -1,0 +1,7 @@
+﻿Element,Evaluating case value,Evaluating case unit,Evaluating Price (USD),Cost by Unit (USD/unit),Manufacture efficiency (-),Ratio from Unit to electrode area (Unit/cm2),Cost by Electrode area (USD/cm2)
+Anode Catalyst,-,cm2,-,,1,1,0
+Cathode Catalyst,5,gr,370,74,1,0.002,0.148
+Diffuser,900,cm2,180,0.2,0.98,1,0.196
+Cathode gas diffusion layer,1600,cm2,25,0.015625,0.98,1,0.0153125
+Nafion Membrane,1600,cm2,250,0.15625,0.98,1,0.153125
+MEA Labor,1,stack,2000,2000,1,1.60E-05,0.032

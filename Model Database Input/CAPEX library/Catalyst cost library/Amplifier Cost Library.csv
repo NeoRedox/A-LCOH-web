@@ -1,0 +1,4 @@
+﻿Cost name,Evaluating case cost (USD),Evaluating case (g),Cost by gram (USD/g),Mass of reagent to mass of catalyst g/g,Manufacture efficiency (-),Recycling (-),Cost by gram of catalyst ($USD/g)
+Chloroplatenic Acid,5250,250,21,2.5,0.75,0.95,70
+Labor,100,5,20,1,1,1,20
+Total,5350,255,41,,-,,90

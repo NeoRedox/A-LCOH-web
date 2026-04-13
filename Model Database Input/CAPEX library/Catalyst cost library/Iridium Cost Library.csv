@@ -1,0 +1,4 @@
+﻿Cost name,Evaluating case cost (US),Evaluating case (g),Cost by gram (USD/g),Mass of reagent to mass of catalyst g/g,Manufacture efficiency (-),Recycling (-),Cost by gram of catalyst ($USD/g)
+Iridium,950,5,190,1,0.95,0.85,200
+Labor,80,20,4,1,1,1,4
+Total,1030,25,194,-,-,,204

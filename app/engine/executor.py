@@ -12,6 +12,7 @@ Algorithmic complexity: O(N) where N is the current step number
 """
 from __future__ import annotations
 
+import copy
 import logging
 from dataclasses import dataclass, field
 from typing import Any
@@ -247,8 +248,10 @@ class StepExecutor:
         # --- Stage 5: LCOH Scenario ------------------------------------
         if target_step >= 5:
             logger.info("Running stage 5: LCOH Scenario")
+            # deepcopy plant_obj — stage 5 mutates it during degradation loop
+            plant_obj_for_s5 = copy.deepcopy(s3_result["plant_operation_obj"])
             s5_result = stage5_lcoh_scenario.run(
-                s3_result["plant_operation_obj"],
+                plant_obj_for_s5,
                 s3_result["BOL_yearly_hydrogen_production"],
                 s4_result,
                 s1_result["operation_data"],

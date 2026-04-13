@@ -209,3 +209,23 @@ def test_bug02_h2_recombination_func_amplifier_no_name_error() -> None:
         for key in list(sys.modules.keys()):
             if key.startswith("modules"):
                 del sys.modules[key]
+
+
+# ---------------------------------------------------------------------------
+# RIESGO-01: executor must deepcopy plant_obj before stage 5
+# ---------------------------------------------------------------------------
+
+def test_executor_deepcopies_plant_obj_before_stage5() -> None:
+    """RIESGO-01: executor must deepcopy plant_operation_obj before passing
+    to stage 5, since stage 5 mutates the object during degradation.
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(1)
+    """
+    from app.engine import executor
+
+    source = inspect.getsource(executor.StepExecutor._execute_pipeline)
+    stage5_section = source[source.index("Stage 5"):]
+    assert "deepcopy" in stage5_section or "copy.deepcopy" in stage5_section, (
+        "plant_operation_obj must be deepcopied before stage 5"
+    )

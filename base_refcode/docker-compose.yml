@@ -1,0 +1,18 @@
+version: '3.8'
+
+services:
+  lcoh_app:
+    build: .
+    ports:
+      - "8888:8888"
+    volumes:
+      - .:/app
+    environment:
+      - JUPYTER_ENABLE_LAB=yes
+      - JUPYTER_TOKEN=lcoh_secret
+
+  run_scenario:
+    build: .
+    volumes:
+      - .:/app
+    command: python Core/run_scenario.py

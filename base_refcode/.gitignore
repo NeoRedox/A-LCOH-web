@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.pyc
+
+# Virtual environments
+.venv/
+env/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Local / generated data
+sessions/
+Model Database Input/
+
+# OS junk
+.DS_Store
+Thumbs.db

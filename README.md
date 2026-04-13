@@ -24,14 +24,14 @@ El resultado es un **reporte PDF descargable** con el LCOH en USD/kg H₂, junto
 
 1. **Nueva sesión** — agrupa escenarios relacionados (ej. "Proyecto Solar Norte 2026")
 2. **Nuevo escenario** — ejecuta el wizard de 6 pasos
-3. **Paso 1 — Perfil de potencia**: sube un CSV con horas y potencia disponible
-4. **Paso 2 — Diseño de celda**: selecciona catalizador y membrana, define parámetros electroquímicos
-5. **Paso 3 — Diseño de planta**: configuración física del electrolizador
-6. **Paso 4 — CAPEX**: costos de capital detallados
-7. **Paso 5 — Escenario LCOH**: parámetros financieros y operacionales
-8. **Paso 6 — Resultados**: LCOH calculado, gráficos, descarga del reporte PDF
+3. **Paso 1 — Perfil de potencia**: define la carga horaria del sistema. Dos modos: *Generated* (capacidad, factor de carga y precio de electricidad como parámetros) o *Customized* (carga un CSV hora por hora)
+4. **Paso 2 — Diseño de celda**: selecciona catalizador y membrana del catálogo, define parámetros electroquímicos
+5. **Paso 3 — Diseño de planta**: configuración física del electrolizador (stacks, trenes, balance de planta)
+6. **Paso 4 — CAPEX**: costos de capital detallados (stack, catalizador, membrana, BOP, contingencias)
+7. **Paso 5 — Escenario LCOH**: parámetros financieros y operacionales (horizonte, WACC, degradación)
+8. **Paso 6 — Resultados**: LCOH calculado, 12 gráficos de análisis, descarga del reporte PDF
 
-Los pasos se guardan automáticamente. Es posible volver a cualquier paso anterior, modificar parámetros y recalcular.
+Los pasos se guardan automáticamente. Es posible volver a cualquier paso anterior y recalcular mientras el escenario esté en progreso. Una vez completado el paso 6 el escenario queda bloqueado — solo está disponible la descarga del reporte PDF.
 
 ---
 

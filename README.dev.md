@@ -103,8 +103,9 @@ A_LCOH/
 │   │   ├── artifact_service.py       # save_artifact (volumen Docker), get_artifact
 │   │   ├── billing_service.py        # get_user_active_tier, create_checkout, cancel_subscription
 │   │   ├── pdf_service.py            # LaTeX template → pdflatex → bytes
-│   │   ├── chart_service.py          # Matplotlib: genera gráficos embebidos en PDF
+│   │   ├── chart_service.py          # Matplotlib: genera 12 gráficos embebidos en PDF
 │   │   ├── email_service.py          # send_email (aiosmtplib), send_password_reset_email
+│   │   ├── job_service.py            # Stub Celery (no activo — ver tasks/run_step.py)
 │   │   ├── gateway_client.py         # Protocol: MockGatewayClient (dev) / Stripe-ready (prod)
 │   │   └── csv_validator.py          # Valida CSV de perfil de potencia (pandas)
 │   │
@@ -155,9 +156,13 @@ A_LCOH/
 ├── tests/                            # Pytest: unit + integration + engine regression
 │   └── engine/                       # Tests de regresión del motor de cálculo
 │
-└── "Model Database Input"/           # CSVs fuente → seeded en BD via migrations
-    ├── Catalyst Library/Catalysts_Properties.csv
-    └── Membrane Library/Membranes data.csv
+├── "Model Database Input"/           # CSVs fuente de catalizadores, membranas y CAPEX
+│   ├── Catalyst Library/Catalysts_Properties.csv
+│   ├── Membrane Library/Membranes data.csv
+│   └── CAPEX library/                # Stack, BOP y catalizador cost libraries
+└── engine_data/                      # Mount target en el host (gitignored)
+                                      # En el contenedor: LCOH_ENGINE_DATA_PATH=/app/engine_data
+                                      # docker-compose monta "Model Database Input/" dentro de aquí
 ```
 
 ---
@@ -194,7 +199,8 @@ La app queda disponible en `http://<SERVER_IP>:6010`.
 | `LCOH_DATABASE_URL` | PostgreSQL async DSN | `postgresql+asyncpg://lcoh_user:pass@db_postgres:5432/lcoh_db` |
 | `LCOH_REDIS_URL` | Redis DSN | `redis://lcoh-redis:6379/0` |
 | `LCOH_SECRET_KEY` | Firma de sesiones (itsdangerous) | `change-me-in-production` |
-| `LCOH_ENGINE_BASE_PATH` | Path al motor de cálculo | `/app/base_refcode` |
+| `LCOH_ENGINE_BASE_PATH` | Path al motor de cálculo (módulos Python) | `/app/base_refcode` |
+| `LCOH_ENGINE_DATA_PATH` | Path a los CSVs de catalizadores/membranas/CAPEX | `/app/engine_data` |
 | `LCOH_ARTIFACTS_PATH` | Path al volumen de artefactos | `/data/artifacts` |
 | `LCOH_DEBUG` | Debug mode (stacktraces en browser) | `true` |
 | `LCOH_APP_BASE_URL` | URL browser-reachable (OAuth callbacks) | `http://10.27.43.53:6010` |

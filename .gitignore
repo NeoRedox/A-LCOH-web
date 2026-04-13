@@ -1,7 +1,40 @@
 __pycache__/
 *.pyc
+*.pyo
+
+# Entornos virtuales
+venv/
+.venv/
+
+# Variables de entorno (nunca commitear secretos reales)
 .env
+.env.*
+!.env.example
+
+# Artefactos de egg/build
 *.egg-info/
+dist/
+build/
+
+# Herramientas de testing y coverage
 .pytest_cache/
+.coverage
+htmlcov/
+
+# Type checkers
 .mypy_cache/
+.pyright/
+
+# Logs
+*.log
+logs/
+
+# SQLite (bases de datos de test locales)
+*.db
+*.sqlite3
+
+# Frontend
 node_modules/
+
+# Directorio de datos del engine en el host (mount target — los CSVs reales están en "Model Database Input/")
+engine_data/

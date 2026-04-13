@@ -9,7 +9,7 @@ async worker execution when step runtimes exceed web request timeouts.
 Celery workers use synchronous SQLAlchemy (not async) since Celery
 does not natively support asyncio event loops.
 
-Cyclomatic complexity: run_step_task = 5
+Cyclomatic complexity: run_step_task = 6
 Algorithmic complexity: O(N) where N is the number of steps in the scenario
 """
 from __future__ import annotations

@@ -56,6 +56,9 @@ def finalize_optimization_run(run_id: str) -> None:
             logger.info("Run %s already finalized or finalizing, skipping", run_id)
             return
 
+        # Refresh: run was loaded before the gate UPDATE; ensure counters reflect DB state
+        db.refresh(run)
+
         if run.completed_cases == 0:
             run.status = "failed"
             run.completed_at = datetime.now(timezone.utc)
@@ -236,13 +239,32 @@ def _check_session_run_complete(db: SASession, run: OptimizationRun) -> None:
 def finalize_session_optimization_run(session_run_id: str) -> None:
     """Finalize a session optimization: pick global best, promote, clean up.
 
-    Cyclomatic complexity: 3
+    Cyclomatic complexity: 4
     Algorithmic complexity: O(N) where N is number of sub-runs
     """
     session_run_uuid = uuid.UUID(session_run_id)
     db = _get_sync_session()
 
     try:
+        # Atomic idempotency gate: guards against duplicate dispatch from
+        # concurrent _check_session_run_complete calls.
+        rows_updated = db.execute(
+            update(SessionOptimizationRun)
+            .where(
+                SessionOptimizationRun.id == session_run_uuid,
+                SessionOptimizationRun.status == "pending",
+            )
+            .values(status="finalizing")
+        ).rowcount
+        db.commit()
+
+        if rows_updated == 0:
+            logger.info(
+                "Session run %s already finalized or finalizing, skipping",
+                session_run_id,
+            )
+            return
+
         session_run = db.execute(
             select(SessionOptimizationRun)
             .where(SessionOptimizationRun.id == session_run_uuid)

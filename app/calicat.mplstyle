@@ -1,0 +1,39 @@
+# Calicat LCOH — centralized matplotlib style.
+# Extracted from the original LCOH-v1.5-40.ipynb notebook.
+# All chart functions in chart_service.py load this file;
+# do NOT set inline style properties that belong here.
+
+# ── Font ─────────────────────────────────────────────────
+font.family:  serif
+font.serif:   Times New Roman, DejaVu Serif, serif
+font.size:    10
+
+# ── Figure ───────────────────────────────────────────────
+figure.dpi:      130
+figure.figsize:  5.25, 3.2
+
+# ── Axes ─────────────────────────────────────────────────
+axes.grid:          False
+axes.titlesize:     12
+axes.titleweight:   bold
+axes.labelsize:     11
+axes.labelweight:   bold
+
+# ── Tick marks ───────────────────────────────────────────
+xtick.direction:      in
+ytick.direction:      in
+xtick.top:            False
+ytick.right:          False
+xtick.minor.visible:  True
+ytick.minor.visible:  True
+xtick.minor.size:     3
+xtick.major.size:     5
+ytick.minor.size:     3
+ytick.major.size:     5
+
+# ── Legend ────────────────────────────────────────────────
+legend.fontsize:  8
+
+# ── Saving ───────────────────────────────────────────────
+savefig.bbox:  tight
+savefig.dpi:   150

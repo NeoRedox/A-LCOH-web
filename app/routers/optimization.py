@@ -1,0 +1,296 @@
+"""API router for optimization endpoints (Module 1 + Module 2).
+
+Cyclomatic complexity: per-endpoint documented inline
+Algorithmic complexity: per-endpoint documented inline
+"""
+from __future__ import annotations
+
+import uuid
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.db import get_db
+from app.dependencies.auth import get_current_user
+from app.dependencies.billing import require_tier
+from app.models.optimization_run import OptimizationCase, OptimizationRun
+from app.models.scenario import Scenario
+from app.models.scenario_step import ScenarioStep
+from app.models.session_optimization import SessionOptimizationRun
+from app.models.user import User
+from app.schemas.optimization import (
+    OptimizationStartRequest,
+    OptimizationStartResponse,
+    OptimizationStatusResponse,
+    SessionOptimizationStartResponse,
+)
+from app.services.mesh_generator import MeshGenerator, OptimizationConfig
+from app.services.optimization_service import (
+    create_optimization_run,
+    create_session_optimization_run,
+    get_optimization_run,
+)
+
+router = APIRouter(tags=["optimization"])
+
+
+@router.post(
+    "/scenarios/{scenario_id}/optimize",
+    response_model=OptimizationStartResponse,
+    status_code=202,
+)
+async def start_scenario_optimization(
+    scenario_id: uuid.UUID,
+    body: OptimizationStartRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_tier("pro")),
+) -> OptimizationStartResponse:
+    """Start a plant optimization run for a single scenario (Module 1).
+
+    Cyclomatic complexity: 4
+    Algorithmic complexity: O(M*P*G) where M=membranes, P=pressures, G=mesh_points
+    """
+    scenario = await _load_completed_scenario(db, scenario_id, user.id)
+
+    config = OptimizationConfig(
+        objective=body.objective,
+        membrane_candidates=body.membrane_candidates,
+        pressure_range_bar=body.pressure_range_bar,
+        mesh_points=body.mesh_points,
+        modular_stack_unit=body.modular_stack_unit,
+    )
+
+    mesh_gen = MeshGenerator()
+    step3 = await _get_step(db, scenario_id, 3)
+    baseline = {
+        "baseline_electrode_area_cm2": step3.input_snapshot["electrode_area_cm2"],
+        "baseline_n_cells_per_stack": step3.input_snapshot["n_cells_per_stack"],
+    }
+
+    step1 = await _get_step(db, scenario_id, 1)
+    step1_output = step1.output_summary or {}
+    max_power_kw = step1_output.get("max_power_kw", 3500.0)
+
+    geometry_points = mesh_gen.generate(baseline, max_power_kw, config)
+    mesh_points = mesh_gen.expand_full_mesh(
+        config.membrane_candidates, config.pressure_range_bar, geometry_points,
+    )
+
+    run = await create_optimization_run(
+        db=db, scenario_id=scenario_id, config=config, mesh_points=mesh_points,
+    )
+    run.status = "running"
+    await db.commit()
+
+    from app.tasks.run_optimization_case import run_optimization_case
+    for case in run.cases:
+        task = run_optimization_case.delay(str(case.id))
+        case.celery_task_id = task.id
+    await db.commit()
+
+    return OptimizationStartResponse(
+        run_id=str(run.id), total_cases=run.total_cases,
+    )
+
+
+@router.get("/optimization/{run_id}/status", response_model=OptimizationStatusResponse)
+async def get_optimization_status(
+    run_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> OptimizationStatusResponse:
+    """Get optimization run status with progress info.
+
+    Cyclomatic complexity: 3
+    Algorithmic complexity: O(1)
+    """
+    run = await get_optimization_run(db, run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Optimization run not found")
+
+    best_so_far = None
+    if run.completed_cases > 0:
+        from app.services.optimization_service import select_best_case
+        best = await select_best_case(db, run.id, run.objective)
+        if best:
+            best_so_far = {
+                "lcoh": float(best.lcoh_usd_per_kg) if best.lcoh_usd_per_kg else None,
+                "membrane": best.membrane_name,
+                "pressure_bar": float(best.cathode_pressure_bar),
+            }
+
+    return OptimizationStatusResponse(
+        status=run.status,
+        total_cases=run.total_cases,
+        completed_cases=run.completed_cases,
+        failed_cases=run.failed_cases,
+        best_so_far=best_so_far,
+    )
+
+
+@router.delete("/optimization/{run_id}", status_code=204, response_model=None)
+async def cancel_optimization(
+    run_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> None:
+    """Cancel a running optimization (revoke pending Celery tasks).
+
+    Cyclomatic complexity: 2
+    Algorithmic complexity: O(N) where N is number of pending cases
+    """
+    run = await get_optimization_run(db, run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Optimization run not found")
+
+    from app.worker import celery_app
+    for case in run.cases:
+        if case.status == "pending" and case.celery_task_id:
+            celery_app.control.revoke(case.celery_task_id, terminate=False)
+            case.status = "failed"
+            case.error_message = "Cancelled by user"
+
+    run.status = "failed"
+    run.completed_at = datetime.now(timezone.utc)
+    await db.commit()
+
+
+@router.post(
+    "/sessions/{session_id}/optimize",
+    response_model=SessionOptimizationStartResponse,
+    status_code=202,
+)
+async def start_session_optimization(
+    session_id: uuid.UUID,
+    body: OptimizationStartRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_tier("pro")),
+) -> SessionOptimizationStartResponse:
+    """Start session optimization (Module 2) — runs Module 1 on each scenario.
+
+    Cyclomatic complexity: 4
+    Algorithmic complexity: O(S*M*P*G) where S=scenarios
+    """
+    stmt = (
+        select(Scenario)
+        .options(selectinload(Scenario.steps))
+        .where(
+            Scenario.session_id == session_id,
+            Scenario.user_id == user.id,
+            Scenario.current_step >= 5,
+        )
+    )
+    result = await db.execute(stmt)
+    scenarios = list(result.scalars().all())
+
+    if len(scenarios) < 2:
+        raise HTTPException(
+            status_code=422,
+            detail="Session must have at least 2 scenarios with Step 5 completed",
+        )
+
+    config = OptimizationConfig(
+        objective=body.objective,
+        membrane_candidates=body.membrane_candidates,
+        pressure_range_bar=body.pressure_range_bar,
+        mesh_points=body.mesh_points,
+        modular_stack_unit=body.modular_stack_unit,
+    )
+
+    session_run = await create_session_optimization_run(
+        db=db, session_id=session_id, config=config, scenario_count=len(scenarios),
+    )
+    session_run.status = "running"
+
+    runs_info = []
+    mesh_gen = MeshGenerator()
+
+    for scenario in scenarios:
+        step3 = next((s for s in scenario.steps if s.step_number == 3), None)
+        step1 = next((s for s in scenario.steps if s.step_number == 1), None)
+
+        baseline = {
+            "baseline_electrode_area_cm2": (step3.input_snapshot or {}).get("electrode_area_cm2", 1000),
+            "baseline_n_cells_per_stack": (step3.input_snapshot or {}).get("n_cells_per_stack", 80),
+        }
+        max_power_kw = (step1.output_summary or {}).get("max_power_kw", 3500.0) if step1 else 3500.0
+
+        geometry_points = mesh_gen.generate(baseline, max_power_kw, config)
+        mesh_points_list = mesh_gen.expand_full_mesh(
+            config.membrane_candidates, config.pressure_range_bar, geometry_points,
+        )
+
+        run = await create_optimization_run(
+            db=db,
+            scenario_id=scenario.id,
+            config=config,
+            mesh_points=mesh_points_list,
+            session_run_id=session_run.id,
+        )
+        run.status = "running"
+        await db.flush()
+
+        from app.tasks.run_optimization_case import run_optimization_case
+        for case in run.cases:
+            task = run_optimization_case.delay(str(case.id))
+            case.celery_task_id = task.id
+
+        runs_info.append({
+            "scenario_id": str(scenario.id),
+            "scenario_name": scenario.name or "Unnamed",
+            "run_id": str(run.id),
+            "total_cases": run.total_cases,
+        })
+
+    await db.commit()
+
+    return SessionOptimizationStartResponse(
+        session_run_id=str(session_run.id), runs=runs_info,
+    )
+
+
+async def _load_completed_scenario(
+    db: AsyncSession, scenario_id: uuid.UUID, user_id: uuid.UUID,
+) -> Scenario:
+    """Load a scenario and verify it's completed (step >= 5).
+
+    Cyclomatic complexity: 3
+    Algorithmic complexity: O(1)
+    """
+    stmt = select(Scenario).where(
+        Scenario.id == scenario_id, Scenario.user_id == user_id,
+    )
+    result = await db.execute(stmt)
+    scenario = result.scalar_one_or_none()
+    if scenario is None:
+        raise HTTPException(status_code=404, detail="Scenario not found")
+    if scenario.current_step < 5:
+        raise HTTPException(
+            status_code=422, detail="Scenario must have Step 5 completed",
+        )
+    return scenario
+
+
+async def _get_step(
+    db: AsyncSession, scenario_id: uuid.UUID, step_number: int,
+) -> ScenarioStep:
+    """Load a specific ScenarioStep.
+
+    Cyclomatic complexity: 2
+    Algorithmic complexity: O(1)
+    """
+    stmt = select(ScenarioStep).where(
+        ScenarioStep.scenario_id == scenario_id,
+        ScenarioStep.step_number == step_number,
+    )
+    result = await db.execute(stmt)
+    step = result.scalar_one_or_none()
+    if step is None:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Step {step_number} not found for scenario",
+        )
+    return step

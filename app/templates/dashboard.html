@@ -1,51 +1,81 @@
 {% extends "layouts/base.html" %}
 
-{% block title %}Dashboard — LCOH Platform{% endblock %}
+{% block title %}My Sessions — Calicat{% endblock %}
+
+{% block breadcrumb %}
+<li><span class="separator">/</span></li>
+<li><span class="current">My sessions</span></li>
+{% endblock %}
 
 {% block content %}
-<div class="row">
-    <div class="col-md-8">
-        <h2 class="mb-4">My Sessions</h2>
-
-        {% if sessions %}
-        <div class="list-group mb-4">
-            {% for session in sessions %}
-            <a href="/sessions/{{ session.id }}" class="list-group-item list-group-item-action">
-                <div class="d-flex w-100 justify-content-between">
-                    <h5 class="mb-1">{{ session.name }}</h5>
-                    <small class="text-muted">{{ session.created_at.strftime('%Y-%m-%d %H:%M') }}</small>
-                </div>
-                {% if session.description %}
-                <p class="mb-1 text-muted">{{ session.description }}</p>
-                {% endif %}
-                <small class="text-muted">{{ session.scenarios | length }} scenario(s)</small>
-            </a>
-            {% endfor %}
-        </div>
-        {% else %}
-        <div class="alert alert-info">
-            No sessions yet. Create your first session to get started.
-        </div>
-        {% endif %}
+{# ── Welcome + Create Session ───────────────────────────────── #}
+<div class="d-flex align-items-start gap-4 mb-4 flex-wrap">
+    <div class="cc-welcome flex-shrink-0" style="min-width:220px;">
+        <h2>Welcome</h2>
+        <p>Model your green hydrogen plant design<br>and find out its profitability</p>
     </div>
 
-    <div class="col-md-4">
-        <div class="card">
-            <div class="card-header">Create Session</div>
-            <div class="card-body">
-                <form method="post" action="/sessions">
-                    <div class="mb-3">
-                        <label for="name" class="form-label">Session Name</label>
-                        <input type="text" class="form-control" id="name" name="name" required>
-                    </div>
-                    <div class="mb-3">
-                        <label for="description" class="form-label">Description (optional)</label>
-                        <textarea class="form-control" id="description" name="description" rows="3"></textarea>
-                    </div>
-                    <button type="submit" class="btn btn-primary w-100">Create Session</button>
-                </form>
-            </div>
+    <div class="card card-feature flex-grow-1">
+        <div class="card-body">
+            <form method="post" action="/sessions" class="d-flex align-items-end gap-3 flex-wrap">
+                <div class="flex-grow-1" style="min-width:200px;">
+                    <label for="name" class="form-label">
+                        Session name <span style="color:var(--cc-danger)">*</span>
+                    </label>
+                    <input type="text" class="form-control" id="name" name="name"
+                           placeholder="Short and identifiable name" required>
+                    <div class="form-text">Short and identifiable name</div>
+                </div>
+                <div class="flex-grow-1" style="min-width:200px;">
+                    <label for="description" class="form-label">Session description</label>
+                    <input type="text" class="form-control" id="description" name="description"
+                           placeholder="Maximum 100 characters" maxlength="100">
+                    <div class="form-text">Maximum 100 characters</div>
+                </div>
+                <div class="flex-shrink-0">
+                    <button type="submit" class="btn btn-primary"
+                            style="white-space:nowrap; padding:10px 28px; font-size:1rem;">
+                        Create session
+                    </button>
+                </div>
+            </form>
         </div>
     </div>
 </div>
+
+{# ── Sessions Grid ──────────────────────────────────────────── #}
+{% if sessions %}
+<div class="d-flex justify-content-end align-items-center mb-3">
+    <span style="font-size:1rem; color:var(--cc-secondary);">
+        <strong>{{ sessions | length }}</strong> session{{ 's' if sessions | length != 1 else '' }} created
+    </span>
+</div>
+
+<div class="row g-3">
+    {% for session in sessions %}
+    <div class="col-xl-3 col-lg-4 col-md-6">
+        <div class="session-card">
+            <div class="session-card-content">
+                <p class="session-card-title" title="{{ session.name }}">{{ session.name }}</p>
+                <p class="session-card-meta">{{ session.scenarios | length }} scenario{{ 's' if session.scenarios | length != 1 else '' }}</p>
+                {% if session.description %}
+                <p class="session-card-desc">{{ session.description }}</p>
+                {% endif %}
+                <p class="session-card-date">{{ session.created_at.strftime('%m/%d/%Y') }}</p>
+            </div>
+            <a href="/sessions/{{ session.id }}" class="session-nav-btn" title="Open session">
+                <i class="bi bi-arrow-right"></i>
+            </a>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+{% else %}
+<div class="cc-empty">
+    <i class="bi bi-folder2-open"></i>
+    <h5 style="font-family:var(--cc-font-heading); color:var(--cc-secondary);">No sessions yet</h5>
+    <p style="font-size:0.95rem;">Create your first session above to get started.</p>
+</div>
+{% endif %}
 {% endblock %}

@@ -1,6 +1,11 @@
 {% extends "layouts/base.html" %}
 
-{% block title %}My Account — LCOH Platform{% endblock %}
+{% block title %}My Account — Calicat{% endblock %}
+
+{% block breadcrumb %}
+<li><span class="separator">/</span></li>
+<li><span class="current">Account</span></li>
+{% endblock %}
 
 {% block content %}
 <div class="row g-4">
@@ -54,6 +59,31 @@
             Upgrade plan
           </a>
         {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Change Password -->
+  <div class="col-md-6">
+    <div class="card shadow-sm">
+      <div class="card-header"><strong>Change Password</strong></div>
+      <div class="card-body">
+        {% if pw_error %}
+        <div class="alert alert-danger py-2 small">{{ pw_error }}</div>
+        {% endif %}
+        <form method="post" action="{{ request.url_for('change_password') }}">
+          <div class="mb-3">
+            <label for="current_password" class="form-label">Current password</label>
+            <input type="password" class="form-control" id="current_password"
+                   name="current_password" required>
+          </div>
+          <div class="mb-3">
+            <label for="new_password" class="form-label">New password</label>
+            <input type="password" class="form-control" id="new_password"
+                   name="new_password" required minlength="8">
+          </div>
+          <button type="submit" class="btn btn-primary">Update</button>
+        </form>
       </div>
     </div>
   </div>

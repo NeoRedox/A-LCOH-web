@@ -1,6 +1,7 @@
 """Authentication dependencies for FastAPI routes.
 
 Cyclomatic complexity annotations are included per function.
+Algorithmic complexity annotations are included per function.
 """
 from __future__ import annotations
 
@@ -24,6 +25,7 @@ class AuthRedirectError(Exception):
     Handled by an exception handler registered in app.main.
 
     # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
     """
 
 
@@ -37,6 +39,7 @@ async def get_current_user(
     in main.py converts this into a redirect to the login page.
 
     # Cyclomatic complexity: 4
+    # Algorithmic complexity: O(1)
     """
     user_id_str = request.session.get(_SESSION_KEY)
     if user_id_str is None:
@@ -63,6 +66,7 @@ async def get_optional_user(
     """Same as get_current_user but returns None instead of raising.
 
     # Cyclomatic complexity: 3
+    # Algorithmic complexity: O(1)
     """
     user_id_str = request.session.get(_SESSION_KEY)
     if user_id_str is None:

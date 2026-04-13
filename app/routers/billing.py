@@ -17,7 +17,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
@@ -31,7 +31,7 @@ from app.models.processed_webhook_event import ProcessedWebhookEvent
 from app.models.subscription import Subscription
 from app.models.tier import Tier
 from app.models.user import User
-from app.services.billing_service import create_checkout, get_user_active_tier
+from app.services.billing_service import create_checkout, get_user_active_subscription, get_user_active_tier
 from app.services.gateway_client import MockGatewayClient, get_gateway_client
 
 _logger = logging.getLogger(__name__)
@@ -43,6 +43,9 @@ _PAYMENT_SUCCEEDED = "payment.succeeded"
 _PAYMENT_CANCELLED = "payment.cancelled"
 _PAYMENT_FAILED = "payment.failed"
 _SUBSCRIPTION_ACTIVE_DAYS = 30
+# Tiers priced at exactly this amount get a shorter trial duration
+_TRIAL_PRICE_USD = 1.0
+_TRIAL_ACTIVE_DAYS = 1
 
 
 # ---------------------------------------------------------------------------
@@ -180,9 +183,19 @@ async def _handle_payment_succeeded(
             raise
         return None
 
+    # Determine access duration: $1 trial tiers get 1 day, all others get 30 days
+    tier_result = await db.execute(
+        select(Tier).where(Tier.id == subscription.tier_id)
+    )
+    tier = tier_result.scalar_one_or_none()
+    if tier is not None and float(tier.price_usd_month) == _TRIAL_PRICE_USD:
+        active_days = _TRIAL_ACTIVE_DAYS
+    else:
+        active_days = _SUBSCRIPTION_ACTIVE_DAYS
+
     subscription.status = "active"
     subscription.current_period_end = datetime.now(tz=timezone.utc) + timedelta(
-        days=_SUBSCRIPTION_ACTIVE_DAYS
+        days=active_days
     )
     await _record_processed_event(db, event_id)
     try:
@@ -305,12 +318,14 @@ async def billing_index(
     # Algorithmic complexity: O(1)
     """
     active_tier = await get_user_active_tier(db, user.id)
+    active_subscription = await get_user_active_subscription(db, user.id)
     return templates.TemplateResponse(
         "billing/index.html",
         {
             "request": request,
             "user": user,
             "active_tier": active_tier,
+            "active_subscription": active_subscription,
         },
     )
 
@@ -373,7 +388,7 @@ async def billing_upgrade_post(
     result = await db.execute(stmt)
     tier = result.scalar_one_or_none()
     if tier is None:
-        raise HTTPException(status_code=404, detail=f"Tier '{tier_slug}' not found")
+        return RedirectResponse(url="/billing/upgrade?error=tier_not_found", status_code=303)
 
     settings = get_settings()
     gateway = get_gateway_client()

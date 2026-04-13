@@ -7,6 +7,10 @@ Usage:
 
 Unauthenticated users → AuthRedirectError → login redirect (not payment wall).
 Insufficient tier → InsufficientTierError → /billing/upgrade redirect.
+
+Admin simulation: when an admin uses "Use as:", request.state.is_simulating=True
+and request.state.active_tier holds the simulated tier. Dependencies honour this
+so the admin can experience exactly what that tier sees.
 """
 from __future__ import annotations
 
@@ -37,16 +41,25 @@ class InsufficientTierError(Exception):
         super().__init__(f"Requires tier: {required_slug}")
 
 
+def _effective_tier(request: Request, db_tier):
+    """Return the tier to enforce: simulated tier if admin is simulating, else db_tier.
+
+    # Cyclomatic complexity: 2
+    # Algorithmic complexity: O(1)
+    """
+    if getattr(request.state, "is_simulating", False):
+        return request.state.active_tier
+    return db_tier
+
+
 def require_tier(min_slug: str):
     """Return a FastAPI dependency that enforces a minimum tier.
 
-    Steps:
-    1. Call get_current_user — raises AuthRedirectError if not logged in
-    2. Query required tier rank from DB
-    3. Query user's active tier rank (default 0 if no subscription)
-    4. Pass if user_rank >= required_rank, else raise InsufficientTierError
+    Respects admin simulation: when is_simulating=True, the simulated tier is
+    used instead of the user's real subscription.
+    Real admin without simulation bypasses tier checks entirely.
 
-    # Cyclomatic complexity: 1 (outer) + 4 (inner)
+    # Cyclomatic complexity: 1 (outer) + 5 (inner)
     # Algorithmic complexity: O(1)
     """
 
@@ -57,22 +70,28 @@ def require_tier(min_slug: str):
     ) -> User:
         """Enforce tier access control.
 
-        # Cyclomatic complexity: 4
+        # Cyclomatic complexity: 5
         # Algorithmic complexity: O(1)
         """
-        # Load required tier
+        is_simulating = getattr(request.state, "is_simulating", False)
+
+        if user.is_admin and not is_simulating:
+            return user
+
         stmt = select(Tier).where(Tier.slug == min_slug, Tier.is_active == True)  # noqa: E712
         result = await db.execute(stmt)
         required_tier = result.scalar_one_or_none()
         if required_tier is None:
-            # Tier not configured — fail open (don't block user) but log
             logging.getLogger(__name__).error(
                 "require_tier: tier '%s' not found in DB — allowing access", min_slug
             )
             return user
 
-        # Get user's active tier rank (0 = free if no subscription)
-        user_tier = await get_user_active_tier(db, user.id)
+        if is_simulating:
+            user_tier = request.state.active_tier
+        else:
+            user_tier = await get_user_active_tier(db, user.id)
+
         user_rank = user_tier.rank if user_tier else 0
 
         if user_rank >= required_tier.rank:
@@ -81,3 +100,32 @@ def require_tier(min_slug: str):
         raise InsufficientTierError(required_slug=min_slug)
 
     return _dependency
+
+
+async def require_paid(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> User:
+    """FastAPI dependency that allows access only to paid-tier users and admins.
+
+    Respects admin simulation: when is_simulating=True, uses simulated tier.
+    Real admin without simulation bypasses entirely.
+
+    # Cyclomatic complexity: 4
+    # Algorithmic complexity: O(1)
+    """
+    is_simulating = getattr(request.state, "is_simulating", False)
+
+    if user.is_admin and not is_simulating:
+        return user
+
+    if is_simulating:
+        user_tier = request.state.active_tier
+    else:
+        user_tier = await get_user_active_tier(db, user.id)
+
+    if user_tier and user_tier.price_usd_month > 0:
+        return user
+
+    raise InsufficientTierError(required_slug="paid")

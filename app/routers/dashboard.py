@@ -1,6 +1,7 @@
 """Dashboard routes: sessions and scenario listing.
 
 Cyclomatic complexity annotations are included per function.
+Algorithmic complexity annotations are included per function.
 """
 from __future__ import annotations
 
@@ -9,14 +10,17 @@ import uuid
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from app.db import get_db
 from app.dependencies.auth import get_current_user
 from app.models.session import Session
 from app.models.user import User
+from app.services.billing_service import get_user_active_tier
 from app.services.scenario_service import (
+    count_user_runs_this_month,
+    count_user_scenarios,
     create_scenario,
     create_session,
     list_user_scenarios,
@@ -33,10 +37,22 @@ async def dashboard(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> HTMLResponse:
-    """Render the dashboard with all user sessions.
+    """Render the dashboard, or redirect free-tier users to the new-scenario page.
 
-    # Cyclomatic complexity: 1
+    # Cyclomatic complexity: 2
+    # Algorithmic complexity: O(N) where N is the number of sessions
     """
+    active_tier = await get_user_active_tier(db, user.id)
+    is_simulating = getattr(request.state, "is_simulating", False)
+    # When simulating a tier, treat as that tier's access level (not admin bypass)
+    if is_simulating:
+        sim_tier = getattr(request.state, "active_tier", None)
+        is_paid = bool(sim_tier and sim_tier.price_usd_month and sim_tier.price_usd_month > 0)
+    else:
+        is_paid = bool((active_tier and active_tier.price_usd_month > 0) or user.is_admin)
+    if not is_paid:
+        return RedirectResponse(url="/scenarios/new", status_code=303)
+
     sessions = await list_user_sessions(db, user.id)
 
     # Eagerly load scenarios count for each session
@@ -60,6 +76,7 @@ async def create_session_route(
     """Create a new session and redirect to its detail page.
 
     # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
     """
     session_obj = await create_session(db, user.id, name, description)
     await db.commit()
@@ -76,9 +93,8 @@ async def session_detail(
     """Render session detail with its scenarios.
 
     # Cyclomatic complexity: 2
+    # Algorithmic complexity: O(N) where N is the number of scenarios in the session
     """
-    from sqlalchemy import select
-
     stmt = (
         select(Session)
         .where(Session.id == session_id, Session.user_id == user.id)
@@ -113,8 +129,22 @@ async def create_scenario_route(
 ) -> RedirectResponse:
     """Create a new scenario in a session and redirect to the first step.
 
-    # Cyclomatic complexity: 1
+    Enforces tier.max_scenarios limit. Admins (non-simulating) bypass limits.
+
+    # Cyclomatic complexity: 3
+    # Algorithmic complexity: O(1)
     """
+    is_simulating = getattr(request.state, "is_simulating", False)
+    if not (user.is_admin and not is_simulating):
+        tier = request.state.active_tier
+        if tier and tier.max_scenarios is not None:
+            count = await count_user_scenarios(db, user.id)
+            if count >= tier.max_scenarios:
+                return RedirectResponse(
+                    url=f"/sessions/{session_id}?error=scenario_limit&limit={tier.max_scenarios}",
+                    status_code=303,
+                )
+
     scenario = await create_scenario(
         db, user.id, session_id, name=name, description=description
     )
@@ -122,3 +152,33 @@ async def create_scenario_route(
     return RedirectResponse(
         url=f"/scenarios/{scenario.id}/steps/1", status_code=303
     )
+
+
+@router.get("/scenarios/new")
+async def new_scenario_redirect(
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> RedirectResponse:
+    """Create a sessionless scenario immediately and redirect to step 1.
+
+    Free-tier users get ephemeral scenarios with no session.
+    Enforces tier.max_scenarios limit. Admins (non-simulating) bypass limits.
+
+    # Cyclomatic complexity: 3
+    # Algorithmic complexity: O(1)
+    """
+    is_simulating = getattr(request.state, "is_simulating", False)
+    if not (user.is_admin and not is_simulating):
+        tier = request.state.active_tier
+        if tier and tier.max_scenarios is not None:
+            count = await count_user_scenarios(db, user.id)
+            if count >= tier.max_scenarios:
+                return RedirectResponse(
+                    url=f"/billing/upgrade?error=scenario_limit&limit={tier.max_scenarios}",
+                    status_code=303,
+                )
+
+    scenario = await create_scenario(db, user.id)
+    await db.commit()
+    return RedirectResponse(url=f"/scenarios/{scenario.id}/steps/1", status_code=303)

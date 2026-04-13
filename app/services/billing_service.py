@@ -6,6 +6,7 @@ Follows Clean Architecture: this service is the use-case layer.
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timezone
 from typing import Optional
 
 from sqlalchemy import select
@@ -18,17 +19,51 @@ from app.services.gateway_client import CheckoutSession, PaymentGatewayClient
 
 
 async def get_user_active_tier(db: AsyncSession, user_id: uuid.UUID) -> Optional[Tier]:
-    """Return the user's current active tier, or None if no active subscription.
+    """Return the user's current active non-expired tier, or None.
+
+    A subscription is considered active only when:
+      - status == 'active'
+      - current_period_end is in the future
+
+    Expired subscriptions are excluded but not mutated; their status remains
+    'active' in the DB until a background job or next renewal updates them.
 
     # Cyclomatic complexity: 1
     # Algorithmic complexity: O(1)
     """
+    now = datetime.now(tz=timezone.utc)
     stmt = (
         select(Tier)
         .join(Subscription, Subscription.tier_id == Tier.id)
         .where(
             Subscription.user_id == user_id,
             Subscription.status == "active",
+            Subscription.current_period_end > now,
+        )
+        .order_by(Subscription.created_at.desc())
+        .limit(1)
+    )
+    result = await db.execute(stmt)
+    return result.scalar_one_or_none()
+
+
+async def get_user_active_subscription(
+    db: AsyncSession, user_id: uuid.UUID
+) -> Optional[Subscription]:
+    """Return the user's current active non-expired Subscription row, or None.
+
+    Use this when the caller needs metadata beyond just the Tier (e.g. current_period_end).
+
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    """
+    now = datetime.now(tz=timezone.utc)
+    stmt = (
+        select(Subscription)
+        .where(
+            Subscription.user_id == user_id,
+            Subscription.status == "active",
+            Subscription.current_period_end > now,
         )
         .order_by(Subscription.created_at.desc())
         .limit(1)

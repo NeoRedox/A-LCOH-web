@@ -1,10 +1,27 @@
 {% extends "layouts/base.html" %}
 
-{% block title %}Upgrade Plan — LCOH Platform{% endblock %}
+{% block title %}Upgrade Plan — Calicat{% endblock %}
+
+{% block breadcrumb %}
+<li><span class="separator">/</span></li>
+<li><a href="/billing">Billing</a></li>
+<li><span class="separator">/</span></li>
+<li><span class="current">Upgrade</span></li>
+{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center">
     <div class="col-md-10">
+        {% if request.query_params.get('error') == 'scenario_limit' %}
+        <div class="alert alert-warning d-flex align-items-center gap-3 mb-4">
+            <i class="bi bi-exclamation-triangle-fill fs-5 flex-shrink-0"></i>
+            <div>
+                <strong>Scenario limit reached</strong> — your current plan allows up to
+                {{ request.query_params.get('limit') }} scenario{{ 's' if request.query_params.get('limit') != '1' else '' }}.
+                Upgrade to create more.
+            </div>
+        </div>
+        {% endif %}
         <h2 class="mb-4">Choose a Plan</h2>
 
         <div class="row row-cols-1 row-cols-md-3 g-4 mb-4">
@@ -49,6 +66,8 @@
                             <button class="btn btn-outline-secondary w-100" disabled>Free / Default</button>
                         {% elif active_tier and active_tier.id == tier.id %}
                             <button class="btn btn-success w-100" disabled>Current Plan</button>
+                        {% elif active_tier and tier.rank < active_tier.rank %}
+                            <button class="btn btn-outline-secondary w-100" disabled>Lower plan</button>
                         {% else %}
                             <form method="post" action="{{ request.url_for('billing_upgrade_post') }}">
                                 <input type="hidden" name="tier_slug" value="{{ tier.slug }}">

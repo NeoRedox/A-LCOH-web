@@ -1,6 +1,11 @@
 {% extends "layouts/base.html" %}
 
-{% block title %}Billing — LCOH Platform{% endblock %}
+{% block title %}Billing — Calicat{% endblock %}
+
+{% block breadcrumb %}
+<li><span class="separator">/</span></li>
+<li><span class="current">Billing</span></li>
+{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center">
@@ -20,6 +25,12 @@
                 <p class="text-muted mb-0">
                     You are subscribed to the <strong>{{ active_tier.name }}</strong> plan.
                 </p>
+                {% if active_subscription and active_subscription.current_period_end %}
+                <p class="text-muted mt-2 mb-0 small">
+                    <i class="bi bi-calendar-check me-1"></i>
+                    Access expires: <strong>{{ active_subscription.current_period_end.strftime('%Y-%m-%d %H:%M UTC') }}</strong>
+                </p>
+                {% endif %}
                 {% else %}
                 <div class="d-flex align-items-center mb-3">
                     <span class="badge bg-secondary fs-6 me-2">Free</span>

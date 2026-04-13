@@ -4,6 +4,7 @@ Handles user registration, authentication, and session management.
 Uses bcrypt for password hashing and itsdangerous for session tokens.
 
 Cyclomatic complexity annotations are included per function.
+Algorithmic complexity annotations are included per function.
 """
 from __future__ import annotations
 
@@ -29,6 +30,7 @@ async def register_user(
     Raises ValueError if email already exists.
 
     # Cyclomatic complexity: 2
+    # Algorithmic complexity: O(1)
     """
     stmt = select(User).where(User.email == email)
     result = await db.execute(stmt)
@@ -61,6 +63,7 @@ async def authenticate_user(
     Updates last_login_at on successful authentication.
 
     # Cyclomatic complexity: 3
+    # Algorithmic complexity: O(1)
     """
     stmt = select(User).where(User.email == email, User.is_active == True)  # noqa: E712
     result = await db.execute(stmt)
@@ -86,6 +89,7 @@ async def get_user_by_id(
     """Get user by ID.
 
     # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
     """
     stmt = select(User).where(User.id == user_id, User.is_active == True)  # noqa: E712
     result = await db.execute(stmt)

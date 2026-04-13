@@ -1,25 +1,23 @@
 {% extends "layouts/base.html" %}
 
-{% block title %}Tiers — Admin{% endblock %}
+{% block title %}Tiers — Admin — Calicat{% endblock %}
+
+{% block breadcrumb %}
+<li><span class="separator">/</span></li>
+<li><span class="current">Admin / Tiers</span></li>
+{% endblock %}
 
 {% block content %}
-<nav aria-label="breadcrumb">
-    <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a href="/">Dashboard</a></li>
-        <li class="breadcrumb-item"><a href="/admin">Admin</a></li>
-        <li class="breadcrumb-item active">Tiers</li>
-    </ol>
-</nav>
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h4 class="mb-0"><i class="bi bi-stack me-2"></i>Tiers</h4>
+    <a href="{{ request.url_for('new_tier_form') }}" class="btn btn-sm btn-primary">
+        <i class="bi bi-plus-lg"></i> New Tier
+    </a>
+</div>
 
 <div class="row">
     <div class="col-12 mb-4">
         <div class="card">
-            <div class="card-header d-flex justify-content-between align-items-center">
-                <h5 class="mb-0"><i class="bi bi-stack"></i> Billing Tiers</h5>
-                <a href="{{ request.url_for('new_tier_form') }}" class="btn btn-sm btn-primary">
-                    <i class="bi bi-plus-lg"></i> New Tier
-                </a>
-            </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
                     <table class="table table-sm table-hover mb-0">
@@ -51,11 +49,18 @@
                                     <span class="badge bg-secondary">No</span>
                                     {% endif %}
                                 </td>
-                                <td class="text-end">
+                                <td class="text-end d-flex gap-1 justify-content-end">
                                     <a href="{{ request.url_for('edit_tier_form', tier_id=tier.id) }}"
                                        class="btn btn-sm btn-outline-primary">
                                         <i class="bi bi-pencil"></i>
                                     </a>
+                                    <form method="post"
+                                          action="/admin/tiers/{{ tier.id }}/delete"
+                                          onsubmit="return confirm('Delete tier &quot;{{ tier.name }}&quot;? Catalysts/membranes assigned to it will be moved to the next higher tier.')">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </form>
                                 </td>
                             </tr>
                             {% else %}

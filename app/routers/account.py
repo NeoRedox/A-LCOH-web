@@ -11,6 +11,8 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
+import bcrypt
+
 from app.db import get_db
 from app.dependencies.auth import get_current_user
 from app.models.subscription import Subscription
@@ -76,4 +78,38 @@ async def cancel_subscription_route(
     subscription = result.scalars().first()
     if subscription is not None:
         await cancel_subscription(db, subscription)
+    return RedirectResponse(url=request.url_for("account_page"), status_code=303)
+
+
+@router.post("/change-password", response_class=RedirectResponse, response_model=None)
+async def change_password(
+    request: Request,
+    current_password: str = Form(...),
+    new_password: str = Form(...),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> RedirectResponse | templates.TemplateResponse:
+    """Change the user's password after verifying the current one.
+
+    # Cyclomatic complexity: 3
+    # Algorithmic complexity: O(1)
+    """
+    if not bcrypt.checkpw(
+        current_password.encode("utf-8"), user.password_hash.encode("utf-8")
+    ):
+        active_tier = await get_user_active_tier(db, user.id)
+        return templates.TemplateResponse(
+            "account/index.html",
+            {
+                "request": request,
+                "user": user,
+                "active_tier": active_tier,
+                "pw_error": "Current password is incorrect.",
+            },
+            status_code=400,
+        )
+    user.password_hash = bcrypt.hashpw(
+        new_password.encode("utf-8"), bcrypt.gensalt()
+    ).decode("utf-8")
+    await db.commit()
     return RedirectResponse(url=request.url_for("account_page"), status_code=303)

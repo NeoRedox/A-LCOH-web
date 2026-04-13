@@ -102,9 +102,11 @@ class MeshGenerator:
         Cyclomatic complexity: 3
         Algorithmic complexity: O(mesh_points)
         """
-        n_cells: float = baseline_geometry["baseline_n_cells_per_stack"]
-        area_cm2: float = baseline_geometry["baseline_electrode_area_cm2"]
-        modular: int = config.modular_stack_unit
+        # input_snapshot values are stored as strings (HTML form → JSONB); coerce here
+        # to prevent TypeError when doing float arithmetic.
+        n_cells: float = float(baseline_geometry["baseline_n_cells_per_stack"])
+        area_cm2: float = float(baseline_geometry["baseline_electrode_area_cm2"])
+        modular: int = int(config.modular_stack_unit)
 
         min_stacks: float = (
             plant_max_power_kw * 1000 * 0.9

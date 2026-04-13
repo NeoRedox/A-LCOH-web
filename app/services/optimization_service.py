@@ -28,8 +28,11 @@ async def create_optimization_run(
     config: OptimizationConfig,
     mesh_points: list[MeshPoint],
     session_run_id: uuid.UUID | None = None,
-) -> OptimizationRun:
+) -> tuple[OptimizationRun, list[OptimizationCase]]:
     """Create an OptimizationRun with its OptimizationCases.
+
+    Returns (run, cases) so callers can dispatch Celery tasks without
+    triggering a lazy load on run.cases (illegal in async sessions).
 
     Cyclomatic complexity: 1
     Algorithmic complexity: O(N) where N is len(mesh_points)
@@ -57,8 +60,7 @@ async def create_optimization_run(
     db.add_all(cases)
     await db.flush()
 
-    run.cases = cases
-    return run
+    return run, cases
 
 
 async def select_best_case(

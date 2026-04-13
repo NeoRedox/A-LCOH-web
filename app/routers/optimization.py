@@ -77,28 +77,29 @@ async def start_scenario_optimization(
 
     mesh_gen = MeshGenerator()
     step3 = await _get_step(db, scenario_id, 3)
+    # input_snapshot stores HTML form values as strings; convert to numeric here.
     baseline = {
-        "baseline_electrode_area_cm2": step3.input_snapshot["electrode_area_cm2"],
-        "baseline_n_cells_per_stack": step3.input_snapshot["n_cells_per_stack"],
+        "baseline_electrode_area_cm2": float(step3.input_snapshot["electrode_area_cm2"]),
+        "baseline_n_cells_per_stack": float(step3.input_snapshot["n_cells_per_stack"]),
     }
 
     step1 = await _get_step(db, scenario_id, 1)
     step1_output = step1.output_summary or {}
-    max_power_kw = step1_output.get("max_power_kw", _DEFAULT_MAX_POWER_KW)
+    max_power_kw = float(step1_output.get("max_power_kw", _DEFAULT_MAX_POWER_KW))
 
     geometry_points = mesh_gen.generate(baseline, max_power_kw, config)
     mesh_points = mesh_gen.expand_full_mesh(
         config.membrane_candidates, config.pressure_range_bar, geometry_points,
     )
 
-    run = await create_optimization_run(
+    run, cases = await create_optimization_run(
         db=db, scenario_id=scenario_id, config=config, mesh_points=mesh_points,
     )
     run.status = "running"
     run.started_at = datetime.now(timezone.utc)
     await db.commit()
 
-    for case in run.cases:
+    for case in cases:
         task = run_optimization_case.delay(str(case.id))
         case.celery_task_id = task.id
     await db.commit()
@@ -273,15 +274,16 @@ async def start_session_optimization(
         step3 = next((s for s in scenario.steps if s.step_number == 3), None)
         step1 = next((s for s in scenario.steps if s.step_number == 1), None)
 
+        # input_snapshot stores HTML form values as strings; convert to numeric here.
         baseline = {
-            "baseline_electrode_area_cm2": (step3.input_snapshot or {}).get(
-                "electrode_area_cm2", _DEFAULT_ELECTRODE_AREA_CM2,
+            "baseline_electrode_area_cm2": float(
+                (step3.input_snapshot or {}).get("electrode_area_cm2", _DEFAULT_ELECTRODE_AREA_CM2)
             ),
-            "baseline_n_cells_per_stack": (step3.input_snapshot or {}).get(
-                "n_cells_per_stack", _DEFAULT_N_CELLS_PER_STACK,
+            "baseline_n_cells_per_stack": float(
+                (step3.input_snapshot or {}).get("n_cells_per_stack", _DEFAULT_N_CELLS_PER_STACK)
             ),
         }
-        max_power_kw = (
+        max_power_kw = float(
             (step1.output_summary or {}).get("max_power_kw", _DEFAULT_MAX_POWER_KW)
             if step1 else _DEFAULT_MAX_POWER_KW
         )
@@ -291,7 +293,7 @@ async def start_session_optimization(
             config.membrane_candidates, config.pressure_range_bar, geometry_points,
         )
 
-        run = await create_optimization_run(
+        run, cases = await create_optimization_run(
             db=db,
             scenario_id=scenario.id,
             config=config,
@@ -302,7 +304,7 @@ async def start_session_optimization(
         run.started_at = datetime.now(timezone.utc)
         await db.flush()
 
-        for case in run.cases:
+        for case in cases:
             task = run_optimization_case.delay(str(case.id))
             case.celery_task_id = task.id
 

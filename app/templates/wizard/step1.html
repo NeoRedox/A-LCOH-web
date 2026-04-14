@@ -105,10 +105,23 @@
 
             <div id="customized-fields" {% if draft.get('used_power_profile') != 'Customized' %}style="display:none"{% endif %}>
                 <div class="mb-3">
-                    <label for="csv_file" class="form-label">Upload CSV Power Profile</label>
+                    <label for="csv_file" class="form-label fw-bold">Upload CSV Power Profile</label>
                     <input type="file" class="form-control" id="csv_file" name="csv_file"
                            accept=".csv"
                            {% if step.status == 'locked' and not editing %}disabled{% endif %}>
+                    <div class="form-text text-muted">Required columns: <code>hours</code>, <code>Power input (kW)</code>. Accepts daily (24 rows) or yearly (8760 rows) profiles.</div>
+                </div>
+                <div class="row">
+                    <div class="col-md-4 mb-3">
+                        <label for="electricity_price_usd_kwh_custom" class="form-label">Electricity Price (USD/kWh)</label>
+                        <input type="number" class="form-control" id="electricity_price_usd_kwh_custom"
+                               name="electricity_price_usd_kwh"
+                               value="{{ draft.get('electricity_price_usd_kwh', '') }}"
+                               placeholder="0.05"
+                               step="any" min="0"
+                               {% if step.status == 'locked' and not editing %}disabled{% endif %}>
+                        <div class="invalid-feedback">Enter the electricity price (≥ 0).</div>
+                    </div>
                 </div>
             </div>
 
@@ -137,12 +150,13 @@
      */
     function toggleProfileFields() {
         var generated = document.getElementById('profile_generated').checked;
+        var customized = document.getElementById('profile_customized').checked;
         document.getElementById('generated-fields').style.display = generated ? '' : 'none';
-        document.getElementById('customized-fields').style.display = generated ? 'none' : '';
+        document.getElementById('customized-fields').style.display = customized ? '' : 'none';
         var genInputs = document.querySelectorAll('#generated-fields input[type="number"]');
         genInputs.forEach(function(inp) { inp.required = generated; });
         var csvInput = document.getElementById('csv_file');
-        if (csvInput) csvInput.required = !generated;
+        if (csvInput) csvInput.required = customized;
         if (generated) toggleSubType();
     }
 

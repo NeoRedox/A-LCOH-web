@@ -95,7 +95,7 @@ def run(
         operation_df["month"] = -1
 
     elif inputs["used_power_profile"] == "Customized":
-        if csv_bytes is None:
+        if not csv_bytes:
             raise ValueError("Customized profile requires a CSV file upload")
 
         power_profile_df = pd.read_csv(io.BytesIO(csv_bytes))
@@ -126,6 +126,7 @@ def run(
             power_profile_byh_df = power_profile_byh_df.drop("hours", axis=1)
             power_profile_byh_df.insert(0, "Time of the day (h)", np.arange(0, 24))
             power_profile_byh_df.insert(0, "Operation time (h)", np.arange(0, 24))
+            power_profile_byh_df["month"] = -1
 
         elif (n_hours_on_data - 365 * 24) ** 2 <= 24 ** 2 + 1:
             # Yearly profile
@@ -171,6 +172,9 @@ def run(
             )
 
         operation_df = power_profile_byh_df.copy()
+        operation_df["Price of electricity ($USD/kWh)"] = inputs.get(
+            "electricity_price_usd_kwh", 0.0
+        )
     else:
         raise ValueError(f"Unknown power profile type: {inputs['used_power_profile']}")
 

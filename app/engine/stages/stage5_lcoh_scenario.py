@@ -67,26 +67,30 @@ def run(
         plant_obj.operation_simulation_log[degradation_chosen_hour]["Stack efficiency (kWh/kg H2)"]
     )
     operation_time = 24
+    max_simulation_hours = int(electrolyzer_lifetime_years * 8760)
 
     efficiency_on_chosen_hour = bol_efficiency
-    while efficiency_on_chosen_hour > (1 - efficiency_degradation_pct) * bol_efficiency:
-        latest_time_at_chosen_hour = (int(operation_time / 24) - 1) * 24 + degradation_chosen_hour
-        efficiency_on_chosen_hour = plant_obj.operation_simulation_log[
-            latest_time_at_chosen_hour
-        ]["Stack efficiency (kWh/kg H2)"]
-
+    # Stack efficiency (kWh/kg H2) increases with degradation (higher = worse),
+    # so EOL is when it exceeds (1 + pct) * bol_efficiency.
+    while efficiency_on_chosen_hour < (1 + efficiency_degradation_pct) * bol_efficiency:
         plant_obj.hourly_operation_method(
             operation_time,
             operation_data_tuples_list[operation_time % operation_data_length_h],
         )
         operation_time += 1
 
-        max_simulation_hours = int(electrolyzer_lifetime_years * 8760)
         if operation_time > max_simulation_hours:
             break
 
-    # Yearly balances
-    yearly_balances_df = yearly_balances(
+        latest_time_at_chosen_hour = (int(operation_time / 24) - 1) * 24 + degradation_chosen_hour
+        efficiency_on_chosen_hour = float(
+            plant_obj.operation_simulation_log[latest_time_at_chosen_hour][
+                "Stack efficiency (kWh/kg H2)"
+            ]
+        )
+
+    # Yearly balances — returns (df, first_year_h2, first_year_water)
+    yearly_balances_df, _first_year_h2, _first_year_water = yearly_balances(
         plant_obj.operation_simulation_log,
         capex_dict_result,
         stack_replacement_downtime_h,

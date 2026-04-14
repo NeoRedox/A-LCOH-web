@@ -38,7 +38,7 @@ _STAGE_LABELS: list[str] = [
     "Plant Design",
     "CAPEX",
     "LCOH Scenario",
-    "Consolidation",
+    "Results",
 ]
 
 
@@ -671,11 +671,17 @@ async def commit_step_route(
 ) -> RedirectResponse:
     """Commit a step and redirect to the next one.
 
+    Committing step 5 auto-runs and commits step 6 from cached step outputs
+    (no engine re-execution) and immediately finishes the scenario.
+
     If the step was previously locked (re-commit), invalidate subsequent steps.
 
-    # Cyclomatic complexity: 4
+    # Cyclomatic complexity: 9
     # Algorithmic complexity: O(N) where N is the number of subsequent steps
     """
+    from app.engine.output_extractor import extract_step_output
+    from app.services.artifact_service import save_artifact
+
     scenario = await get_scenario(db, scenario_id)
     if scenario is None or scenario.user_id != user.id:
         return RedirectResponse(url="/?error=not_found", status_code=303)
@@ -713,7 +719,67 @@ async def commit_step_route(
     if is_recommit:
         await invalidate_subsequent_steps(db, scenario_id, step_number)
 
-    # When step 6 is committed, lock the entire scenario
+    # When step 5 is committed, auto-run and commit step 6 from cached
+    # output_summary values stored in the DB.  No engine re-execution.
+    if step_number == 5:
+        s1 = await get_step(db, scenario_id, 1)
+        s2 = await get_step(db, scenario_id, 2)
+        s3 = await get_step(db, scenario_id, 3)
+        s4 = await get_step(db, scenario_id, 4)
+        s5 = await get_step(db, scenario_id, 5)
+        step6_row = await get_step(db, scenario_id, 6)
+
+        consolidated: dict[str, Any] = {
+            "stage_1": s1.output_summary if s1 else {},
+            "stage_2": s2.output_summary if s2 else {},
+            "stage_3": s3.output_summary if s3 else {},
+            "stage_4": s4.output_summary if s4 else {},
+            "stage_5": s5.output_summary if s5 else {},
+        }
+        output_summary_6, artifacts_6 = extract_step_output(6, consolidated)
+
+        if step6_row is not None:
+            for filename, data in artifacts_6.items():
+                artifact_type = filename.rsplit(".", 1)[-1] if "." in filename else "bin"
+                await save_artifact(
+                    db, scenario_id, step6_row.id, 6,
+                    filename, data, artifact_type=artifact_type,
+                )
+
+        await update_step_status(
+            db, scenario_id, 6, "ready_to_commit", output_summary=output_summary_6,
+        )
+        await commit_step(db, scenario_id, 6)
+
+        if 6 > scenario.current_step:
+            scenario.current_step = 6
+
+        scenario.status = "finished"
+        scenario.finished_at = datetime.now(timezone.utc)
+
+        # Populate KPI columns from committed step outputs
+        if s3 and s3.output_summary:
+            h2_raw = s3.output_summary.get("BOL_yearly_hydrogen_production")
+            if h2_raw is not None:
+                scenario.final_h2_kg_per_year = float(h2_raw)
+
+        if s4 and s4.output_summary:
+            installed = s4.output_summary.get("Plant_installed_cost", {})
+            capex_raw = installed.get("Electrolyzer_total_capex")
+            if capex_raw is not None:
+                scenario.final_capex_usd = float(capex_raw)
+
+        if s5 and s5.output_summary:
+            scenario.final_lcoh_usd_per_kg = s5.output_summary.get("lcoh_usd_per_kg")
+            # TODO 2026-03-10: final_efficiency_kwh_per_kg — engine does not yet
+            # expose a single efficiency metric; derive once output schema is extended.
+
+        await db.commit()
+        return RedirectResponse(
+            url=f"/scenarios/{scenario_id}/steps/6", status_code=303
+        )
+
+    # When step 6 is committed directly (fallback), lock the entire scenario
     if step_number == _MAX_STEP:
         scenario.status = "finished"
         scenario.finished_at = datetime.now(timezone.utc)

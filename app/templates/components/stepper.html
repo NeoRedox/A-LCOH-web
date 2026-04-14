@@ -1,6 +1,6 @@
 {# stepper.html - receives steps (list of ScenarioStep), current_step (int), scenario_id #}
 {% macro render_stepper(steps, current_step, scenario_id) %}
-{% set step_labels = {1: "Power Profile", 2: "Cell Design", 3: "Plant Design", 4: "CAPEX", 5: "LCOH Scenario", 6: "Consolidation"} %}
+{% set step_labels = {1: "Power Profile", 2: "Cell Design", 3: "Plant Design", 4: "CAPEX", 5: "LCOH Scenario", 6: "Results"} %}
 <ul class="cc-stepper">
     {% for step in steps|sort(attribute='step_number') %}
     <li class="{{ step.status }}{% if step.step_number == current_step %} active{% endif %}">

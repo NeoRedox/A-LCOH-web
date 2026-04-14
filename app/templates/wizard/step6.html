@@ -3,29 +3,28 @@
 {% block step_content %}
 <div class="card">
     <div class="card-header">
-        <h4 class="mb-0">Step 6: Consolidation</h4>
+        <h4 class="mb-0">Step 6: Results</h4>
     </div>
     <div class="card-body">
-        {% if scenario.status == 'finished' %}
-        {# --- FINISHED SCENARIO: read-only, PDF download only --- #}
-        <div class="alert alert-success">
-            <i class="bi bi-check-circle-fill"></i>
-            Scenario complete. All steps are locked.
+        {% if step.status == 'disabled' %}
+        <div class="alert alert-secondary">
+            This step is not available yet. Complete the previous steps first.
         </div>
+        {% else %}
+        {# Step 6 is auto-committed when Step 5 is committed — no run controls needed. #}
 
         {% if step.output_summary %}
         {% include "components/step_results_full.html" %}
         {% endif %}
 
-        <div class="mt-4 d-flex gap-2">
-            <a href="/scenarios/{{ scenario.id }}/pdf"
-               class="btn btn-primary">
-                <i class="bi bi-file-earmark-pdf"></i> Download PDF Report
+        <div class="mt-4 d-flex gap-2 flex-wrap">
+            <a href="/scenarios/{{ scenario.id }}/pdf" class="btn btn-primary">
+                <i class="bi bi-file-earmark-pdf me-1"></i>Download PDF Report
             </a>
         </div>
 
-        {# ── Optimization section (finished scenario) ─────────────── #}
-        <div class="mt-2">
+        {# ── Optimization section ─────────────────────────────────── #}
+        <div class="mt-3">
             <button type="button" class="btn btn-outline-primary btn-sm"
                     data-bs-toggle="modal" data-bs-target="#optimizeModal">
                 <i class="bi bi-lightning-fill me-1"></i>Optimize Plant
@@ -33,39 +32,6 @@
         </div>
         <div id="optimization-section" class="mt-3"></div>
         {% include "components/optimization_config_modal.html" %}
-
-        {% elif editing %}
-        <div class="alert alert-warning">
-            <i class="bi bi-pencil-square"></i> Editing mode — changes will invalidate subsequent steps when committed.
-        </div>
-        {% endif %}
-
-        {% if step.status != 'disabled' and scenario.status != 'finished' %}
-        <div class="alert alert-info">
-            <i class="bi bi-info-circle"></i> Consolidating results from all previous steps. No additional inputs required.
-        </div>
-
-        <form id="step-form">
-            {% include "components/run_controls.html" %}
-        </form>
-        <div id="step-results" class="step-results mt-3">
-            {% if step.output_summary %}
-            {% include "components/step_results_full.html" %}
-            {% if step.status == 'ready_to_commit' %}
-            <form method="post" action="/scenarios/{{ scenario.id }}/steps/6/commit" class="mt-2">
-                <button type="submit" class="btn btn-success">
-                    <i class="bi bi-lock-fill"></i> Commit &amp; Finish Scenario
-                </button>
-            </form>
-            {% endif %}
-            {% else %}
-            <div class="text-muted mt-3">No results yet. Run the step to see consolidated results.</div>
-            {% endif %}
-        </div>
-        {% elif step.status == 'disabled' %}
-        <div class="alert alert-secondary">
-            This step is not available yet. Complete the previous steps first.
-        </div>
         {% endif %}
     </div>
 </div>

@@ -6,6 +6,7 @@ Algorithmic complexity annotations are included per function.
 from __future__ import annotations
 
 import asyncio
+import copy
 import logging
 import uuid
 from datetime import datetime, timezone
@@ -18,10 +19,10 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import select as sa_select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db import get_db
+from app.db import async_session_factory, get_db
 from app.dependencies.auth import get_current_user
-from app.engine.executor import StepExecutor
 from app.models.user import User
+
 from app.services.scenario_service import count_user_runs_this_month, get_scenario
 from app.services.step_service import (
     commit_step,
@@ -30,6 +31,186 @@ from app.services.step_service import (
     save_input_draft,
     update_step_status,
 )
+
+_STAGE_LABELS: list[str] = [
+    "Power Profile",
+    "Cell Design",
+    "Plant Design",
+    "CAPEX",
+    "LCOH Scenario",
+    "Consolidation",
+]
+
+
+def _stage_labels_for_step(step_number: int) -> list[str]:
+    """Return engine stage labels for stages 1..step_number.
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(1)
+    """
+    return _STAGE_LABELS[:step_number]
+
+
+async def _run_engine_background(
+    scenario_id: uuid.UUID,
+    step_number: int,
+    inputs_by_step: dict[int, dict[str, Any]],
+    csv_bytes: bytes | None,
+    engine_base_path: str,
+) -> None:
+    """Background asyncio task: execute engine stages one at a time.
+
+    Updates ScenarioStep.current_stage in the DB after each stage starts,
+    giving the polling endpoint real-time progress to display.
+
+    Uses an independent DB session (not the request session) so it can
+    commit after the request handler has already returned.
+
+    Cyclomatic complexity: 14
+    Algorithmic complexity: O(N) where N is step_number (number of stages)
+    """
+    from app.engine.input_builder import cast_step_inputs
+    from app.engine.output_extractor import extract_step_output
+    from app.engine.stages import (
+        stage1_power_profile,
+        stage2_cell_design,
+        stage3_plant_design,
+        stage4_capex,
+        stage5_lcoh_scenario,
+    )
+    from app.engine.stages._engine_imports import setup_engine_path
+    from app.services.artifact_service import save_artifact
+
+    casted: dict[int, dict[str, Any]] = {
+        s: cast_step_inputs(s, raw) for s, raw in inputs_by_step.items()
+    }
+
+    async with async_session_factory() as db:
+        try:
+            async def _set_stage(stage: int) -> None:
+                """Update current_stage on the DB step row and commit.
+
+                Cyclomatic complexity: 2
+                Algorithmic complexity: O(1)
+                """
+                step_row = await get_step(db, scenario_id, step_number)
+                if step_row is not None:
+                    step_row.current_stage = stage
+                    await db.commit()
+
+            engine_path = await asyncio.to_thread(setup_engine_path)
+
+            s1_result: dict[str, Any] | None = None
+            s2_result: dict[str, Any] | None = None
+            s3_result: dict[str, Any] | None = None
+            s4_result: dict[str, Any] | None = None
+            s5_result: dict[str, Any] | None = None
+
+            await _set_stage(1)
+            s1_result = await asyncio.to_thread(
+                stage1_power_profile.run, casted.get(1, {}), csv_bytes=csv_bytes,
+            )
+
+            if step_number >= 2:
+                await _set_stage(2)
+                s2_result = await asyncio.to_thread(
+                    stage2_cell_design.run, engine_path, casted.get(2, {}),
+                )
+
+            if step_number >= 3:
+                await _set_stage(3)
+                s3_result = await asyncio.to_thread(
+                    stage3_plant_design.run,
+                    casted.get(3, {}),
+                    s1_result,
+                    s2_result["objects"]["electrolysis_cell_obj"],
+                )
+
+            if step_number >= 4:
+                await _set_stage(4)
+                s4_result = await asyncio.to_thread(
+                    stage4_capex.run,
+                    engine_path,
+                    s3_result["plant_operation_obj"],
+                    s1_result["max_power_kw"],
+                )
+
+            if step_number >= 5:
+                await _set_stage(5)
+                plant_obj_for_s5 = copy.deepcopy(s3_result["plant_operation_obj"])
+                s5_result = await asyncio.to_thread(
+                    stage5_lcoh_scenario.run,
+                    plant_obj_for_s5,
+                    s3_result["BOL_yearly_hydrogen_production"],
+                    s4_result,
+                    s1_result["operation_data"],
+                    s1_result["representative_length_h"],
+                    casted.get(5, {}),
+                )
+
+            if step_number >= 6:
+                await _set_stage(6)
+                last_result: dict[str, Any] = {
+                    "stage_1": {
+                        "max_power_kw": s1_result["max_power_kw"],
+                        "representative_length_h": s1_result["representative_length_h"],
+                    },
+                    "stage_2": s2_result["output"] if s2_result else {},
+                    "stage_3": {
+                        "BOL_yearly_hydrogen_production": s3_result["BOL_yearly_hydrogen_production"],
+                        "accumulated_data": s3_result.get("accumulated_data", {}),
+                    },
+                    "stage_4": s4_result,
+                    "stage_5": {
+                        "LCOH_calculation": s5_result["LCOH_calculation"],
+                    },
+                }
+            else:
+                _stage_results = [s1_result, s2_result, s3_result, s4_result, s5_result]
+                last_result = _stage_results[step_number - 1]
+
+            output_summary, artifacts = extract_step_output(step_number, last_result)
+
+            step_row = await get_step(db, scenario_id, step_number)
+            if step_row is not None:
+                for filename, data in artifacts.items():
+                    artifact_type = filename.rsplit(".", 1)[-1] if "." in filename else "bin"
+                    await save_artifact(
+                        db, scenario_id, step_row.id, step_number,
+                        filename, data, artifact_type=artifact_type,
+                    )
+                if step_number == 1 and csv_bytes is not None:
+                    await save_artifact(
+                        db, scenario_id, step_row.id, 1,
+                        "uploaded_profile.csv", csv_bytes,
+                        artifact_type="csv", content_type="text/csv",
+                    )
+
+            ended = datetime.now(timezone.utc)
+            await update_step_status(
+                db, scenario_id, step_number, "ready_to_commit",
+                output_summary=output_summary, ended_at=ended,
+            )
+            step_row2 = await get_step(db, scenario_id, step_number)
+            if step_row2 is not None:
+                step_row2.current_stage = None
+            await db.commit()
+
+        except Exception as exc:
+            logger.exception("Engine background task failed for step %d", step_number)
+            try:
+                await db.rollback()
+                await update_step_status(
+                    db, scenario_id, step_number, "error",
+                    error_message=str(exc)[:2000], ended_at=datetime.now(timezone.utc),
+                )
+                step_row3 = await get_step(db, scenario_id, step_number)
+                if step_row3 is not None:
+                    step_row3.current_stage = None
+                await db.commit()
+            except Exception as persist_exc:
+                logger.error("Failed to persist error state: %s", persist_exc)
+                await db.rollback()
 
 logger = logging.getLogger(__name__)
 
@@ -162,12 +343,13 @@ async def view_step(
     # can retry.
     if step.status == "running" and step.started_at is not None:
         elapsed = (datetime.now(timezone.utc) - step.started_at).total_seconds()
-        if elapsed > 30:  # 30 seconds
+        if elapsed > 600:  # 10 minutes — engine tasks are background asyncio tasks
             logger.warning(
                 "Step %d stuck in 'running' for %.0fs, resetting to available",
                 step_number, elapsed,
             )
             step.status = "available" if step.committed_at is None else "locked"
+            step.current_stage = None
             step.error_message = "Step timed out and was automatically reset. Please try again."
             await db.commit()
 
@@ -227,6 +409,7 @@ async def view_step(
 
     # Steps 5 and 6 need membrane list for the optimization config modal
     if step_number in (5, 6):
+        from sqlalchemy import select as sa_select
         from app.models.membrane import Membrane as MembraneModel
         mem_rows = (await db.execute(
             sa_select(MembraneModel).order_by(MembraneModel.name)
@@ -278,14 +461,18 @@ async def run_step(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> HTMLResponse:
-    """Execute a step and return results as HTMX partial.
+    """Launch engine execution as a background task; return a polling partial immediately.
 
-    Runs the engine pipeline from stage 1 up to step_number, then
-    persists output summary and binary artifacts.
+    The engine runs in a background asyncio task (_run_engine_background) that
+    updates ScenarioStep.current_stage after each stage and writes the final
+    output_summary when done.  The client polls /progress every 2 s via HTMX
+    until the step transitions out of 'running'.
 
-    # Cyclomatic complexity: 6
-    # Algorithmic complexity: O(N + F) where N is the number of steps and F is the number of form fields
+    # Cyclomatic complexity: 8
+    # Algorithmic complexity: O(F) where F is the number of form fields
     """
+    from app.config import get_settings
+
     scenario = await get_scenario(db, scenario_id)
     if scenario is None or scenario.user_id != user.id:
         return _htmx_error("Scenario not found.")
@@ -306,17 +493,22 @@ async def run_step(
                     f'<a href="/billing/upgrade" style="color:var(--cc-primary);">Upgrade your plan →</a>'
                 )
 
-    # Guard: reject if already running (prevents duplicate executions)
+    # Guard: if already running, return the progress partial so the client polls
     if step.status == "running":
+        elapsed = int((datetime.now(timezone.utc) - step.started_at).total_seconds()) if step.started_at else 0
         return templates.TemplateResponse(
-            "components/step_results_full.html",
+            "components/step_running_partial.html",
             {
                 "request": request,
-                "step": step,
-                "step_number": step_number,
                 "scenario_id": scenario_id,
+                "step_number": step_number,
+                "current_stage": step.current_stage or 1,
+                "elapsed_seconds": elapsed,
+                "stage_labels": _stage_labels_for_step(step_number),
             },
         )
+
+    # --- Input collection (must happen before marking as running) ---
 
     # Extract CSV file bytes if present (step 1 Customized profile)
     csv_bytes: bytes | None = None
@@ -330,14 +522,6 @@ async def run_step(
     # so that commit_step copies a non-null input_snapshot.
     form_data = await _collect_form_data(request)
     await save_input_draft(db, scenario_id, step_number, form_data)
-
-    # Mark step as running (clear any previous error)
-    now = datetime.now(timezone.utc)
-    await update_step_status(
-        db, scenario_id, step_number, "running",
-        started_at=now, error_message=None,
-    )
-    await db.commit()
 
     # Collect prior step inputs
     inputs_by_step = _collect_prior_inputs(scenario.steps, step_number)
@@ -391,85 +575,81 @@ async def run_step(
             }
     inputs_by_step[2] = step2_inputs
 
-    # Attempt to run the engine
-    try:
-        from app.config import get_settings
-        from app.services.artifact_service import save_artifact
+    # Mark step as running and set current_stage = 1 before launching the task
+    now = datetime.now(timezone.utc)
+    await update_step_status(
+        db, scenario_id, step_number, "running",
+        started_at=now, error_message=None,
+    )
+    step_obj = await get_step(db, scenario_id, step_number)
+    if step_obj is not None:
+        step_obj.current_stage = 1
+    await db.commit()
 
-        settings = get_settings()
-        executor = StepExecutor(engine_base_path=settings.engine_base_path)
-        # Run synchronous engine in thread pool to avoid blocking the event loop
-        result = await asyncio.to_thread(
-            executor.run_step, step_number, inputs_by_step,
-            csv_bytes=csv_bytes,
-        )
-        output_summary = result.output_summary
+    # Launch background task — returns immediately; engine runs in background
+    settings = get_settings()
+    asyncio.create_task(
+        _run_engine_background(
+            scenario_id, step_number, inputs_by_step, csv_bytes,
+            settings.engine_base_path,
+        ),
+        name=f"engine-step-{scenario_id}-{step_number}",
+    )
 
-        # Persist binary artifacts (parquet, json, etc.)
-        for filename, data in result.artifacts.items():
-            artifact_type = filename.rsplit(".", 1)[-1] if "." in filename else "bin"
-            await save_artifact(
-                db,
-                scenario_id,
-                step.id,
-                step_number,
-                filename,
-                data,
-                artifact_type=artifact_type,
-            )
+    return templates.TemplateResponse(
+        "components/step_running_partial.html",
+        {
+            "request": request,
+            "scenario_id": scenario_id,
+            "step_number": step_number,
+            "current_stage": 1,
+            "elapsed_seconds": 0,
+            "stage_labels": _stage_labels_for_step(step_number),
+        },
+    )
 
-        # Persist the raw CSV so subsequent steps can replay stage 1
-        if step_number == 1 and csv_bytes is not None:
-            step1_obj = await get_step(db, scenario_id, 1)
-            await save_artifact(
-                db, scenario_id, step1_obj.id, 1,
-                "uploaded_profile.csv", csv_bytes,
-                artifact_type="csv",
-                content_type="text/csv",
-            )
-    except (ValueError, RuntimeError, KeyError, TypeError) as exc:
-        # Validation or engine error — reset step and return error partial.
-        logger.error("Engine error for step %d: %s", step_number, exc, exc_info=True)
-        if isinstance(exc, KeyError):
-            exc = ValueError(f"Missing required field: {exc}. Please fill in all fields.")
-        try:
-            await db.rollback()
-            await update_step_status(
-                db, scenario_id, step_number, "error",
-                error_message=str(exc), ended_at=datetime.now(timezone.utc),
-            )
-            await db.commit()
-        except Exception as db_exc:
-            logger.error("Failed to update step status after error: %s", db_exc)
-            await db.rollback()
-        step = await get_step(db, scenario_id, step_number)
-        if step is None:
-            return _htmx_error("Step not found after error reset.")
+
+@router.get("/scenarios/{scenario_id}/steps/{step_number}/progress")
+async def step_progress(
+    request: Request,
+    scenario_id: uuid.UUID,
+    step_number: int,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> HTMLResponse:
+    """HTMX polling endpoint: returns running partial or final results.
+
+    Called every 2 s by the step_running_partial.html template.
+    - status 'running'          → step_running_partial.html (keeps polling)
+    - status 'ready_to_commit'  → step_results_full.html (polling stops)
+    - status 'error'            → step_results_full.html (polling stops)
+
+    # Cyclomatic complexity: 5
+    # Algorithmic complexity: O(1)
+    """
+    scenario = await get_scenario(db, scenario_id)
+    if scenario is None or scenario.user_id != user.id:
+        return _htmx_error("Scenario not found.")
+
+    step = await get_step(db, scenario_id, step_number)
+    if step is None:
+        return _htmx_error("Step not found.")
+
+    if step.status == "running":
+        elapsed = int((datetime.now(timezone.utc) - step.started_at).total_seconds()) if step.started_at else 0
         return templates.TemplateResponse(
-            "components/step_results_full.html",
+            "components/step_running_partial.html",
             {
                 "request": request,
-                "step": step,
-                "step_number": step_number,
                 "scenario_id": scenario_id,
+                "step_number": step_number,
+                "current_stage": step.current_stage or 1,
+                "elapsed_seconds": elapsed,
+                "stage_labels": _stage_labels_for_step(step_number),
             },
         )
 
-    # Update step with results
-    ended = datetime.now(timezone.utc)
-    await update_step_status(
-        db,
-        scenario_id,
-        step_number,
-        "ready_to_commit",
-        output_summary=output_summary,
-        ended_at=ended,
-    )
-    await db.commit()
-
-    # Re-fetch step to get updated data
-    step = await get_step(db, scenario_id, step_number)
-
+    # Step finished (ready_to_commit or error): return full results partial
     return templates.TemplateResponse(
         "components/step_results_full.html",
         {

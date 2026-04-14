@@ -52,6 +52,7 @@ class ScenarioStep(UUIDPrimaryKeyMixin, Base):
         DateTime(timezone=True), nullable=True
     )
     error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    current_stage: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
 
     # Relationships
     scenario: Mapped[Scenario] = relationship(back_populates="steps")

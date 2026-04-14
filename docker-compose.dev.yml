@@ -23,7 +23,7 @@ services:
       - ./app:/app/app
       - ./alembic:/app/alembic
       - ./tests:/app/tests
-      - ./base_refcode:/app/base_refcode:ro
+      - ./docs/reference_code/A-LCOH-software:/app/base_refcode:ro
       - "./Model Database Input:/app/engine_data/Model Database Input:ro"
       - neoredox_apps_lcoh_artifacts:/data/artifacts
     networks:
@@ -46,7 +46,7 @@ services:
       - ./app:/app/app
       - ./alembic:/app/alembic
       - ./tests:/app/tests
-      - ./base_refcode:/app/base_refcode:ro
+      - ./docs/reference_code/A-LCOH-software:/app/base_refcode:ro
       - "./Model Database Input:/app/engine_data/Model Database Input:ro"
       - neoredox_apps_lcoh_artifacts:/data/artifacts
     networks:

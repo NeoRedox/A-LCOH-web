@@ -19,7 +19,52 @@
 
 {% if user %}
 
-{# ── Admin Sim Bar ─────────────────────────────────────────── #}
+{# ── Left Sidebar ─────────────────────────────────────── #}
+<aside class="cc-sidebar">
+
+    {# Logo #}
+    <a href="/" class="cc-sidebar-logo">
+        <img src="/static/images/logo-light.svg" alt="Calicat LCOH"
+             class="cc-sidebar-logo-img cc-logo-light-mode">
+        <img src="/static/images/logo-dark.svg"  alt="Calicat LCOH"
+             class="cc-sidebar-logo-img cc-logo-dark-mode">
+    </a>
+
+    {# Navigation — only visible to paid users #}
+    {% set is_paid = (user.is_admin and not request.state.is_simulating) or (request.state.active_tier and request.state.active_tier.price_usd_month > 0) %}
+    {% if is_paid %}
+    <nav class="cc-sidebar-nav">
+        <a href="/"
+           class="cc-sidebar-item {% if request.url.path == '/' or '/sessions' in request.url.path %}active{% endif %}">
+            <i class="bi bi-grid-3x3-gap"></i>
+            <span>Sessions</span>
+        </a>
+        <a href="/catalysts"
+           class="cc-sidebar-item {% if '/catalysts' in request.url.path %}active{% endif %}">
+            <i class="bi bi-stars"></i>
+            <span>Catalysts</span>
+        </a>
+        <a href="/membranes"
+           class="cc-sidebar-item {% if '/membranes' in request.url.path %}active{% endif %}">
+            <i class="bi bi-layers"></i>
+            <span>Membranes</span>
+        </a>
+        {% if user.is_admin %}
+        <a href="/admin/"
+           class="cc-sidebar-item {% if '/admin' in request.url.path %}active{% endif %}">
+            <i class="bi bi-shield-check"></i>
+            <span>Admin</span>
+        </a>
+        {% endif %}
+    </nav>
+    {% endif %}
+
+</aside>
+
+{# ── App Content Wrapper (right of sidebar) ───────────── #}
+<div class="cc-app-wrapper">
+
+{# ── Admin Sim Bar ─────────────────────────────────────── #}
 {% if user.is_admin %}
 <div class="cc-admin-bar">
     <i class="bi bi-eye" style="opacity:0.6"></i>
@@ -46,7 +91,7 @@
 </div>
 {% endif %}
 
-{# ── Announcement Bar (upgrade prompt for free tier) ──────── #}
+{# ── Announcement Bar (upgrade prompt for free tier) ──── #}
 {% set is_paid = (user.is_admin and not request.state.is_simulating) or (request.state.active_tier and request.state.active_tier.price_usd_month > 0) %}
 {% if not is_paid %}
 <div class="cc-announcement">
@@ -56,7 +101,7 @@
 </div>
 {% endif %}
 
-{# ── Global error banner (query param ?error=code) ────────── #}
+{# ── Global error banner (query param ?error=code) ─────── #}
 {% set _ERRORS = {
     'not_found':      'The requested resource was not found.',
     'user_not_found': 'User not found.',
@@ -79,15 +124,9 @@
 </div>
 {% endif %}
 
-{# ── Top Navbar ───────────────────────────────────────────── #}
+{# ── Top Navbar ────────────────────────────────────────── #}
 <nav class="cc-navbar">
     <div class="cc-navbar-left">
-        {# Logo #}
-        <a href="/" class="cc-logo">
-            <img src="/static/images/logo-light.svg" alt="Calicat LCOH" class="cc-logo-img cc-logo-light-mode">
-            <img src="/static/images/logo-dark.svg"  alt="Calicat LCOH" class="cc-logo-img cc-logo-dark-mode">
-        </a>
-
         {# Breadcrumb #}
         <ol class="cc-breadcrumb">
             <li>
@@ -96,27 +135,6 @@
             {% block breadcrumb %}{% endblock %}
         </ol>
     </div>
-
-    {# ── Center Nav Links ─────────────────────────────────── #}
-    {% set is_paid = (user.is_admin and not request.state.is_simulating) or (request.state.active_tier and request.state.active_tier.price_usd_month > 0) %}
-    {% if is_paid %}
-    <nav class="cc-nav-tabs">
-        <a href="/" class="cc-nav-tab {% if request.url.path == '/' or '/sessions' in request.url.path %}active{% endif %}">
-            <i class="bi bi-grid-3x3-gap me-1"></i>Sessions
-        </a>
-        <a href="/catalysts" class="cc-nav-tab {% if '/catalysts' in request.url.path %}active{% endif %}">
-            <i class="bi bi-stars me-1"></i>Catalysts
-        </a>
-        <a href="/membranes" class="cc-nav-tab {% if '/membranes' in request.url.path %}active{% endif %}">
-            <i class="bi bi-layers me-1"></i>Membranes
-        </a>
-        {% if user.is_admin %}
-        <a href="/admin/" class="cc-nav-tab {% if '/admin' in request.url.path %}active{% endif %}">
-            <i class="bi bi-shield-check me-1"></i>Admin
-        </a>
-        {% endif %}
-    </nav>
-    {% endif %}
 
     <div class="cc-navbar-right">
         {# Dark / Light mode toggle #}
@@ -140,10 +158,12 @@
     </div>
 </nav>
 
-{# ── Main Content ─────────────────────────────────────────── #}
+{# ── Main Content ──────────────────────────────────────── #}
 <main class="cc-main">
     {% block content %}{% endblock %}
 </main>
+
+</div>{# .cc-app-wrapper #}
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://unpkg.com/htmx.org@1.9.12"></script>

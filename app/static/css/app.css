@@ -62,6 +62,8 @@ body {
   background-size: cover;
   background-attachment: fixed;
   background-repeat: no-repeat;
+  display: flex;
+  min-height: 100vh;
 }
 
 h1, h2, h3, h4, h5, h6 {
@@ -186,6 +188,77 @@ h1, h2, h3, h4, h5, h6 {
   box-shadow: var(--cc-shadow-primary);
 }
 
+/* --- Left Sidebar --- */
+.cc-sidebar {
+  width: 220px;
+  flex-shrink: 0;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  background: var(--cc-white);
+  border-right: 1px solid var(--cc-border);
+  display: flex;
+  flex-direction: column;
+  z-index: 200;
+  padding: var(--cc-space-md) var(--cc-space-sm);
+  box-shadow: var(--cc-shadow-card);
+}
+.cc-sidebar-logo {
+  display: flex;
+  align-items: center;
+  padding: 4px var(--cc-space-xs) var(--cc-space-md);
+  border-bottom: 1px solid var(--cc-border);
+  margin-bottom: var(--cc-space-sm);
+  text-decoration: none;
+}
+.cc-sidebar-logo-img {
+  height: 20px;
+  width: auto;
+}
+.cc-sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+}
+.cc-sidebar-item {
+  display: flex;
+  align-items: center;
+  gap: var(--cc-space-xs);
+  padding: 10px var(--cc-space-sm);
+  border-radius: var(--cc-radius-md);
+  color: var(--cc-secondary);
+  text-decoration: none;
+  font-size: 0.925rem;
+  font-weight: 400;
+  transition: background 0.15s, color 0.15s;
+  white-space: nowrap;
+}
+.cc-sidebar-item:hover {
+  background: var(--cc-primary-light);
+  color: var(--cc-primary);
+}
+.cc-sidebar-item.active {
+  background: var(--cc-primary-light);
+  color: var(--cc-primary);
+  font-weight: 700;
+}
+.cc-sidebar-item i {
+  font-size: 1.1rem;
+  flex-shrink: 0;
+  width: 20px;
+  text-align: center;
+}
+
+/* --- App Content Wrapper --- */
+.cc-app-wrapper {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 /* --- Top Navbar --- */
 .cc-navbar {
   background-color: var(--cc-light);
@@ -208,24 +281,6 @@ h1, h2, h3, h4, h5, h6 {
   display: flex;
   align-items: center;
   gap: var(--cc-space-md);
-}
-
-/* Calicat Logo */
-.cc-logo {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  text-decoration: none;
-  padding-right: var(--cc-space-md);
-  border-right: 1px solid var(--cc-border);
-  white-space: nowrap;
-}
-.cc-logo-text {
-  font-family: var(--cc-font-body);
-  font-size: 1.5rem;
-  font-weight: 400;
-  color: var(--cc-secondary);
-  letter-spacing: -0.5px;
 }
 
 /* Breadcrumb in navbar */
@@ -315,7 +370,7 @@ h1, h2, h3, h4, h5, h6 {
 /* --- Main Content --- */
 .cc-main {
   padding: var(--cc-space-lg);
-  min-height: calc(100vh - 60px);
+  flex: 1;
 }
 
 /* --- Session Cards Grid --- */
@@ -578,35 +633,6 @@ h1, h2, h3, h4, h5, h6 {
   margin: 0;
 }
 
-/* --- Center Nav Tabs (navbar) --- */
-.cc-nav-tabs {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex: 1;
-  justify-content: center;
-}
-.cc-nav-tab {
-  display: flex;
-  align-items: center;
-  padding: 6px 14px;
-  border-radius: var(--cc-radius-md);
-  font-size: 0.925rem;
-  font-weight: 400;
-  color: var(--cc-secondary);
-  text-decoration: none;
-  transition: background 0.15s, color 0.15s;
-  white-space: nowrap;
-}
-.cc-nav-tab:hover {
-  background: var(--cc-primary-light);
-  color: var(--cc-primary);
-}
-.cc-nav-tab.active {
-  background: var(--cc-primary-light);
-  color: var(--cc-primary);
-  font-weight: 700;
-}
 
 /* --- Dark Mode ---
    We do NOT use Bootstrap's data-bs-theme="dark" to avoid conflicts with
@@ -628,9 +654,9 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 /* ── Base ──────────────────────────────────────────── */
-[data-theme="dark"] body,
-[data-theme="dark"] .cc-main     { background-color: #181a1b; color: #e2e2e2; }
-[data-theme="dark"] body          { background-image: url('/static/images/dark-bg.svg'); }
+[data-theme="dark"] body         { background-color: #181a1b; background-image: url('/static/images/dark-bg.svg'); color: #e2e2e2; }
+[data-theme="dark"] .cc-main     { background-color: transparent; color: #e2e2e2; }
+[data-theme="dark"] .cc-app-wrapper { background-color: transparent; }
 [data-theme="dark"] h1, [data-theme="dark"] h2, [data-theme="dark"] h3,
 [data-theme="dark"] h4, [data-theme="dark"] h5, [data-theme="dark"] h6 { color: #e2e2e2; }
 [data-theme="dark"] p            { color: #e2e2e2; }
@@ -640,9 +666,15 @@ h1, h2, h3, h4, h5, h6 {
 [data-theme="dark"] .text-muted  { color: #9e9e9e !important; }
 [data-theme="dark"] .text-dark   { color: #e2e2e2 !important; }
 
+/* ── Sidebar ───────────────────────────────────────── */
+[data-theme="dark"] .cc-sidebar        { background-color: #1e2226; border-color: #353b42; }
+[data-theme="dark"] .cc-sidebar-logo   { border-color: #353b42; }
+[data-theme="dark"] .cc-sidebar-item   { color: #adb5bd; }
+[data-theme="dark"] .cc-sidebar-item:hover,
+[data-theme="dark"] .cc-sidebar-item.active { background: #3a1f14; color: var(--cc-primary); }
+
 /* ── Navbar & chrome ───────────────────────────────── */
 [data-theme="dark"] .cc-navbar   { background-color: #1e2226; border-color: #353b42; }
-[data-theme="dark"] .cc-logo-text { color: #e2e2e2; }
 [data-theme="dark"] .cc-breadcrumb a                  { color: var(--cc-primary); }
 [data-theme="dark"] .cc-breadcrumb .current,
 [data-theme="dark"] .cc-breadcrumb .separator         { color: #adb5bd; }
@@ -651,11 +683,6 @@ h1, h2, h3, h4, h5, h6 {
 [data-theme="dark"] .cc-icon-btn-secondary            { border-color: #adb5bd; color: #adb5bd; }
 [data-theme="dark"] .cc-icon-btn-secondary:hover      { background: #adb5bd; color: #181a1b; }
 [data-theme="dark"] .cc-announcement                  { background-color: #2c3035; }
-
-/* ── Nav tabs ──────────────────────────────────────── */
-[data-theme="dark"] .cc-nav-tab                       { color: #adb5bd; }
-[data-theme="dark"] .cc-nav-tab:hover,
-[data-theme="dark"] .cc-nav-tab.active                { background: #3a1f14; color: var(--cc-primary); }
 
 /* ── Cards ─────────────────────────────────────────── */
 [data-theme="dark"] .card        { background-color: #22262a; border-color: #353b42; color: #e2e2e2; }
@@ -778,16 +805,28 @@ h1, h2, h3, h4, h5, h6 {
 
 /* --- Responsive --- */
 @media (max-width: 900px) {
-  .cc-nav-tabs { gap: 2px; }
-  .cc-nav-tab { padding: 5px 10px; font-size: 0.85rem; }
-  .cc-nav-tab i { display: none; }
+  /* Collapse sidebar to icon-only on medium screens */
+  .cc-sidebar { width: 64px; padding: var(--cc-space-sm) 8px; }
+  .cc-sidebar-item span { display: none; }
+  .cc-sidebar-item { justify-content: center; padding: 10px 0; }
+  .cc-sidebar-item i { width: auto; }
+  .cc-sidebar-logo { justify-content: center; }
+  .cc-sidebar-logo-img { display: none; }
+  .cc-sidebar-logo::after {
+    content: 'C';
+    font-family: var(--cc-font-heading);
+    font-weight: 700;
+    font-size: 1.25rem;
+    color: var(--cc-primary);
+  }
 }
 @media (max-width: 768px) {
   .cc-auth-right { width: 100%; min-width: unset; }
   .cc-auth-left { display: none; }
   .cc-main { padding: var(--cc-space-md); }
   .cc-navbar { flex-wrap: wrap; gap: var(--cc-space-xs); }
-  .cc-nav-tabs { order: 3; width: 100%; justify-content: flex-start; padding-top: 4px; }
+  /* Sidebar becomes icon-only on small screens */
+  .cc-sidebar { width: 56px; }
 }
 
 /* --- Chart expand / fullscreen --- */

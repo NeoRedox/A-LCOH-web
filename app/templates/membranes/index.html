@@ -30,21 +30,21 @@
                             data-bs-toggle="tooltip"
                             data-bs-placement="top"
                             title="Beginning-of-life membrane thickness (cm). Thicker membranes have higher ohmic resistance but lower H₂ crossover and slower fluoride-release degradation. Determines initial cell resistance alongside conductivity."
-                            style="cursor:help; border-bottom: 1px dashed #aaa">
+                            style="cursor:help; border-bottom: 1px dashed var(--cc-border)">
                             Thickness (cm) <i class="bi bi-question-circle text-muted" style="font-size:0.75rem"></i>
                         </th>
                         <th
                             data-bs-toggle="tooltip"
                             data-bs-placement="top"
                             title="Membrane material density (g/cm³). Used to convert the fluoride release rate (mass flux, g/h/cm²) into thickness loss per hour: Δthickness = FRR / (F_mass_fraction × density)."
-                            style="cursor:help; border-bottom: 1px dashed #aaa">
+                            style="cursor:help; border-bottom: 1px dashed var(--cc-border)">
                             Density (g/cm³) <i class="bi bi-question-circle text-muted" style="font-size:0.75rem"></i>
                         </th>
                         <th
                             data-bs-toggle="tooltip"
                             data-bs-placement="top"
                             title="Fluoride Release Rate lookup table (g/h/cm²) indexed by temperature (K) and current density (A/cm²). Primary degradation mechanism: hydrolytic chain scission reduces membrane thickness each operating hour, increasing resistance and crossover over the project lifetime."
-                            style="cursor:help; border-bottom: 1px dashed #aaa">
+                            style="cursor:help; border-bottom: 1px dashed var(--cc-border)">
                             FRR data points <i class="bi bi-question-circle text-muted" style="font-size:0.75rem"></i>
                         </th>
                         {% if is_real_admin %}<th>Min tier</th>{% endif %}

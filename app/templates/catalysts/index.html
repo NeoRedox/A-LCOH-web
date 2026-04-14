@@ -30,35 +30,35 @@
                             data-bs-toggle="tooltip"
                             data-bs-placement="top"
                             title="Exchange current density at 298 K (A/cm²). Governs OER anode kinetics via Arrhenius (Eₐ = 76 kJ/mol). Lower values → slower intrinsic kinetics and higher overpotential at a given current density."
-                            style="cursor:help; border-bottom: 1px dashed #aaa">
+                            style="cursor:help; border-bottom: 1px dashed var(--cc-border)">
                             I₀ at 298K (A/cm²) <i class="bi bi-question-circle text-muted" style="font-size:0.75rem"></i>
                         </th>
                         <th
                             data-bs-toggle="tooltip"
                             data-bs-placement="top"
                             title="HFR growth constant (Ω·cm⁴/Ah). Rate at which the cell high-frequency resistance increases due to catalyst oxide layer growth under sustained current. Higher value → faster efficiency loss over project lifetime."
-                            style="cursor:help; border-bottom: 1px dashed #aaa">
+                            style="cursor:help; border-bottom: 1px dashed var(--cc-border)">
                             HFR growth (Ω·cm⁴/Ah) <i class="bi bi-question-circle text-muted" style="font-size:0.75rem"></i>
                         </th>
                         <th
                             data-bs-toggle="tooltip"
                             data-bs-placement="top"
                             title="Initial catalyst loading (mg/cm²). Active mass per unit electrode area at start-of-life. As catalyst dissolves, loading drops and exchange current decays exponentially (β = 1.05)."
-                            style="cursor:help; border-bottom: 1px dashed #aaa">
+                            style="cursor:help; border-bottom: 1px dashed var(--cc-border)">
                             Loading (mg/cm²) <i class="bi bi-question-circle text-muted" style="font-size:0.75rem"></i>
                         </th>
                         <th
                             data-bs-toggle="tooltip"
                             data-bs-placement="top"
                             title="Beginning-of-life contact resistance (Ω·cm²). Interfacial resistance between catalyst layer and membrane/GDL. Adds directly to membrane resistance to give total cell HFR."
-                            style="cursor:help; border-bottom: 1px dashed #aaa">
+                            style="cursor:help; border-bottom: 1px dashed var(--cc-border)">
                             Contact R (Ω·cm²) <i class="bi bi-question-circle text-muted" style="font-size:0.75rem"></i>
                         </th>
                         <th
                             data-bs-toggle="tooltip"
                             data-bs-placement="top"
                             title="Peak dissolution rate (µg/h/cm²). Maximum steady-state catalyst mass loss by electrochemical corrosion, modeled as a Gaussian centered at 0.33 V anode overpotential (σ = 0.16 V). Determines long-term loading loss and catalyst end-of-life."
-                            style="cursor:help; border-bottom: 1px dashed #aaa">
+                            style="cursor:help; border-bottom: 1px dashed var(--cc-border)">
                             Peak diss. (µg/h/cm²) <i class="bi bi-question-circle text-muted" style="font-size:0.75rem"></i>
                         </th>
                         {% if is_real_admin %}<th>Min tier</th>{% endif %}

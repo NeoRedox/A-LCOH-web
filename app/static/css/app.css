@@ -789,3 +789,24 @@ h1, h2, h3, h4, h5, h6 {
   .cc-navbar { flex-wrap: wrap; gap: var(--cc-space-xs); }
   .cc-nav-tabs { order: 3; width: 100%; justify-content: flex-start; padding-top: 4px; }
 }
+
+/* --- Chart expand / fullscreen --- */
+.chart-card { transition: all 0.15s ease; }
+.chart-card.chart-expanded {
+    position: fixed;
+    inset: 0;
+    z-index: 1050;
+    margin: 0 !important;
+    border-radius: 0 !important;
+    display: flex;
+    flex-direction: column;
+}
+.chart-card.chart-expanded .card-body {
+    flex: 1;
+    height: auto !important;
+    overflow: hidden;
+}
+.chart-card.chart-expanded canvas {
+    width: 100% !important;
+    height: 100% !important;
+}

@@ -25,10 +25,10 @@
     'operating_temperature_K': ('Operating Temperature', 'K'),
     'daily_h2_production_kg': ('Daily H₂ Production', 'kg/day'),
     'daily_energy_consumption_kwh': ('Daily Energy Consumption', 'kWh/day'),
-    'daily_electricity_cost_usd': ('Daily Electricity Cost', 'USD/day'),
+    'daily_electricity_cost_usd': ('Daily Electricity Cost', '$USD/day'),
     'avg_energy_per_kg_h2_kwh': ('Avg Energy per kg H₂', 'kWh/kg'),
     'BOL_yearly_hydrogen_production': ('BOL Yearly H₂ Production', 'kg/year'),
-    'lcoh_usd_per_kg': ('LCOH', 'USD/kg'),
+    'lcoh_usd_per_kg': ('LCOH', '$USD/kg'),
     'eol_hours': ('EOL Hours Processed', 'h'),
     'eol_lifetime_years': ('Stack Lifetime', 'years'),
     'eol_membrane_thickness_um': ('EOL Membrane Thickness', 'µm'),
@@ -36,15 +36,15 @@
     'eol_final_hfr': ('EOL Final HFR', 'ohm·cm²'),
     'first_year_h2_production_kg': ('First Year H₂ Production', 'kg/year'),
     'h2_production_yearly_drop_kg': ('Yearly Production Drop', 'kg/year'),
-    'net_actual_value_musd': ('Net Actual Value', 'MUSD'),
-    'Electrolyzer_total_CAPEX_USD': ('Electrolyzer Total CAPEX', 'USD'),
-    'Installed_CAPEX_per_kW_USD': ('Installed CAPEX per kW', 'USD/kW'),
+    'net_actual_value_musd': ('Net Actual Value', 'M$USD'),
+    'Electrolyzer_total_CAPEX_USD': ('Electrolyzer Total CAPEX', '$USD'),
+    'Installed_CAPEX_per_kW_USD': ('Installed CAPEX per kW', '$USD/kW'),
     'Plant_capacity_kW': ('Plant Capacity', 'kW'),
-    'MEA_upfront_cost_per_cm2_USD': ('MEA Upfront Cost per cm²', 'USD/cm²'),
-    'MEA_replacement_cost_per_cm2_USD': ('MEA Replacement Cost per cm²', 'USD/cm²'),
-    'Complete_stack_cost_USD': ('Complete Stack Cost', 'USD'),
-    'Complete_stack_cost_per_kW_USD': ('Stack Cost per kW', 'USD/kW'),
-    'O_and_M_cost_per_year_USD': ('O&M Cost per Year', 'USD/year'),
+    'MEA_upfront_cost_per_cm2_USD': ('MEA Upfront Cost per cm²', '$USD/cm²'),
+    'MEA_replacement_cost_per_cm2_USD': ('MEA Replacement Cost per cm²', '$USD/cm²'),
+    'Complete_stack_cost_USD': ('Complete Stack Cost', '$USD'),
+    'Complete_stack_cost_per_kW_USD': ('Stack Cost per kW', '$USD/kW'),
+    'O_and_M_cost_per_year_USD': ('O&M Cost per Year', '$USD/year'),
 } %}
 
 {% if step.error_message %}
@@ -54,7 +54,7 @@
 {% endif %}
 {% if step.output_summary %}
 <div class="card mt-3">
-    <div class="card-header">Results</div>
+    <div class="card-header">{% if step_number == 4 %}Preset Calculations{% else %}Results{% endif %}</div>
     <div class="card-body">
         {% if step_number == 4 %}
         {# --- Step 4 CAPEX: transposed horizontal table --- #}
@@ -76,13 +76,13 @@
             <tbody>
                 <tr>
                     <td>{{ "{:,.0f}".format(s4.get('Plant_capacity_kW', 0)) }} (kW)</td>
-                    <td>{{ "{:,.0f}".format(s4.get('Electrolyzer_total_CAPEX_USD', 0)) }} (USD)</td>
-                    <td>{{ "{:,.0f}".format(s4.get('Installed_CAPEX_per_kW_USD', 0)) }} (USD/kW)</td>
-                    <td>{{ "{:,.0f}".format(s4.get('Complete_stack_cost_USD', 0)) }} (USD)</td>
-                    <td>{{ "{:,.0f}".format(s4.get('Complete_stack_cost_per_kW_USD', 0)) }} (USD/kW)</td>
-                    <td>{{ "{:,.4f}".format(s4.get('MEA_upfront_cost_per_cm2_USD', 0)) }} (USD/cm²)</td>
-                    <td>{{ "{:,.4f}".format(s4.get('MEA_replacement_cost_per_cm2_USD', 0)) }} (USD/cm²)</td>
-                    <td>{{ "{:,.0f}".format(s4.get('O_and_M_cost_per_year_USD', 0)) }} (USD/year)</td>
+                    <td>{{ "{:,.0f}".format(s4.get('Electrolyzer_total_CAPEX_USD', 0)) }} ($USD)</td>
+                    <td>{{ "{:,.0f}".format(s4.get('Installed_CAPEX_per_kW_USD', 0)) }} ($USD/kW)</td>
+                    <td>{{ "{:,.0f}".format(s4.get('Complete_stack_cost_USD', 0)) }} ($USD)</td>
+                    <td>{{ "{:,.0f}".format(s4.get('Complete_stack_cost_per_kW_USD', 0)) }} ($USD/kW)</td>
+                    <td>{{ "{:,.4f}".format(s4.get('MEA_upfront_cost_per_cm2_USD', 0)) }} ($USD/cm²)</td>
+                    <td>{{ "{:,.4f}".format(s4.get('MEA_replacement_cost_per_cm2_USD', 0)) }} ($USD/cm²)</td>
+                    <td>{{ "{:,.0f}".format(s4.get('O_and_M_cost_per_year_USD', 0)) }} ($USD/year)</td>
                 </tr>
             </tbody>
         </table>
@@ -126,7 +126,7 @@
                 {% for cat, val in step.output_summary.contributions.items() %}
                 <tr>
                     <td>{{ cat | replace('_', ' ') | title | replace('Lcoh Contribution', '') | replace('Oandm', 'O&M') | replace('Stackreposition', 'Stack Replacement') }} LCOH</td>
-                    <td>{{ "{:,.2f}".format(val) }} <span class="text-muted ms-1">(USD/kg)</span></td>
+                    <td>{{ "{:,.2f}".format(val) }} <span class="text-muted ms-1">($USD/kg)</span></td>
                 </tr>
                 {% endfor %}
                 {% endif %}

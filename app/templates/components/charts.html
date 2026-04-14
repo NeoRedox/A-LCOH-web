@@ -9,8 +9,11 @@
 {# ---------- Chart 3: Power Profile — simple version (step 1 only) ---------- #}
 {% macro power_profile_chart(output_summary, chart_id="powerProfileChart") %}
 {% if output_summary and output_summary.get('chart_power_kw') %}
-<div class="card mt-3">
-    <div class="card-header">Electrolyzer Power Profile (kW)</div>
+<div class="card mt-3 chart-card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>Electrolyzer Power Profile (kW)</span>
+        <button class="btn btn-sm btn-link p-0 text-muted chart-maximize-btn" onclick="toggleChartExpand(this)" title="Expand"><i class="bi bi-fullscreen"></i></button>
+    </div>
     <div class="card-body">
         <canvas id="{{ chart_id }}" height="250"></canvas>
     </div>
@@ -26,43 +29,27 @@
             ? hours.map(function (h) { return (h / 24).toFixed(0); })
             : hours.map(function (h) { return h.toFixed(0); });
         var xLabel = isYearly ? 'Operating time (days)' : 'Hour of the day (h)';
-        var chartType = isYearly ? 'line' : 'bar';
         var datasets = [{
             label: 'Power Input (kW)',
             data: power,
-            backgroundColor: isYearly ? 'rgba(70,130,180,0.3)' : 'steelblue',
-            borderColor: 'darkslategray',
-            borderWidth: 1,
-            fill: isYearly,
+            borderColor: 'steelblue',
+            backgroundColor: 'rgba(70,130,180,0.15)',
+            fill: true,
             pointRadius: 0,
+            borderWidth: 1.5,
             order: 2
+        }, {
+            label: 'Avg: ' + avgKw.toFixed(0) + ' kW',
+            data: hours.map(function () { return avgKw; }),
+            borderColor: '#be0119',
+            borderDash: [6, 4],
+            fill: false,
+            pointRadius: 0,
+            borderWidth: 1.5,
+            order: 1
         }];
-        if (!isYearly) {
-            datasets.push({
-                label: 'Power Generation Curve',
-                data: power,
-                type: 'line',
-                borderColor: 'coral',
-                fill: false,
-                pointRadius: 0,
-                borderWidth: 1.5,
-                order: 1
-            });
-        } else {
-            datasets.push({
-                label: 'Avg: ' + avgKw.toFixed(0) + ' kW',
-                data: hours.map(function () { return avgKw; }),
-                type: 'line',
-                borderColor: '#be0119',
-                borderDash: [6, 4],
-                fill: false,
-                pointRadius: 0,
-                borderWidth: 1.5,
-                order: 1
-            });
-        }
         new Chart(document.getElementById('{{ chart_id }}'), {
-            type: chartType,
+            type: 'line',
             data: { labels: labels, datasets: datasets },
             options: {
                 responsive: true,
@@ -80,44 +67,66 @@
 {% endmacro %}
 
 
-{# ---------- Chart 3: Daily Operation — current density bars + price line ---------- #}
-{# Notebook cell 28: steelblue bars = current density, coral line+scatter = electricity price.
-   Dual y-axes.  Uses first 24h of step 3 Model_data. #}
+{# ---------- Chart 3: Daily Operation — current density line + price line ---------- #}
+{# Notebook cell 28: steelblue = current density, coral = electricity price.
+   Dual y-axes. Supports year/month/day selector when yearly data is available. #}
 {% macro daily_operation_chart(output_summary, chart_id="dailyOpChart") %}
 {% if output_summary and output_summary.get('chart_daily_current_density') %}
-<div class="card mt-3">
-    <div class="card-header">Daily Operation</div>
+{% set has_all = output_summary.get('chart_all_current_density') %}
+<div class="card mt-3 chart-card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>Daily Operation</span>
+        <div class="d-flex align-items-center gap-2">
+            {% if has_all %}
+            <select id="{{ chart_id }}-month" class="form-select form-select-sm" style="width:auto;" onchange="updateDailyOpChart_{{ chart_id }}()">
+                <option value="">Annual average</option>
+                {% for m in range(1, 13) %}
+                <option value="{{ m }}">Month {{ m }}</option>
+                {% endfor %}
+            </select>
+            <input type="number" id="{{ chart_id }}-day" class="form-control form-control-sm" style="width:90px;"
+                   placeholder="Day (1–365)" min="1" max="365" oninput="updateDailyOpChart_{{ chart_id }}()">
+            {% endif %}
+            <button class="btn btn-sm btn-link p-0 text-muted chart-maximize-btn" onclick="toggleChartExpand(this)" title="Expand"><i class="bi bi-fullscreen"></i></button>
+        </div>
+    </div>
     <div class="card-body">
         <canvas id="{{ chart_id }}" height="250"></canvas>
     </div>
 </div>
 <script>
     (function () {
-        var tod = {{ output_summary.chart_daily_tod | tojson }};
-        var cd = {{ output_summary.chart_daily_current_density | tojson }};
-        var price = {{ output_summary.chart_daily_price | tojson }};
-        var labels = tod.map(function (h) { return h.toFixed(0); });
-        new Chart(document.getElementById('{{ chart_id }}'), {
-            type: 'bar',
+        var defaultTod = {{ output_summary.chart_daily_tod | tojson }};
+        var defaultCd  = {{ output_summary.chart_daily_current_density | tojson }};
+        var defaultPrice = {{ output_summary.chart_daily_price | tojson }};
+        {% if has_all %}
+        var allHours = {{ output_summary.chart_all_hours | tojson }};
+        var allTod   = {{ output_summary.chart_all_tod | tojson }};
+        var allCd    = {{ output_summary.chart_all_current_density | tojson }};
+        var allPrice = {{ output_summary.chart_all_price | tojson }};
+        var allMonth = {{ output_summary.chart_all_month | tojson }};
+        {% endif %}
+
+        var chartInst = new Chart(document.getElementById('{{ chart_id }}'), {
+            type: 'line',
             data: {
-                labels: labels,
+                labels: defaultTod.map(function (h) { return h.toFixed(0); }),
                 datasets: [{
                     label: 'Current density (A/cm\u00B2)',
-                    data: cd,
-                    backgroundColor: 'steelblue',
-                    borderColor: 'darkslategray',
-                    borderWidth: 1,
+                    data: defaultCd,
+                    borderColor: 'steelblue',
+                    backgroundColor: 'rgba(70,130,180,0.1)',
+                    fill: false,
+                    pointRadius: 2,
+                    borderWidth: 1.5,
                     yAxisID: 'y',
                     order: 2
                 }, {
                     label: 'Price of electricity ($USD/kWh)',
-                    data: price,
-                    type: 'line',
+                    data: defaultPrice,
                     borderColor: 'coral',
-                    backgroundColor: 'coral',
                     fill: false,
-                    pointRadius: 3,
-                    pointStyle: 'rect',
+                    pointRadius: 2,
                     borderWidth: 1.5,
                     yAxisID: 'yPrice',
                     order: 1
@@ -130,18 +139,77 @@
                     legend: { display: true, position: 'top', labels: { font: { size: 8 } } }
                 },
                 scales: {
-                    x: { title: { display: true, text: 'Hour of the day (h)' },
-                         grid: { display: false } },
-                    y: { position: 'left',
-                         title: { display: true, text: 'Current density (A/cm\u00B2)' },
-                         beginAtZero: true },
+                    x: { title: { display: true, text: 'Hour of the day (h)' }, grid: { display: false } },
+                    y: { position: 'left', title: { display: true, text: 'Current density (A/cm\u00B2)' }, beginAtZero: true },
                     yPrice: { type: 'linear', position: 'right',
-                              title: { display: true, text: 'Price of Electricity (USD/kWh)' },
-                              grid: { drawOnChartArea: false },
-                              min: 0, max: 0.2 }
+                              title: { display: true, text: 'Price of Electricity ($USD/kWh)' },
+                              grid: { drawOnChartArea: false }, min: 0, max: 0.2 }
                 }
             }
         });
+
+        {% if has_all %}
+        /**
+         * Rebuild chart data from full hourly arrays based on selector state.
+         * Cyclomatic complexity: 4   Algorithmic complexity: O(N)
+         */
+        window['updateDailyOpChart_{{ chart_id }}'] = function () {
+            var selMonth = parseInt(document.getElementById('{{ chart_id }}-month').value) || 0;
+            var selDay   = parseInt(document.getElementById('{{ chart_id }}-day').value) || 0;
+            var tod = [], cd = [], price = [];
+
+            if (selDay >= 1 && selDay <= 365) {
+                /* Specific day: hours [(selDay-1)*24 .. selDay*24) */
+                var startH = (selDay - 1) * 24;
+                var endH   = selDay * 24;
+                for (var i = 0; i < allHours.length; i++) {
+                    var h = allHours[i];
+                    if (h >= startH && h < endH) {
+                        tod.push(allTod[i]);
+                        cd.push(allCd[i]);
+                        price.push(allPrice[i]);
+                    }
+                }
+            } else if (selMonth >= 1 && selMonth <= 12) {
+                /* Monthly average: group by hour-of-day for the chosen month (1-indexed) */
+                var sumCd = new Array(24).fill(0), sumPrice = new Array(24).fill(0), cnt = new Array(24).fill(0);
+                for (var i = 0; i < allHours.length; i++) {
+                    if (allMonth[i] === (selMonth - 1)) {
+                        var h = Math.round(allTod[i]) % 24;
+                        sumCd[h]    += allCd[i];
+                        sumPrice[h] += allPrice[i];
+                        cnt[h]++;
+                    }
+                }
+                for (var h = 0; h < 24; h++) {
+                    tod.push(h);
+                    cd.push(cnt[h] > 0 ? sumCd[h] / cnt[h] : 0);
+                    price.push(cnt[h] > 0 ? sumPrice[h] / cnt[h] : 0);
+                }
+            } else {
+                /* Annual average: group by hour-of-day */
+                var sumCd = new Array(24).fill(0), sumPrice = new Array(24).fill(0), cnt = new Array(24).fill(0);
+                for (var i = 0; i < allHours.length; i++) {
+                    var h = Math.round(allTod[i]) % 24;
+                    sumCd[h]    += allCd[i];
+                    sumPrice[h] += allPrice[i];
+                    cnt[h]++;
+                }
+                for (var h = 0; h < 24; h++) {
+                    tod.push(h);
+                    cd.push(cnt[h] > 0 ? sumCd[h] / cnt[h] : 0);
+                    price.push(cnt[h] > 0 ? sumPrice[h] / cnt[h] : 0);
+                }
+            }
+
+            chartInst.data.labels = tod.map(function (h) { return h.toFixed ? h.toFixed(0) : String(h); });
+            chartInst.data.datasets[0].data = cd;
+            chartInst.data.datasets[1].data = price;
+            chartInst.update();
+        };
+        /* Initialize: show annual average by default */
+        window['updateDailyOpChart_{{ chart_id }}']();
+        {% endif %}
     })();
 </script>
 {% endif %}
@@ -155,8 +223,11 @@
    Coral line = input power curve, red line = accumulated H2. #}
 {% macro power_profile_stacked_chart(output_summary, chart_id="powerProfileStackedChart") %}
 {% if output_summary and output_summary.get('chart_pp_hours') %}
-<div class="card mt-3">
-    <div class="card-header">Electrolyzer Power Profile (kW)</div>
+<div class="card mt-3 chart-card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>Electrolyzer Power Profile (kW)</span>
+        <button class="btn btn-sm btn-link p-0 text-muted chart-maximize-btn" onclick="toggleChartExpand(this)" title="Expand"><i class="bi bi-fullscreen"></i></button>
+    </div>
     <div class="card-body">
         <canvas id="{{ chart_id }}" height="300"></canvas>
     </div>
@@ -276,8 +347,11 @@
 {# ---------- Chart 1: Polarization Curve ---------- #}
 {% macro polarization_chart(output_summary, chart_id="polChart") %}
 {% if output_summary and output_summary.get('chart_pol_current_density') %}
-<div class="card mt-3">
-    <div class="card-header">Polarization Curve of Electrolysis Cell</div>
+<div class="card mt-3 chart-card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>Polarization Curve of Electrolysis Cell</span>
+        <button class="btn btn-sm btn-link p-0 text-muted chart-maximize-btn" onclick="toggleChartExpand(this)" title="Expand"><i class="bi bi-fullscreen"></i></button>
+    </div>
     <div class="card-body">
         <canvas id="{{ chart_id }}" height="250"></canvas>
     </div>
@@ -339,8 +413,11 @@
 {# ---------- Chart 2: H2 Crossover ---------- #}
 {% macro crossover_chart(output_summary, chart_id="crossChart") %}
 {% if output_summary and output_summary.get('chart_cross_current_density') %}
-<div class="card mt-3">
-    <div class="card-header">Hydrogen Crossover</div>
+<div class="card mt-3 chart-card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>Hydrogen Crossover</span>
+        <button class="btn btn-sm btn-link p-0 text-muted chart-maximize-btn" onclick="toggleChartExpand(this)" title="Expand"><i class="bi bi-fullscreen"></i></button>
+    </div>
     <div class="card-body">
         <canvas id="{{ chart_id }}" height="200"></canvas>
     </div>
@@ -449,8 +526,11 @@
 {# ---------- Chart 6: Hydrogen production rate over time ---------- #}
 {% macro h2_production_over_time_chart(output_summary, chart_id="h2ProdTimeChart") %}
 {% if output_summary and output_summary.get('chart_deg_hours') %}
-<div class="card mt-3">
-    <div class="card-header">Hydrogen Production Rate Over Time</div>
+<div class="card mt-3 chart-card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>Hydrogen Production Rate Over Time</span>
+        <button class="btn btn-sm btn-link p-0 text-muted chart-maximize-btn" onclick="toggleChartExpand(this)" title="Expand"><i class="bi bi-fullscreen"></i></button>
+    </div>
     <div class="card-body">
         <canvas id="{{ chart_id }}" height="250"></canvas>
     </div>
@@ -535,8 +615,11 @@
 {# ---------- Chart 8: Membrane and Catalyst degradation (dual-axis) ---------- #}
 {% macro membrane_catalyst_degradation_chart(output_summary, chart_id="memCatDegChart") %}
 {% if output_summary and output_summary.get('chart_deg_hours') %}
-<div class="card mt-3">
-    <div class="card-header">Membrane and Catalyst Degradation</div>
+<div class="card mt-3 chart-card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>Membrane and Catalyst Degradation</span>
+        <button class="btn btn-sm btn-link p-0 text-muted chart-maximize-btn" onclick="toggleChartExpand(this)" title="Expand"><i class="bi bi-fullscreen"></i></button>
+    </div>
     <div class="card-body">
         <canvas id="{{ chart_id }}" height="250"></canvas>
     </div>
@@ -588,8 +671,11 @@
 {# ---------- Chart 10: Membrane degradation and Hydrogen crossover (dual-axis) ---------- #}
 {% macro membrane_crossover_chart(output_summary, chart_id="memCrossChart") %}
 {% if output_summary and output_summary.get('chart_deg_hours') %}
-<div class="card mt-3">
-    <div class="card-header">Membrane Degradation and H<sub>2</sub> Crossover</div>
+<div class="card mt-3 chart-card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>Membrane Degradation and H<sub>2</sub> Crossover</span>
+        <button class="btn btn-sm btn-link p-0 text-muted chart-maximize-btn" onclick="toggleChartExpand(this)" title="Expand"><i class="bi bi-fullscreen"></i></button>
+    </div>
     <div class="card-body">
         <canvas id="{{ chart_id }}" height="250"></canvas>
     </div>
@@ -706,8 +792,11 @@
 {# ---------- Chart 12: Yearly costs per kg (grouped bars) ---------- #}
 {% macro lcoh_yearly_stacked_chart(output_summary, chart_id="lcohYearlyChart") %}
 {% if output_summary and output_summary.get('chart_lcoh_years') %}
-<div class="card mt-3">
-    <div class="card-header">Costs of the Electrolyzer Plant LCOH ($/kg of H<sub>2</sub>)</div>
+<div class="card mt-3 chart-card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>Costs of the Electrolyzer Plant LCOH ($USD/kg of H<sub>2</sub>)</span>
+        <button class="btn btn-sm btn-link p-0 text-muted chart-maximize-btn" onclick="toggleChartExpand(this)" title="Expand"><i class="bi bi-fullscreen"></i></button>
+    </div>
     <div class="card-body">
         <canvas id="{{ chart_id }}" height="280"></canvas>
     </div>
@@ -772,8 +861,11 @@
 {# ---------- Chart 13: LCOH contributions (BAR chart) ---------- #}
 {% macro lcoh_breakdown_chart(output_summary, chart_id="lcohChart") %}
 {% if output_summary and output_summary.get('contributions') %}
-<div class="card mt-3">
-    <div class="card-header">LCOH Cost Contributions in $/kg H<sub>2</sub></div>
+<div class="card mt-3 chart-card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>LCOH Cost Contributions ($USD/kg H<sub>2</sub>)</span>
+        <button class="btn btn-sm btn-link p-0 text-muted chart-maximize-btn" onclick="toggleChartExpand(this)" title="Expand"><i class="bi bi-fullscreen"></i></button>
+    </div>
     <div class="card-body">
         <canvas id="{{ chart_id }}" height="250"></canvas>
     </div>
@@ -871,8 +963,11 @@
 {# ---------- Chart 15: Hydrogen Production Variation ---------- #}
 {% macro h2_production_yearly_chart(output_summary, chart_id="h2YearlyChart") %}
 {% if output_summary and output_summary.get('chart_lcoh_years') %}
-<div class="card mt-3">
-    <div class="card-header">Hydrogen Production Variation</div>
+<div class="card mt-3 chart-card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>Hydrogen Production Variation</span>
+        <button class="btn btn-sm btn-link p-0 text-muted chart-maximize-btn" onclick="toggleChartExpand(this)" title="Expand"><i class="bi bi-fullscreen"></i></button>
+    </div>
     <div class="card-body">
         <canvas id="{{ chart_id }}" height="280"></canvas>
     </div>
@@ -937,8 +1032,11 @@
 {# ---------- CAPEX Breakdown (horizontal bar) ---------- #}
 {% macro capex_breakdown_chart(output_summary, chart_id="capexChart") %}
 {% if output_summary and output_summary.get('Plant_installed_cost') %}
-<div class="card mt-3">
-    <div class="card-header">CAPEX Breakdown</div>
+<div class="card mt-3 chart-card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>CAPEX Breakdown</span>
+        <button class="btn btn-sm btn-link p-0 text-muted chart-maximize-btn" onclick="toggleChartExpand(this)" title="Expand"><i class="bi bi-fullscreen"></i></button>
+    </div>
     <div class="card-body">
         <canvas id="{{ chart_id }}" height="200"></canvas>
     </div>
@@ -960,7 +1058,7 @@
             data: {
                 labels: labels,
                 datasets: [{
-                    label: 'Cost (USD)',
+                    label: 'Cost ($USD)',
                     data: values,
                     backgroundColor: colors,
                     borderColor: 'black',
@@ -973,7 +1071,7 @@
                 maintainAspectRatio: false,
                 plugins: { legend: { display: false } },
                 scales: {
-                    x: { title: { display: true, text: 'Cost (USD)' }, beginAtZero: true }
+                    x: { title: { display: true, text: 'Cost ($USD)' }, beginAtZero: true }
                 }
             }
         });

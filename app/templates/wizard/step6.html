@@ -28,20 +28,12 @@
         <div class="mt-2">
             <button type="button" class="btn btn-outline-primary btn-sm"
                     data-bs-toggle="modal" data-bs-target="#optimizeModal">
-                <i class="bi bi-lightning-fill me-1"></i>Optimizar planta
+                <i class="bi bi-lightning-fill me-1"></i>Optimize Plant
             </button>
         </div>
         <div id="optimization-section" class="mt-3"></div>
         {% include "components/optimization_config_modal.html" %}
 
-        {% elif step.status == 'locked' and not editing %}
-        <div class="alert alert-success d-flex justify-content-between align-items-center">
-            <span><i class="bi bi-check-circle-fill"></i> This step is committed. Scenario complete.</span>
-            <a href="/scenarios/{{ scenario_id }}/steps/{{ step_number }}?edit=1"
-               class="btn btn-sm btn-outline-warning">
-                <i class="bi bi-pencil-square"></i> Edit
-            </a>
-        </div>
         {% elif editing %}
         <div class="alert alert-warning">
             <i class="bi bi-pencil-square"></i> Editing mode — changes will invalidate subsequent steps when committed.

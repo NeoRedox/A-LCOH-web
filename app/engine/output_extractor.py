@@ -249,7 +249,7 @@ def _extract_step3(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes
     }
     df = df.drop(columns=[bop_col])
 
-    # Daily operation chart data (Chart 3 in notebook): Current density bars
+    # Daily operation chart data (Chart 3 in notebook): Current density line
     # + Electricity price line on first representative day (≤24 rows).
     _DAILY_MAX_HOURS = 24
     daily_mask = df["Operation time (h)"] < _DAILY_MAX_HOURS
@@ -261,6 +261,21 @@ def _extract_step3(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes
     chart_daily_price = [
         float(v) for v in daily_df["Price of electricity ($USD/kWh)"]
     ]
+
+    # Full hourly data for the year/month/day selector (yearly profiles only).
+    # Stored un-downsampled so the JS can group by hour-of-day or day index.
+    _is_yearly = n_hours > _DAILY_MAX_HOURS
+    chart_all_hours: list[float] = []
+    chart_all_tod: list[float] = []
+    chart_all_current_density: list[float] = []
+    chart_all_price: list[float] = []
+    chart_all_month: list[int] = []
+    if _is_yearly:
+        chart_all_hours = [float(v) for v in df["Operation time (h)"]]
+        chart_all_tod = [float(v) for v in df["Time of the day (h)"]]
+        chart_all_current_density = [float(v) for v in df["Current density (A/cm2)"]]
+        chart_all_price = [float(v) for v in df["Price of electricity ($USD/kWh)"]]
+        chart_all_month = [int(v) for v in df["Month"]]
 
     # Extract power breakdown series for the stacked power profile chart.
     # Use Operation time (h) as x-axis to cover full range (24h or 8760h).
@@ -325,10 +340,16 @@ def _extract_step3(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes
         "daily_energy_consumption_kwh": round(daily_energy_kwh, 2),
         "daily_electricity_cost_usd": round(daily_electricity_cost_usd, 2),
         "avg_energy_per_kg_h2_kwh": avg_energy_per_kg_h2,
-        # Daily operation chart (Chart 3): current density + electricity price
+        # Daily operation chart (Chart 3): first-day data (always present)
         "chart_daily_tod": chart_daily_tod,
         "chart_daily_current_density": chart_daily_current_density,
         "chart_daily_price": chart_daily_price,
+        # Full hourly data for year/month/day selector (yearly profiles only)
+        "chart_all_hours": chart_all_hours,
+        "chart_all_tod": chart_all_tod,
+        "chart_all_current_density": chart_all_current_density,
+        "chart_all_price": chart_all_price,
+        "chart_all_month": chart_all_month,
         # Power breakdown chart series (downsampled for frontend rendering)
         "chart_pp_hours": _downsample(chart_hours_s3, _PP_MAX_POINTS),
         "chart_pp_stack_energy": _downsample(chart_stack_energy, _PP_MAX_POINTS),

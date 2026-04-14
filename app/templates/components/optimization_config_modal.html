@@ -8,7 +8,7 @@
         <div class="modal-content" style="border-radius:var(--cc-radius-md); border:1px solid var(--cc-border);">
             <div class="modal-header" style="border-bottom:1px solid var(--cc-border);">
                 <h5 class="modal-title" id="optimizeModalLabel" style="font-family:var(--cc-font-heading);">
-                    <i class="bi bi-lightning-fill me-2" style="color:var(--cc-primary);"></i>Optimizar planta
+                    <i class="bi bi-lightning-fill me-2" style="color:var(--cc-primary);"></i>Optimize Plant
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -17,20 +17,20 @@
 
                     {# ── Objective ───────────────────────────────── #}
                     <div class="mb-4">
-                        <label class="form-label fw-semibold">Objetivo</label>
+                        <label class="form-label fw-semibold">Objective</label>
                         <div class="d-flex flex-column gap-2">
                             <div class="form-check">
                                 <input class="form-check-input" type="radio" name="objective"
                                        id="obj-min-lcoh" value="min_lcoh" checked>
                                 <label class="form-check-label" for="obj-min-lcoh">
-                                    Minimizar LCOH (USD/kg)
+                                    Minimize LCOH ($USD/kg)
                                 </label>
                             </div>
                             <div class="form-check">
                                 <input class="form-check-input" type="radio" name="objective"
                                        id="obj-max-nav" value="max_nav">
                                 <label class="form-check-label" for="obj-max-nav">
-                                    Maximizar NAV (MUS$)
+                                    Maximize NAV (M$USD)
                                 </label>
                             </div>
                         </div>
@@ -39,7 +39,7 @@
                     {# ── Membrane candidates ─────────────────────── #}
                     {% if membranes %}
                     <div class="mb-4">
-                        <label class="form-label fw-semibold">Membranas candidatas</label>
+                        <label class="form-label fw-semibold">Candidate Membranes</label>
                         <div class="d-flex flex-column gap-2" style="max-height:160px; overflow-y:auto;">
                             {% for m in membranes %}
                             <div class="form-check">
@@ -57,11 +57,11 @@
 
                     {# ── Pressure range ──────────────────────────── #}
                     <div class="mb-4">
-                        <label class="form-label fw-semibold">Rango de presión</label>
+                        <label class="form-label fw-semibold">Pressure Range</label>
                         <div class="row g-3">
                             <div class="col-6">
                                 <label for="pressure_min_bar" class="form-label form-label-sm text-muted">
-                                    Presión mín. (bar)
+                                    Min. Pressure (bar)
                                 </label>
                                 <input type="number" class="form-control form-control-sm"
                                        id="pressure_min_bar" name="pressure_min_bar"
@@ -69,7 +69,7 @@
                             </div>
                             <div class="col-6">
                                 <label for="pressure_max_bar" class="form-label form-label-sm text-muted">
-                                    Presión máx. (bar)
+                                    Max. Pressure (bar)
                                 </label>
                                 <input type="number" class="form-control form-control-sm"
                                        id="pressure_max_bar" name="pressure_max_bar"
@@ -80,20 +80,20 @@
 
                     {# ── Mesh points ─────────────────────────────── #}
                     <div class="mb-2">
-                        <label for="mesh_points" class="form-label fw-semibold">Puntos de malla</label>
+                        <label for="mesh_points" class="form-label fw-semibold">Mesh Points</label>
                         <input type="number" class="form-control" id="mesh_points" name="mesh_points"
                                value="11" min="5" max="20" step="1" required>
-                        <div class="form-text">Nº de puntos de geometría por combinación (5–20)</div>
+                        <div class="form-text">Number of geometry points per combination (5–20)</div>
                     </div>
 
                 </form>
             </div>
             <div class="modal-footer" style="border-top:1px solid var(--cc-border);">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
-                    Cancelar
+                    Cancel
                 </button>
                 <button type="button" class="btn btn-primary" id="btn-start-optimization">
-                    <i class="bi bi-lightning-fill me-1"></i>Iniciar optimización
+                    <i class="bi bi-lightning-fill me-1"></i>Start Optimization
                 </button>
             </div>
         </div>

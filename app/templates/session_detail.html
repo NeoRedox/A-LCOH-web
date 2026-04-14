@@ -75,7 +75,7 @@
 <div class="d-flex justify-content-end mb-3">
     <button type="button" class="btn btn-outline-primary btn-sm"
             data-bs-toggle="modal" data-bs-target="#sessionOptimizeModal">
-        <i class="bi bi-speedometer2 me-1"></i>Optimizar sesión
+        <i class="bi bi-speedometer2 me-1"></i>Optimize Session
     </button>
 </div>
 {% endif %}
@@ -147,33 +147,33 @@
         <div class="modal-content" style="border-radius:var(--cc-radius-md); border:1px solid var(--cc-border);">
             <div class="modal-header" style="border-bottom:1px solid var(--cc-border);">
                 <h5 class="modal-title" id="sessionOptimizeModalLabel" style="font-family:var(--cc-font-heading);">
-                    <i class="bi bi-speedometer2 me-2" style="color:var(--cc-primary);"></i>Optimizar sesión
+                    <i class="bi bi-speedometer2 me-2" style="color:var(--cc-primary);"></i>Optimize Session
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
                 <div class="alert alert-info py-2 mb-3" style="font-size:0.9rem;">
                     <i class="bi bi-info-circle me-1"></i>
-                    Se optimizarán <strong>{{ completed_scenarios | length }}</strong> escenarios con Step 5 completado.
+                    <strong>{{ completed_scenarios | length }}</strong> scenarios with Step 5 completed will be optimized.
                 </div>
                 <form id="session-optimization-config-form" novalidate>
 
                     {# Objective #}
                     <div class="mb-4">
-                        <label class="form-label fw-semibold">Objetivo</label>
+                        <label class="form-label fw-semibold">Objective</label>
                         <div class="d-flex flex-column gap-2">
                             <div class="form-check">
                                 <input class="form-check-input" type="radio" name="objective"
                                        id="s-obj-min-lcoh" value="min_lcoh" checked>
                                 <label class="form-check-label" for="s-obj-min-lcoh">
-                                    Minimizar LCOH (USD/kg)
+                                    Minimize LCOH ($USD/kg)
                                 </label>
                             </div>
                             <div class="form-check">
                                 <input class="form-check-input" type="radio" name="objective"
                                        id="s-obj-max-nav" value="max_nav">
                                 <label class="form-check-label" for="s-obj-max-nav">
-                                    Maximizar NAV (MUS$)
+                                    Maximize NAV (M$USD)
                                 </label>
                             </div>
                         </div>
@@ -181,11 +181,11 @@
 
                     {# Pressure range #}
                     <div class="mb-4">
-                        <label class="form-label fw-semibold">Rango de presión</label>
+                        <label class="form-label fw-semibold">Pressure Range</label>
                         <div class="row g-3">
                             <div class="col-6">
                                 <label for="s-pressure_min_bar" class="form-label form-label-sm text-muted">
-                                    Presión mín. (bar)
+                                    Min. Pressure (bar)
                                 </label>
                                 <input type="number" class="form-control form-control-sm"
                                        id="s-pressure_min_bar" name="pressure_min_bar"
@@ -193,7 +193,7 @@
                             </div>
                             <div class="col-6">
                                 <label for="s-pressure_max_bar" class="form-label form-label-sm text-muted">
-                                    Presión máx. (bar)
+                                    Max. Pressure (bar)
                                 </label>
                                 <input type="number" class="form-control form-control-sm"
                                        id="s-pressure_max_bar" name="pressure_max_bar"
@@ -204,20 +204,20 @@
 
                     {# Mesh points #}
                     <div class="mb-2">
-                        <label for="s-mesh_points" class="form-label fw-semibold">Puntos de malla</label>
+                        <label for="s-mesh_points" class="form-label fw-semibold">Mesh Points</label>
                         <input type="number" class="form-control" id="s-mesh_points" name="mesh_points"
                                value="11" min="5" max="20" step="1" required>
-                        <div class="form-text">Nº de puntos de geometría por combinación (5–20)</div>
+                        <div class="form-text">Number of geometry points per combination (5–20)</div>
                     </div>
 
                 </form>
             </div>
             <div class="modal-footer" style="border-top:1px solid var(--cc-border);">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
-                    Cancelar
+                    Cancel
                 </button>
                 <button type="button" class="btn btn-primary" id="btn-start-session-optimization">
-                    <i class="bi bi-speedometer2 me-1"></i>Iniciar optimización de sesión
+                    <i class="bi bi-speedometer2 me-1"></i>Start Session Optimization
                 </button>
             </div>
         </div>
@@ -291,7 +291,7 @@
                     });
                 } else {
                     return resp.json().then(function(err) {
-                        var msg = (err && err.detail) ? err.detail : 'Error al iniciar la optimización de sesión.';
+                        var msg = (err && err.detail) ? err.detail : 'Error starting session optimization.';
                         if (section) {
                             section.innerHTML = '<div class="alert alert-danger">' +
                                 '<i class="bi bi-x-circle-fill me-1"></i>' + msg + '</div>';
@@ -302,7 +302,7 @@
             .catch(function() {
                 if (section) {
                     section.innerHTML = '<div class="alert alert-danger">' +
-                        '<i class="bi bi-x-circle-fill me-1"></i>Error de red al iniciar la optimización.</div>';
+                        '<i class="bi bi-x-circle-fill me-1"></i>Network error starting optimization.</div>';
                 }
             });
         });

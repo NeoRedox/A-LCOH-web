@@ -5,6 +5,27 @@
    Cyclomatic complexity: 7 (one branch per step chart group)
    Algorithmic complexity: O(1)
 #}
+<script>
+/**
+ * Toggle chart card fullscreen expansion.
+ * Cyclomatic complexity: 2   Algorithmic complexity: O(1)
+ */
+function toggleChartExpand(btn) {
+    var card = btn.closest('.chart-card');
+    var expanded = card.classList.toggle('chart-expanded');
+    btn.querySelector('i').className = expanded ? 'bi bi-fullscreen-exit' : 'bi bi-fullscreen';
+    /* Notify Chart.js to resize after CSS transition */
+    var canvas = card.querySelector('canvas');
+    if (canvas) {
+        setTimeout(function () {
+            var inst = Chart.getChart(canvas.id);
+            if (inst) inst.resize();
+        }, 50);
+    }
+    /* Prevent page scroll when expanded */
+    document.body.style.overflow = expanded ? 'hidden' : '';
+}
+</script>
 {% import "components/charts.html" as charts %}
 
 {% include "components/step_results.html" %}
@@ -27,12 +48,9 @@
     {% elif step_number == 5 %}
         {{ charts.lcoh_breakdown_chart(step.output_summary) }}
         {{ charts.h2_production_over_time_chart(step.output_summary) }}
-        {{ charts.current_density_over_time_chart(step.output_summary) }}
         {{ charts.membrane_catalyst_degradation_chart(step.output_summary) }}
-        {{ charts.voltage_drift_energy_chart(step.output_summary) }}
         {{ charts.membrane_crossover_chart(step.output_summary) }}
         {{ charts.lcoh_yearly_stacked_chart(step.output_summary) }}
-        {{ charts.net_cash_flow_chart(step.output_summary) }}
         {{ charts.h2_production_yearly_chart(step.output_summary) }}
     {% endif %}
 {% endif %}

@@ -22,27 +22,27 @@
     {# ── Header row with status badge ────────────────────────── #}
     <div class="d-flex align-items-center justify-content-between mb-3">
         <span class="fw-semibold" style="font-family:var(--cc-font-heading);">
-            <i class="bi bi-speedometer2 me-1" style="color:var(--cc-primary);"></i>Optimización de sesión
+            <i class="bi bi-speedometer2 me-1" style="color:var(--cc-primary);"></i>Session Optimization
         </span>
         {% if session_run.status in ('running', 'finalizing') %}
         <span class="badge" style="background:var(--cc-primary); color:#fff; border-radius:24px; padding:4px 12px;">
             <span class="spinner-border spinner-border-sm me-1" style="color:#fff; width:.75rem; height:.75rem; border-width:2px;"></span>
-            Ejecutando...
+            Running...
         </span>
         {% elif session_run.status in ('completed', 'partial') %}
         <span class="badge" style="background:#198754; color:#fff; border-radius:24px; padding:4px 12px;">
-            <i class="bi bi-check-circle-fill me-1"></i>Completado
+            <i class="bi bi-check-circle-fill me-1"></i>Completed
         </span>
         {% else %}
         <span class="badge" style="background:#dc3545; color:#fff; border-radius:24px; padding:4px 12px;">
-            <i class="bi bi-x-circle-fill me-1"></i>Fallido
+            <i class="bi bi-x-circle-fill me-1"></i>Failed
         </span>
         {% endif %}
     </div>
 
     {# ── Overall progress bar ────────────────────────────────── #}
     <div class="mb-1 d-flex justify-content-between" style="font-size:0.85rem; color:var(--cc-muted-2);">
-        <span>Escenarios completados</span>
+        <span>Scenarios completed</span>
         <span>{{ session_run.runs_completed }} / {{ session_run.total_runs }}</span>
     </div>
     <div class="progress mb-3" style="height:10px; border-radius:var(--cc-radius-sm);">
@@ -62,16 +62,16 @@
         <table class="table table-sm table-borderless mb-0" style="font-size:0.875rem;">
             <thead>
                 <tr style="color:var(--cc-muted-2); border-bottom:1px solid var(--cc-border);">
-                    <th>Escenario</th>
-                    <th class="text-center">Casos</th>
-                    <th class="text-center">Estado</th>
+                    <th>Scenario</th>
+                    <th class="text-center">Cases</th>
+                    <th class="text-center">Status</th>
                 </tr>
             </thead>
             <tbody>
                 {% for run in sub_runs %}
                 <tr>
                     <td style="color:var(--cc-secondary);">
-                        {{ run.scenario.name or "Sin nombre" }}
+                        {{ run.scenario.name or "Unnamed" }}
                     </td>
                     <td class="text-center">
                         {{ run.completed_cases + run.failed_cases }} / {{ run.total_cases }}
@@ -80,19 +80,19 @@
                         {% if run.status in ('running', 'finalizing') %}
                         <span class="spinner-border spinner-border-sm me-1"
                               style="color:var(--cc-primary); width:.7rem; height:.7rem; border-width:2px;"></span>
-                        <span style="color:var(--cc-primary);">Ejecutando</span>
+                        <span style="color:var(--cc-primary);">Running</span>
                         {% elif run.status == 'completed' %}
                         <i class="bi bi-check-circle-fill me-1" style="color:#198754;"></i>
-                        <span style="color:#198754;">Completado</span>
+                        <span style="color:#198754;">Completed</span>
                         {% elif run.status == 'partial' %}
                         <i class="bi bi-exclamation-circle-fill me-1" style="color:#fd7e14;"></i>
-                        <span style="color:#fd7e14;">Parcial</span>
+                        <span style="color:#fd7e14;">Partial</span>
                         {% elif run.status == 'pending' %}
                         <i class="bi bi-hourglass-split me-1" style="color:var(--cc-muted-2);"></i>
-                        <span style="color:var(--cc-muted-2);">Pendiente</span>
+                        <span style="color:var(--cc-muted-2);">Pending</span>
                         {% else %}
                         <i class="bi bi-x-circle-fill me-1" style="color:#dc3545;"></i>
-                        <span style="color:#dc3545;">Fallido</span>
+                        <span style="color:#dc3545;">Failed</span>
                         {% endif %}
                     </td>
                 </tr>
@@ -106,19 +106,19 @@
     {% if session_run.status in ('completed', 'partial') and session_run.best_promoted_scenario %}
     <div class="alert alert-success mb-0 py-2" style="font-size:0.9rem;">
         <i class="bi bi-award me-1"></i>
-        Mejor escenario promovido: <strong>{{ session_run.best_promoted_scenario.name or "Sin nombre" }}</strong>
+        Best scenario promoted: <strong>{{ session_run.best_promoted_scenario.name or "Unnamed" }}</strong>
         {% if session_run.best_promoted_scenario.final_lcoh_usd_per_kg is not none %}
-        — LCOH: <strong style="color:var(--cc-primary);">{{ "%.3f"|format(session_run.best_promoted_scenario.final_lcoh_usd_per_kg) }} USD/kg</strong>
+        — LCOH: <strong style="color:var(--cc-primary);">{{ "%.3f"|format(session_run.best_promoted_scenario.final_lcoh_usd_per_kg) }} $USD/kg</strong>
         {% endif %}
     </div>
     {% elif session_run.status in ('completed', 'partial') %}
     <div class="alert alert-success mb-0 py-2" style="font-size:0.9rem;">
         <i class="bi bi-check-circle-fill me-1"></i>
-        Optimización completada. Revisa los escenarios para ver los resultados.
+        Optimization completed. Check the scenarios to view results.
     </div>
     {% elif session_run.status == 'failed' %}
     <div class="alert alert-danger mb-0 py-2" style="font-size:0.9rem;">
-        <i class="bi bi-x-circle-fill me-1"></i>Todos los sub-procesos fallaron.
+        <i class="bi bi-x-circle-fill me-1"></i>All sub-processes failed.
     </div>
     {% endif %}
 

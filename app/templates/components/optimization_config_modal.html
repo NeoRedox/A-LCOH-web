@@ -15,6 +15,12 @@
             <div class="modal-body">
                 <form id="optimization-config-form" novalidate>
 
+                    {# Hidden inputs feed pressure count to the HTMX estimate endpoint.
+                       The actual values don't affect the estimate — only len(pressure_range_bar) matters.
+                       There are always 2 pressure points (min, max) in the current UI. #}
+                    <input type="hidden" name="pressure_range_bar" value="1">
+                    <input type="hidden" name="pressure_range_bar" value="2">
+
                     {# ── Objective ───────────────────────────────── #}
                     <div class="mb-4">
                         <label class="form-label fw-semibold">Objective</label>
@@ -86,6 +92,17 @@
                         <div class="form-text">Number of geometry points per combination (5–20)</div>
                     </div>
 
+                    {# ── Live estimate ──────────────────────────── #}
+                    <div id="optimization-estimate"
+                         hx-post="/scenarios/{{ scenario_id }}/optimize/estimate"
+                         hx-trigger="change from:find input[type=checkbox], change from:find input[name=mesh_points], load"
+                         hx-include="closest form"
+                         hx-target="this"
+                         hx-swap="outerHTML"
+                         class="mt-3">
+                      <div class="text-muted small">Calculando estimado…</div>
+                    </div>
+
                 </form>
             </div>
             <div class="modal-footer" style="border-top:1px solid var(--cc-border);">
@@ -95,6 +112,18 @@
                 <button type="button" class="btn btn-primary" id="btn-start-optimization">
                     <i class="bi bi-lightning-fill me-1"></i>Start Optimization
                 </button>
+                <script>
+                  // Disable Start button when estimate shows over-cap or active-lock alert.
+                  document.body.addEventListener('htmx:afterSwap', function (ev) {
+                    if (!ev.detail.target || ev.detail.target.id !== 'optimization-estimate') return;
+                    var el = document.getElementById('optimization-estimate');
+                    if (!el) return;
+                    var hasOverCap = el.querySelector('.alert-danger') !== null;
+                    var hasActiveLock = el.querySelector('.alert-info') !== null;
+                    var btn = document.getElementById('btn-start-optimization');
+                    if (btn) btn.disabled = hasOverCap || hasActiveLock;
+                  });
+                </script>
             </div>
         </div>
     </div>

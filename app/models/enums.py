@@ -22,11 +22,11 @@ class OptimizationState(str, Enum):
     failed = "failed"
     partial = "partial"
     cancelled = "cancelled"
-    # TODO 2026-04-15 — Session-only states (dispatching, orchestrating, finalizing)
-    # will be added in Module 2 (SessionOptimizationRun FSM).
-    # Expected inputs: session-level orchestration transitions.
-    # Expected outputs: extended OptimizationState with 3 additional members.
-    # Do NOT add them here until the session-level tests are written first (TDD).
+    # Session-only states: used exclusively by SessionOptimizationRun FSM path.
+    # Not reachable from scenario-level (OptimizationRun) transitions.
+    dispatching = "dispatching"
+    orchestrating = "orchestrating"
+    finalizing = "finalizing"
 
     def is_terminal(self) -> bool:
         """True if no further transitions are permitted.

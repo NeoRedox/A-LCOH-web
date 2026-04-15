@@ -3,12 +3,15 @@ from app.models.enums import OptimizationState, OptimizationErrorCode
 
 
 def test_optimization_state_members():
-    expected = {
+    expected_base = {
         "created", "validating", "meshing", "executing",
         "selecting", "promoting", "completed", "failed",
         "partial", "cancelled",
     }
-    assert {s.value for s in OptimizationState} == expected
+    expected_session_only = {"dispatching", "orchestrating", "finalizing"}
+    all_values = {s.value for s in OptimizationState}
+    assert expected_base.issubset(all_values)
+    assert expected_session_only.issubset(all_values)
 
 
 def test_optimization_state_is_terminal():

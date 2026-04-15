@@ -21,7 +21,14 @@ from app.models.scenario import Scenario
 from app.models.session import Session
 from app.models.session_optimization import SessionOptimizationRun
 
-ACTIVE_STATUSES: tuple[str, ...] = ("pending", "running", "finalizing")
+ACTIVE_STATUSES: tuple[str, ...] = (
+    # Legacy statuses (pre-FSM runs still in DB)
+    "pending", "running",
+    # FSM-driven statuses (scenario-level)
+    "created", "validating", "meshing", "executing", "selecting", "promoting",
+    # FSM-driven statuses (session-level only)
+    "dispatching", "orchestrating", "finalizing",
+)
 
 
 class ActiveOptimizationInfo(TypedDict):

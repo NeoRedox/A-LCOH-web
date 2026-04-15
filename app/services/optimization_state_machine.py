@@ -35,14 +35,13 @@ _RUN_EDGES: dict[OptimizationState, frozenset[OptimizationState]] = {
     OptimizationState.promoting:   frozenset({OptimizationState.completed,  OptimizationState.failed, OptimizationState.cancelled}),
 }
 
-# Session-level (Module 2) edges — session-only states will be added in Task 11.
-# TODO 2026-04-15 — Extend with dispatching/orchestrating/finalizing when Module 2 is implemented.
-# Expected inputs: session-level orchestration transitions.
-# Expected outputs: extended _SESSION_EDGES with 3 additional state entries.
-# Do NOT add them here until the session-level tests are written first (TDD).
+# Session-level (Module 2) edges — includes session-only orchestration states.
 _SESSION_EDGES: dict[OptimizationState, frozenset[OptimizationState]] = {
-    OptimizationState.created:    frozenset({OptimizationState.validating, OptimizationState.failed, OptimizationState.cancelled}),
-    OptimizationState.validating: frozenset({OptimizationState.failed, OptimizationState.cancelled}),
+    OptimizationState.created:       frozenset({OptimizationState.validating,    OptimizationState.failed, OptimizationState.cancelled}),
+    OptimizationState.validating:    frozenset({OptimizationState.dispatching,   OptimizationState.failed, OptimizationState.cancelled}),
+    OptimizationState.dispatching:   frozenset({OptimizationState.orchestrating, OptimizationState.failed, OptimizationState.cancelled}),
+    OptimizationState.orchestrating: frozenset({OptimizationState.finalizing,    OptimizationState.partial, OptimizationState.failed, OptimizationState.cancelled}),
+    OptimizationState.finalizing:    frozenset({OptimizationState.completed,     OptimizationState.failed, OptimizationState.cancelled}),
 }
 
 

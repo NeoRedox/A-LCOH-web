@@ -14,6 +14,7 @@ Algorithmic complexity: O(1)
 from __future__ import annotations
 
 from celery import Celery
+from celery.schedules import crontab
 
 from app.config import get_settings
 
@@ -38,6 +39,10 @@ celery_app.conf.update(
         "watchdog-stuck-runs-every-5-min": {
             "task": "watchdog_stuck_runs",
             "schedule": 300.0,  # every 5 minutes
+        },
+        "recompute-avg-case-seconds": {
+            "task": "recompute_avg_case_seconds",
+            "schedule": crontab(hour="*", minute="0"),  # every hour on the hour
         },
     },
 )

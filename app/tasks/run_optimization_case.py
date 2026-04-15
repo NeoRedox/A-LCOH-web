@@ -47,6 +47,10 @@ def run_optimization_case(self, case_id: str) -> None:
             select(OptimizationCase).where(OptimizationCase.id == case_uuid)
         ).scalar_one()
 
+        if case.status == "cancelled":
+            logger.info("Case %s was cancelled before execution; skipping", case_id)
+            return
+
         case.status = "running"
         db.commit()
 

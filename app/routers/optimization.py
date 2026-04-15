@@ -9,7 +9,7 @@ import uuid
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,6 +30,7 @@ from app.schemas.optimization import (
     OptimizationStatusResponse,
     SessionOptimizationStartResponse,
 )
+from app.services.concurrency_service import user_active_optimization
 from app.services.mesh_generator import MeshGenerator, OptimizationConfig
 from app.services.optimization_service import (
     create_optimization_run,
@@ -99,6 +100,7 @@ async def start_scenario_optimization(
         hard_cap=settings.max_cases_per_scenario,
         redirect_path=f"/scenarios/{scenario_id}",
     )
+    await _check_user_lock(db, user.id, context=f"scenario:{scenario_id}")
 
     run, cases = await create_optimization_run(
         db=db, scenario_id=scenario_id, config=config, mesh_points=mesh_points,
@@ -333,6 +335,7 @@ async def start_session_optimization(
         hard_cap=settings.max_cases_per_session,
         redirect_path=f"/sessions/{session_id}",
     )
+    await _check_user_lock(db, user.id, context=f"session:{session_id}")
 
     session_run = await create_session_optimization_run(
         db=db, session_id=session_id, config=config, scenario_count=len(scenarios),
@@ -393,6 +396,138 @@ async def start_session_optimization(
     return SessionOptimizationStartResponse(
         session_run_id=str(session_run.id), runs=runs_info,
     )
+
+
+@router.get("/optimization/active-banner", response_class=HTMLResponse)
+async def active_banner_partial(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> HTMLResponse:
+    """HTMX polling endpoint — returns banner partial for active optimization.
+
+    Auto-unlocks the UI form when active run finishes.
+
+    Cyclomatic complexity: 2
+    Algorithmic complexity: O(1)
+    """
+    user_id_str = request.session.get("user_id")
+    active = None
+    if user_id_str:
+        active = await user_active_optimization(db, uuid.UUID(user_id_str))
+    return templates.TemplateResponse(
+        "components/active_optimization_banner.html",
+        {"request": request, "active": active},
+    )
+
+
+@router.post("/optimization/cancel-active", response_class=HTMLResponse)
+async def cancel_active_optimization(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> HTMLResponse:
+    """Cancel the user's currently active optimization (scenario or session).
+
+    Marks the run(s) as 'cancelled', revokes Celery tasks for pending cases,
+    and returns the (now empty) banner partial so HTMX swaps it out.
+
+    Cyclomatic complexity: 5
+    Algorithmic complexity: O(N) in pending cases (for revoke)
+    """
+    from sqlalchemy import update as sa_update
+
+    user_id_str = request.session.get("user_id")
+    if user_id_str is None:
+        return RedirectResponse(url="/auth/login", status_code=303)
+    user_id = uuid.UUID(user_id_str)
+
+    active = await user_active_optimization(db, user_id)
+    if active is None:
+        return templates.TemplateResponse(
+            "components/active_optimization_banner.html",
+            {"request": request, "active": None},
+        )
+
+    now = datetime.now(timezone.utc)
+    if active["type"] == "session":
+        # Mark session run as cancelled
+        await db.execute(
+            sa_update(SessionOptimizationRun)
+            .where(SessionOptimizationRun.id == active["id"])
+            .values(status="cancelled", completed_at=now)
+        )
+        # Get child run IDs for bulk cancel + revoke
+        child_run_ids = list((await db.execute(
+            select(OptimizationRun.id)
+            .where(OptimizationRun.session_run_id == active["id"])
+        )).scalars().all())
+        # Mark child runs as cancelled
+        await db.execute(
+            sa_update(OptimizationRun)
+            .where(OptimizationRun.session_run_id == active["id"])
+            .values(status="cancelled", completed_at=now)
+        )
+        run_ids = child_run_ids
+    else:
+        await db.execute(
+            sa_update(OptimizationRun)
+            .where(OptimizationRun.id == active["id"])
+            .values(status="cancelled", completed_at=now)
+        )
+        run_ids = [active["id"]]
+
+    # Revoke pending Celery tasks and mark cases as cancelled
+    if run_ids:
+        task_ids = list((await db.execute(
+            select(OptimizationCase.celery_task_id)
+            .where(
+                OptimizationCase.run_id.in_(run_ids),
+                OptimizationCase.status == "pending",
+                OptimizationCase.celery_task_id.is_not(None),
+            )
+        )).scalars().all())
+        for tid in task_ids:
+            celery_app.control.revoke(tid, terminate=False)
+        await db.execute(
+            sa_update(OptimizationCase)
+            .where(
+                OptimizationCase.run_id.in_(run_ids),
+                OptimizationCase.status == "pending",
+            )
+            .values(status="cancelled")
+        )
+
+    await db.commit()
+
+    return templates.TemplateResponse(
+        "components/active_optimization_banner.html",
+        {"request": request, "active": None},
+    )
+
+
+async def _check_user_lock(
+    db: AsyncSession, user_id: uuid.UUID, context: str,
+) -> None:
+    """Raise HTTPException(409) if user already has an active optimization.
+
+    Called after cap check, before DB inserts.
+    `context` is included in detail for front-end message rendering.
+
+    Cyclomatic complexity: 2
+    Algorithmic complexity: O(1) with partial indexes
+    """
+    active = await user_active_optimization(db, user_id)
+    if active is not None:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "optimization_in_progress",
+                "active_type": active["type"],
+                "active_id": str(active["id"]),
+                "active_label": active["label"],
+                "active_progress": active["progress"],
+                "context": context,
+            },
+        )
 
 
 def _check_cases_cap(

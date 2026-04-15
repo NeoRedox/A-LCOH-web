@@ -1,0 +1,34 @@
+{# HTMX partial — polls every 5s to show/hide the active optimization banner #}
+{% if active %}
+<div class="alert alert-warning d-flex justify-content-between align-items-center"
+     id="active-opt-banner"
+     hx-get="/optimization/active-banner"
+     hx-trigger="every 5s"
+     hx-swap="outerHTML"
+     role="alert">
+  <div>
+    <strong>Optimizaci&oacute;n en progreso</strong><br>
+    {{ active.label }} ({{ active.type }}) &mdash; {{ active.progress }}
+  </div>
+  <div class="btn-group">
+    {% if active.type == "session" %}
+      <a href="/sessions/{{ active.parent_id }}" class="btn btn-sm btn-outline-primary">Ver</a>
+    {% else %}
+      <a href="/scenarios/{{ active.parent_id }}" class="btn btn-sm btn-outline-primary">Ver</a>
+    {% endif %}
+    <button class="btn btn-sm btn-danger"
+            hx-post="/optimization/cancel-active"
+            hx-confirm="&iquest;Cancelar la optimizaci&oacute;n en curso?"
+            hx-swap="outerHTML"
+            hx-target="#active-opt-banner">
+      Cancelar
+    </button>
+  </div>
+</div>
+{% else %}
+<div id="active-opt-banner"
+     hx-get="/optimization/active-banner"
+     hx-trigger="every 5s"
+     hx-swap="outerHTML"
+     data-empty="true"></div>
+{% endif %}

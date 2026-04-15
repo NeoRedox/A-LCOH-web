@@ -90,11 +90,15 @@ def get_or_compute(
     On Redis read failure: logs warning and falls through to factory.
     On Redis write failure: logs warning and returns the computed value uncached.
 
-    # Cyclomatic complexity: 4
+    # Cyclomatic complexity: 5
     # Algorithmic complexity: O(1) + O(factory)
     """
     r = _get_redis()
-    cached = r.get(key)
+    try:
+        cached = r.get(key)
+    except redis.RedisError as e:
+        logger.warning("Redis GET failed for %s: %s — skipping cache", key, e)
+        cached = None
     if cached is not None:
         try:
             return pickle.loads(cached)  # noqa: S301 — internal pickle usage

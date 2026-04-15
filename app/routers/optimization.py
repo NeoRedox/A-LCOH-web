@@ -30,8 +30,11 @@ from app.schemas.optimization import (
     OptimizationStatusResponse,
     SessionOptimizationStartResponse,
 )
+from app.services.billing_service import get_user_active_tier
 from app.services.concurrency_service import user_active_optimization
 from app.services.mesh_generator import MeshGenerator, OptimizationConfig
+from app.services.optimization_error_messages import get_error_message
+from app.services.optimization_preflight import run_preflight
 from app.services.optimization_service import (
     create_optimization_run,
     create_session_optimization_run,
@@ -57,6 +60,7 @@ _DEFAULT_N_CELLS_PER_STACK: int = 80
     status_code=202,
 )
 async def start_scenario_optimization(
+    request: Request,
     scenario_id: uuid.UUID,
     body: OptimizationStartRequest,
     db: AsyncSession = Depends(get_db),
@@ -64,7 +68,7 @@ async def start_scenario_optimization(
 ) -> OptimizationStartResponse:
     """Start a plant optimization run for a single scenario (Module 1).
 
-    Cyclomatic complexity: 4
+    Cyclomatic complexity: 6
     Algorithmic complexity: O(M*P*G) where M=membranes, P=pressures, G=mesh_points
     """
     scenario = await _load_completed_scenario(db, scenario_id, user.id)
@@ -76,6 +80,31 @@ async def start_scenario_optimization(
         mesh_points=body.mesh_points,
         modular_stack_unit=body.modular_stack_unit,
     )
+
+    # Resolve active tier for preflight tier-cap check
+    user.active_tier = await get_user_active_tier(db, user.id)
+
+    # Preflight: validate before any DB writes
+    report = await run_preflight(
+        session_id=scenario.session_id,
+        user=user,
+        scenario_ids=[scenario_id],
+        config=config,
+        db=db,
+    )
+    if not report.is_valid:
+        msg = get_error_message(report.error_code, report.error_details)
+        is_htmx = request.headers.get("HX-Request") or request.headers.get("hx-request")
+        if is_htmx:
+            return templates.TemplateResponse(
+                "components/optimization_error.html",
+                {"request": request, "msg": msg, "code": report.error_code.value},
+                status_code=200,
+            )
+        return RedirectResponse(
+            url=f"/scenarios/{scenario_id}?opt_error={report.error_code.value}",
+            status_code=303,
+        )
 
     mesh_gen = MeshGenerator()
     step3 = await _get_step(db, scenario_id, 3)
@@ -93,14 +122,6 @@ async def start_scenario_optimization(
     mesh_points = mesh_gen.expand_full_mesh(
         config.membrane_candidates, config.pressure_range_bar, geometry_points,
     )
-
-    settings = get_settings()
-    _check_cases_cap(
-        total_cases=len(mesh_points),
-        hard_cap=settings.max_cases_per_scenario,
-        redirect_path=f"/scenarios/{scenario_id}",
-    )
-    await _check_user_lock(db, user.id, context=f"scenario:{scenario_id}")
 
     run, cases = await create_optimization_run(
         db=db, scenario_id=scenario_id, config=config, mesh_points=mesh_points,
@@ -285,6 +306,7 @@ async def get_session_optimization_progress_partial(
     status_code=202,
 )
 async def start_session_optimization(
+    request: Request,
     session_id: uuid.UUID,
     body: OptimizationStartRequest,
     db: AsyncSession = Depends(get_db),
@@ -292,7 +314,7 @@ async def start_session_optimization(
 ) -> SessionOptimizationStartResponse:
     """Start session optimization (Module 2) — runs Module 1 on each scenario.
 
-    Cyclomatic complexity: 4
+    Cyclomatic complexity: 6
     Algorithmic complexity: O(S*M*P*G) where S=scenarios
     """
     stmt = (
@@ -321,21 +343,31 @@ async def start_session_optimization(
         modular_stack_unit=body.modular_stack_unit,
     )
 
-    settings = get_settings()
-    # Quick cap check using config params before any DB writes
-    # Each scenario generates M * P * G cases
-    estimated_per_scenario = (
-        len(config.membrane_candidates)
-        * len(config.pressure_range_bar)
-        * config.mesh_points
+    # Resolve active tier for preflight tier-cap check
+    user.active_tier = await get_user_active_tier(db, user.id)
+
+    # Preflight: validate everything before creating any DB rows
+    scenario_ids = [s.id for s in scenarios]
+    report = await run_preflight(
+        session_id=session_id,
+        user=user,
+        scenario_ids=scenario_ids,
+        config=config,
+        db=db,
     )
-    estimated_total = estimated_per_scenario * len(scenarios)
-    _check_cases_cap(
-        total_cases=estimated_total,
-        hard_cap=settings.max_cases_per_session,
-        redirect_path=f"/sessions/{session_id}",
-    )
-    await _check_user_lock(db, user.id, context=f"session:{session_id}")
+    if not report.is_valid:
+        msg = get_error_message(report.error_code, report.error_details)
+        is_htmx = request.headers.get("HX-Request") or request.headers.get("hx-request")
+        if is_htmx:
+            return templates.TemplateResponse(
+                "components/optimization_error.html",
+                {"request": request, "msg": msg, "code": report.error_code.value},
+                status_code=200,
+            )
+        return RedirectResponse(
+            url=f"/sessions/{session_id}?opt_error={report.error_code.value}",
+            status_code=303,
+        )
 
     session_run = await create_session_optimization_run(
         db=db, session_id=session_id, config=config, scenario_count=len(scenarios),

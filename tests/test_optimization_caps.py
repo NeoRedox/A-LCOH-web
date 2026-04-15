@@ -47,14 +47,18 @@ def test_check_cases_cap_includes_total_and_max():
     assert detail["max"] == 1000
 
 
-def test_optimization_router_has_cap_validation_imported():
-    """The optimization router imports get_settings for cap validation.
+def test_optimization_router_has_preflight_cap_validation():
+    """The optimization router uses run_preflight (which validates caps) on both endpoints.
+
+    Cap validation is now delegated to run_preflight rather than _check_cases_cap
+    being called directly in the endpoint bodies.
 
     Cyclomatic complexity: 1
     Algorithmic complexity: O(1)
     """
     import inspect
     from app.routers import optimization
-    source = inspect.getsource(optimization)
-    assert "max_cases_per_scenario" in source
-    assert "max_cases_per_session" in source
+    source = inspect.getsource(optimization.start_scenario_optimization)
+    assert "run_preflight" in source
+    source_session = inspect.getsource(optimization.start_session_optimization)
+    assert "run_preflight" in source_session

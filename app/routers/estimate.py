@@ -20,6 +20,7 @@ from app.config import get_settings
 from app.db import get_db
 from app.models.scenario import Scenario
 from app.services import metrics_service
+from app.services.billing_service import get_user_active_tier
 from app.services.concurrency_service import user_active_optimization
 from app.services.estimate_service import (
     classify_case_count,
@@ -27,6 +28,9 @@ from app.services.estimate_service import (
     estimate_mesh_cases,
     format_duration_human,
 )
+from app.services.optimization_error_messages import get_error_message
+from app.services.optimization_preflight import run_preflight
+from app.services.mesh_generator import OptimizationConfig
 
 router = APIRouter(tags=["estimate"])
 templates = Jinja2Templates(directory="app/templates")
@@ -94,6 +98,36 @@ async def scenario_estimate(
     if user_id_str:
         active = await user_active_optimization(db, uuid.UUID(user_id_str))
 
+    # Dry-run preflight: surface errors in estimate modal before submit
+    preflight_error_code = None
+    preflight_error_msg = None
+    if user_id_str and m > 0 and p > 0 and g > 0:
+        from app.models.user import User as _User
+        _user_res = await db.execute(select(_User).where(_User.id == uuid.UUID(user_id_str)))
+        _user = _user_res.scalar_one_or_none()
+        # Load scenario to resolve session_id for preflight ownership check
+        _sc_res = await db.execute(select(Scenario).where(Scenario.id == scenario_id))
+        _scenario = _sc_res.scalar_one_or_none()
+        if _user is not None and _scenario is not None:
+            _user.active_tier = await get_user_active_tier(db, _user.id)
+            _config = OptimizationConfig(
+                objective="lcoh",
+                membrane_candidates=membrane_candidates,
+                pressure_range_bar=[float(x) for x in pressure_range_bar],
+                mesh_points=g,
+            )
+            preflight = await run_preflight(
+                session_id=_scenario.session_id,
+                user=_user,
+                scenario_ids=[scenario_id],
+                config=_config,
+                db=db,
+            )
+            preflight_error_code = preflight.error_code.value if not preflight.is_valid else None
+            if not preflight.is_valid:
+                _msg = get_error_message(preflight.error_code, preflight.error_details)
+                preflight_error_msg = _msg.description
+
     return templates.TemplateResponse(
         "components/optimization_estimate_partial.html",
         {
@@ -108,6 +142,8 @@ async def scenario_estimate(
             "active": active,
             "workers": settings.worker_concurrency,
             "avg_case_s": metrics_service.get_avg_case_seconds(),
+            "preflight_error_code": preflight_error_code,
+            "preflight_error_msg": preflight_error_msg,
         },
     )
 
@@ -172,6 +208,33 @@ async def session_estimate(
     if user_id_str:
         active = await user_active_optimization(db, uuid.UUID(user_id_str))
 
+    # Dry-run preflight: surface errors in estimate modal before submit
+    preflight_error_code = None
+    preflight_error_msg = None
+    if user_id_str and m > 0 and p > 0 and g > 0 and len(scenario_ids) > 0:
+        from app.models.user import User as _User
+        _user_res = await db.execute(select(_User).where(_User.id == uuid.UUID(user_id_str)))
+        _user = _user_res.scalar_one_or_none()
+        if _user is not None:
+            _user.active_tier = await get_user_active_tier(db, _user.id)
+            _config = OptimizationConfig(
+                objective="lcoh",
+                membrane_candidates=membrane_candidates,
+                pressure_range_bar=[float(x) for x in pressure_range_bar],
+                mesh_points=g,
+            )
+            preflight = await run_preflight(
+                session_id=session_id,
+                user=_user,
+                scenario_ids=list(scenario_ids),
+                config=_config,
+                db=db,
+            )
+            preflight_error_code = preflight.error_code.value if not preflight.is_valid else None
+            if not preflight.is_valid:
+                _msg = get_error_message(preflight.error_code, preflight.error_details)
+                preflight_error_msg = _msg.description
+
     return templates.TemplateResponse(
         "components/optimization_estimate_partial.html",
         {
@@ -188,5 +251,7 @@ async def session_estimate(
             "active": active,
             "workers": settings.worker_concurrency,
             "avg_case_s": metrics_service.get_avg_case_seconds(),
+            "preflight_error_code": preflight_error_code,
+            "preflight_error_msg": preflight_error_msg,
         },
     )

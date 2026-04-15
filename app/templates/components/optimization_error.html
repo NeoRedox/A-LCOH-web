@@ -1,0 +1,10 @@
+<!-- app/templates/components/optimization_error.html -->
+<div class="alert alert-{{ 'danger' if msg.severity == 'error' else 'warning' }}"
+     role="alert"
+     data-error-code="{{ code }}">
+  <strong>{{ msg.title }}</strong>
+  <p class="mb-1">{{ msg.description }}</p>
+  {% if msg.action_hint %}
+  <small class="text-muted">{{ msg.action_hint }}</small>
+  {% endif %}
+</div>

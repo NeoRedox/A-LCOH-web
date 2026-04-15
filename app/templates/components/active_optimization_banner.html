@@ -31,9 +31,5 @@
   </button>
 </div>
 {% else %}
-<div id="active-opt-banner"
-     hx-get="/optimization/active-banner"
-     hx-trigger="every 5s"
-     hx-swap="outerHTML"
-     data-empty="true"></div>
+<div id="active-opt-banner" data-empty="true"></div>
 {% endif %}

@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import select
+from sqlalchemy import select, update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -433,8 +433,6 @@ async def cancel_active_optimization(
     Cyclomatic complexity: 5
     Algorithmic complexity: O(N) in pending cases (for revoke)
     """
-    from sqlalchemy import update as sa_update
-
     user_id_str = request.session.get("user_id")
     if user_id_str is None:
         return RedirectResponse(url="/auth/login", status_code=303)
@@ -486,6 +484,10 @@ async def cancel_active_optimization(
             )
         )).scalars().all())
         for tid in task_ids:
+            # terminate=False: revoke prevents future execution of queued tasks but
+            # does NOT kill tasks already running on workers. Running cases are allowed
+            # to complete, and the cancelled_guard in run_optimization_case.py is the
+            # backstop for cases that pick up the status change before execution.
             celery_app.control.revoke(tid, terminate=False)
         await db.execute(
             sa_update(OptimizationCase)

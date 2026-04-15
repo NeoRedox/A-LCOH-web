@@ -1,10 +1,39 @@
 {# Chart.js macros for LCOH visualizations — use real engine data from output_summary.
-   Colours match the original Calicat LCOH-v1.5-40.ipynb notebook palette:
-     steelblue, #be0119 (red), forestgreen, coral, darkgray, darkslategray, #ff5b00
+   Colours defined by CALICAT_THEME (mirrors app/calicat.mplstyle):
+     c1=#FD6231, c2=#FEA183, c3=#3D3D3D, c4=#B6B6B6
    Cyclomatic complexity: 1 per macro (single conditional guard)
    Algorithmic complexity: O(N) where N is the number of data points
 #}
 
+{# ── Calicat Chart.js theme — mirrors app/calicat.mplstyle ── #}
+<script>
+const CALICAT_THEME = {
+  colors: {
+    c1: '#FD6231',
+    c2: '#FEA183',
+    c3: '#3D3D3D',
+    c4: '#B6B6B6',
+    grid: '#EDEDED',
+    text: '#333333',
+    axis: '#EDEDED',
+  },
+  font: {
+    family: "'Roboto', 'Inter', 'DejaVu Sans', sans-serif",
+    size: 14,
+    weight: 'normal',
+  },
+};
+// Apply Chart.js global defaults
+if (typeof Chart !== 'undefined') {
+  Chart.defaults.font.family = CALICAT_THEME.font.family;
+  Chart.defaults.font.size = CALICAT_THEME.font.size;
+  Chart.defaults.color = CALICAT_THEME.colors.text;
+  Chart.defaults.plugins.legend.labels.font = { family: CALICAT_THEME.font.family, size: 14 };
+  Chart.defaults.plugins.legend.labels.color = CALICAT_THEME.colors.text;
+  Chart.defaults.scale.grid.color = CALICAT_THEME.colors.grid;
+  Chart.defaults.scale.ticks.color = CALICAT_THEME.colors.text;
+}
+</script>
 
 {# ---------- Chart 3: Power Profile — simple version (step 1 only) ---------- #}
 {% macro power_profile_chart(output_summary, chart_id="powerProfileChart") %}
@@ -32,8 +61,8 @@
         var datasets = [{
             label: 'Power Input (kW)',
             data: power,
-            borderColor: 'steelblue',
-            backgroundColor: 'rgba(70,130,180,0.15)',
+            borderColor: CALICAT_THEME.colors.c1,
+            backgroundColor: CALICAT_THEME.colors.c2 + '66',
             fill: true,
             pointRadius: 0,
             borderWidth: 1.5,
@@ -41,7 +70,7 @@
         }, {
             label: 'Avg: ' + avgKw.toFixed(0) + ' kW',
             data: hours.map(function () { return avgKw; }),
-            borderColor: '#be0119',
+            borderColor: CALICAT_THEME.colors.c3,
             borderDash: [6, 4],
             fill: false,
             pointRadius: 0,
@@ -114,8 +143,8 @@
                 datasets: [{
                     label: 'Current density (A/cm\u00B2)',
                     data: defaultCd,
-                    borderColor: 'steelblue',
-                    backgroundColor: 'rgba(70,130,180,0.1)',
+                    borderColor: CALICAT_THEME.colors.c1,
+                    backgroundColor: CALICAT_THEME.colors.c2 + '66',
                     fill: false,
                     pointRadius: 2,
                     borderWidth: 1.5,
@@ -124,7 +153,7 @@
                 }, {
                     label: 'Price of electricity ($USD/kWh)',
                     data: defaultPrice,
-                    borderColor: 'coral',
+                    borderColor: CALICAT_THEME.colors.c2,
                     fill: false,
                     pointRadius: 2,
                     borderWidth: 1.5,
@@ -136,7 +165,7 @@
                 responsive: true,
                 maintainAspectRatio: false,
                 plugins: {
-                    legend: { display: true, position: 'top', labels: { font: { size: 8 } } }
+                    legend: { display: true, position: 'top', labels: { font: { size: CALICAT_THEME.font.size } } }
                 },
                 scales: {
                     x: { title: { display: true, text: 'Hour of the day (h)' }, grid: { display: false } },
@@ -265,9 +294,8 @@
             datasets.push({
                 label: 'Stack ' + s,
                 data: singleStack,
-                backgroundColor: 'steelblue',
-                borderColor: 'darkslategray',
-                borderWidth: 1,
+                backgroundColor: CALICAT_THEME.colors.c1,
+                borderWidth: 0,
                 stack: 'power',
                 order: 3
             });
@@ -277,20 +305,19 @@
         datasets.push({
             label: 'BOP Power',
             data: bopDelta,
-            backgroundColor: 'darkgray',
-            borderColor: 'darkslategray',
-            borderWidth: 1,
+            backgroundColor: CALICAT_THEME.colors.c4,
+            borderWidth: 0,
             stack: 'power',
             order: 3
         });
 
-        /* Coral line: power generation / input curve */
+        /* Secondary line: power generation / input curve */
         if (powerInput.length === hours.length) {
             datasets.push({
                 label: 'Power Generation Curve',
                 data: powerInput,
                 type: 'line',
-                borderColor: 'coral',
+                borderColor: CALICAT_THEME.colors.c2,
                 fill: false,
                 pointRadius: 0,
                 borderWidth: 1.5,
@@ -298,12 +325,12 @@
             });
         }
 
-        /* Red line: accumulated H2 on right axis */
+        /* Dark-gray line: accumulated H2 on right axis */
         datasets.push({
             label: 'Daily hydrogen production (kg)',
             data: h2Cum,
             type: 'line',
-            borderColor: '#be0119',
+            borderColor: CALICAT_THEME.colors.c3,
             fill: false,
             pointRadius: 0,
             borderWidth: 1.5,
@@ -321,7 +348,7 @@
                     legend: {
                         display: nStacks < 10,
                         position: 'top',
-                        labels: { font: { size: 9 } }
+                        labels: { font: { size: CALICAT_THEME.font.size } }
                     }
                 },
                 scales: {
@@ -375,21 +402,21 @@
                 datasets: [{
                     label: 'Open Circuit Voltage',
                     data: ocv,
-                    borderColor: 'forestgreen',
+                    borderColor: CALICAT_THEME.colors.c4,
                     fill: false,
                     pointRadius: noPt,
                     tension: 0.1
                 }, {
                     label: 'Ohmic loss Voltage',
                     data: hfrAddedV,
-                    borderColor: '#be0119',
+                    borderColor: CALICAT_THEME.colors.c3,
                     fill: false,
                     pointRadius: noPt,
                     tension: 0.1
                 }, {
                     label: 'Cell Voltage',
                     data: cellV,
-                    borderColor: 'steelblue',
+                    borderColor: CALICAT_THEME.colors.c1,
                     fill: false,
                     pointRadius: noPt,
                     tension: 0.1
@@ -436,21 +463,21 @@
                 datasets: [{
                     label: 'H\u2082 in O\u2082 without recombination (%)',
                     data: h2Pct,
-                    borderColor: 'steelblue',
+                    borderColor: CALICAT_THEME.colors.c1,
                     fill: false,
                     pointRadius: 0,
                     yAxisID: 'y'
                 }, {
                     label: 'H\u2082 in O\u2082 with recombination (%)',
                     data: h2Grc,
-                    borderColor: 'forestgreen',
+                    borderColor: CALICAT_THEME.colors.c2,
                     fill: false,
                     pointRadius: 0,
                     yAxisID: 'y'
                 }, {
                     label: 'H\u2082 Crossover Flux (mmol/m\u00B2s)',
                     data: h2Flux,
-                    borderColor: '#be0119',
+                    borderColor: CALICAT_THEME.colors.c3,
                     fill: false,
                     pointRadius: 3,
                     yAxisID: 'yFlux'
@@ -494,14 +521,14 @@
                 datasets: [{
                     label: 'Cell Voltage',
                     data: cellV,
-                    borderColor: 'steelblue',
+                    borderColor: CALICAT_THEME.colors.c1,
                     fill: false,
                     pointRadius: 0,
                     borderWidth: 2
                 }, {
                     label: 'HFR free Voltage',
                     data: hfrFree,
-                    borderColor: '#be0119',
+                    borderColor: CALICAT_THEME.colors.c3,
                     borderDash: [6, 3],
                     fill: false,
                     pointRadius: 0,
@@ -549,7 +576,7 @@
                 datasets: [{
                     label: 'H\u2082 production drop',
                     data: h2Kgh,
-                    borderColor: 'steelblue',
+                    borderColor: CALICAT_THEME.colors.c1,
                     fill: false,
                     pointRadius: 0,
                     borderWidth: 2
@@ -591,7 +618,7 @@
                 datasets: [{
                     label: 'Current density drop',
                     data: cd,
-                    borderColor: 'steelblue',
+                    borderColor: CALICAT_THEME.colors.c1,
                     fill: false,
                     pointRadius: 0,
                     borderWidth: 2
@@ -637,7 +664,7 @@
                 datasets: [{
                     label: 'Loading (mg/cm\u00B2)',
                     data: loading,
-                    borderColor: 'steelblue',
+                    borderColor: CALICAT_THEME.colors.c1,
                     fill: false,
                     pointRadius: 0,
                     borderWidth: 2,
@@ -645,7 +672,7 @@
                 }, {
                     label: 'Membrane Thickness (\u03BCm)',
                     data: memThick,
-                    borderColor: '#be0119',
+                    borderColor: CALICAT_THEME.colors.c3,
                     fill: false,
                     pointRadius: 0,
                     borderWidth: 2,
@@ -693,7 +720,7 @@
                 datasets: [{
                     label: 'Crossover flux (mmol/m\u00B2s)',
                     data: h2Cross,
-                    borderColor: 'steelblue',
+                    borderColor: CALICAT_THEME.colors.c1,
                     fill: false,
                     pointRadius: 0,
                     borderWidth: 2,
@@ -701,7 +728,7 @@
                 }, {
                     label: 'Membrane Thickness (\u03BCm)',
                     data: memThick,
-                    borderColor: '#be0119',
+                    borderColor: CALICAT_THEME.colors.c3,
                     fill: false,
                     pointRadius: 0,
                     borderWidth: 2,
@@ -749,7 +776,7 @@
                 datasets: [{
                     label: 'Voltage drift (\u03BCV/h)',
                     data: driftUvh,
-                    borderColor: 'steelblue',
+                    borderColor: CALICAT_THEME.colors.c1,
                     fill: false,
                     pointRadius: 0,
                     borderWidth: 2,
@@ -757,7 +784,7 @@
                 }, {
                     label: 'Energy consumption per kg of H\u2082 (kWh/kg)',
                     data: energyPkg,
-                    borderColor: '#be0119',
+                    borderColor: CALICAT_THEME.colors.c3,
                     fill: false,
                     pointRadius: 0,
                     borderWidth: 2,
@@ -768,7 +795,7 @@
                 responsive: true,
                 maintainAspectRatio: false,
                 plugins: {
-                    legend: { display: true, position: 'top', labels: { font: { size: 8 } } }
+                    legend: { display: true, position: 'top', labels: { font: { size: CALICAT_THEME.font.size } } }
                 },
                 scales: {
                     x: { title: { display: true, text: 'Operating hours (kh)' } },
@@ -777,9 +804,9 @@
                          min: 0, max: 40 },
                     yE: { type: 'linear', position: 'right',
                           title: { display: true, text: 'Energy consumption per kg of H\u2082 (kWh/kg)',
-                                   color: '#be0119' },
+                                   color: CALICAT_THEME.colors.c3 },
                           grid: { drawOnChartArea: false },
-                          ticks: { color: '#be0119' } }
+                          ticks: { color: CALICAT_THEME.colors.c3 } }
                 }
             }
         });
@@ -825,21 +852,18 @@
                 datasets: [{
                     label: 'CAPEX/H\u2082 production ($/kg)',
                     data: capex,
-                    backgroundColor: '#be0119',
-                    borderColor: 'black',
-                    borderWidth: 1
+                    backgroundColor: CALICAT_THEME.colors.c3,
+                    borderWidth: 0
                 }, {
                     label: 'Stack replacement ($/kg)',
                     data: repl,
-                    backgroundColor: 'forestgreen',
-                    borderColor: 'black',
-                    borderWidth: 1
+                    backgroundColor: CALICAT_THEME.colors.c2,
+                    borderWidth: 0
                 }, {
                     label: 'Electricity ($/kg)',
                     data: elec,
-                    backgroundColor: 'steelblue',
-                    borderColor: 'black',
-                    borderWidth: 1
+                    backgroundColor: CALICAT_THEME.colors.c1,
+                    borderWidth: 0
                 }]
             },
             options: {
@@ -880,10 +904,10 @@
             'stackreposition_LCOH_contribution': 'Stack replacement'
         };
         var colorMap = {
-            'electricity_LCOH_contribution': 'steelblue',
-            'CAPEX_LCOH_contribution': '#be0119',
-            'OandM_LCOH_contribution': '#ff5b00',
-            'stackreposition_LCOH_contribution': 'forestgreen'
+            'electricity_LCOH_contribution': CALICAT_THEME.colors.c1,
+            'CAPEX_LCOH_contribution': CALICAT_THEME.colors.c3,
+            'OandM_LCOH_contribution': CALICAT_THEME.colors.c2,
+            'stackreposition_LCOH_contribution': CALICAT_THEME.colors.c4
         };
         var keys = Object.keys(contributions);
         var labels = keys.map(function (k) { return labelMap[k] || k.replace(/_/g, ' '); });
@@ -897,8 +921,7 @@
                     label: 'LCOH Contribution ($/kg)',
                     data: data,
                     backgroundColor: colors,
-                    borderColor: 'black',
-                    borderWidth: 1
+                    borderWidth: 0
                 }]
             },
             options: {
@@ -940,9 +963,8 @@
                 datasets: [{
                     label: 'Levelized Margin (M$USD)',
                     data: margin,
-                    backgroundColor: 'steelblue',
-                    borderColor: 'black',
-                    borderWidth: 0.5
+                    backgroundColor: CALICAT_THEME.colors.c1,
+                    borderWidth: 0
                 }]
             },
             options: {
@@ -995,8 +1017,8 @@
                     label: 'Hydrogen production (Ton/year)',
                     data: h2Ton,
                     type: 'line',
-                    borderColor: 'silver',
-                    backgroundColor: 'rgba(192,192,192,0.4)',
+                    borderColor: CALICAT_THEME.colors.c4,
+                    backgroundColor: CALICAT_THEME.colors.c4 + '66',
                     fill: true,
                     pointRadius: 0,
                     borderWidth: 1,
@@ -1005,9 +1027,8 @@
                 }, {
                     label: 'Opex costs per kg ($/kg)',
                     data: opexPerKg,
-                    backgroundColor: '#ff5b00',
-                    borderColor: '#363737',
-                    borderWidth: 0.5,
+                    backgroundColor: CALICAT_THEME.colors.c1,
+                    borderWidth: 0,
                     yAxisID: 'y1',
                     order: 2
                 }]
@@ -1015,7 +1036,7 @@
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
-                plugins: { legend: { display: true, position: 'top', labels: { font: { size: 9 } } } },
+                plugins: { legend: { display: true, position: 'top', labels: { font: { size: CALICAT_THEME.font.size } } } },
                 scales: {
                     x: { title: { display: true, text: 'Project Year' } },
                     y: { type: 'linear', position: 'left', title: { display: true, text: 'Hydrogen production (Ton/year)' }, beginAtZero: true },
@@ -1052,7 +1073,7 @@
         ];
         var labels = items.map(function (i) { return i.label; });
         var values = items.map(function (i) { return i.value; });
-        var colors = ['steelblue', '#ff5b00', 'forestgreen', '#be0119'];
+        var colors = [CALICAT_THEME.colors.c1, CALICAT_THEME.colors.c2, CALICAT_THEME.colors.c3, CALICAT_THEME.colors.c4];
         new Chart(document.getElementById('{{ chart_id }}'), {
             type: 'bar',
             data: {
@@ -1061,8 +1082,7 @@
                     label: 'Cost ($USD)',
                     data: values,
                     backgroundColor: colors,
-                    borderColor: 'black',
-                    borderWidth: 0.5
+                    borderWidth: 0
                 }]
             },
             options: {

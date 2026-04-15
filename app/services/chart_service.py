@@ -23,15 +23,11 @@ _STYLE_PATH = Path(__file__).resolve().parent.parent / "calicat.mplstyle"
 if _STYLE_PATH.exists():
     plt.style.use(str(_STYLE_PATH))
 
-# ── Notebook colour palette ─────────────────────────────────────────────────
-_C_BLUE = "steelblue"
-_C_RED = "#be0119"
-_C_GREEN = "forestgreen"
-_C_CORAL = "coral"
-_C_GRAY = "darkgray"
-_C_EDGE = "darkslategray"
-_C_ORANGE = "#ff5b00"
-_C_SILVER = "silver"
+# ── Calicat colour palette ──────────────────────────────────────────────────
+_C1 = "#FD6231"   # primary orange
+_C2 = "#FEA183"   # secondary light orange
+_C3 = "#3D3D3D"   # dark gray (twin-axis accent, reference lines)
+_C4 = "#B6B6B6"   # light gray
 
 
 # ── Shared helpers ──────────────────────────────────────────────────────────
@@ -60,19 +56,18 @@ def _no_data(output_dir: Path, filename: str) -> Path:
     return _save(fig, output_dir / filename)
 
 
-def _twin_red(ax2: plt.Axes) -> None:
-    """Apply the notebook's red accent styling to a twin y-axis.
+def _twin_accent(ax2: plt.Axes) -> None:
+    """Re-enable and style the secondary y-axis for twin-axis charts.
 
+    mplstyle hides right spine globally; this restores it with dark-gray accent.
     Cyclomatic complexity: 1
     Algorithmic complexity: O(1)
     """
-    ax2.spines["right"].set_color(_C_RED)
+    ax2.spines["right"].set_visible(True)
+    ax2.spines["right"].set_color(_C3)
     ax2.spines["right"].set_linewidth(1.5)
-    ax2.tick_params(
-        direction="in", which="both", top=False,
-        color=_C_RED, width=1,
-    )
-    ax2.minorticks_on()
+    ax2.tick_params(color=_C3, labelcolor=_C3)
+    ax2.yaxis.label.set_color(_C3)
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -97,19 +92,19 @@ def generate_polarization_chart(
     hfr_free = s.get("chart_pol_hfr_free", [])
 
     fig = plt.figure(figsize=(3.5, 3), linewidth=2)
-    plt.plot(cd, ocv, _C_GREEN, label="Open Circuit Voltage")
+    plt.plot(cd, ocv, _C4, label="Open Circuit Voltage")
     # HFR-free voltage ≈ OCV + anode overpotential (replaces HFR_addedV)
-    plt.plot(cd, hfr_free, _C_RED, label="HFR free Voltage")
-    plt.plot(cd, cell_v, _C_BLUE, label="Cell Voltage")
+    plt.plot(cd, hfr_free, _C3, label="HFR free Voltage")
+    plt.plot(cd, cell_v, _C1, label="Cell Voltage")
 
     plt.ylim(1, 2.5)
     plt.title(
         "Polarization curve of Electrolyzer and contributions.",
-        fontsize=12, weight="bold", y=1.02,
+        y=1.02,
     )
     plt.ylabel("Voltage (V)")
     plt.xlabel("Current Density (A/cm\u00B2)")
-    plt.legend(fontsize=8)
+    plt.legend()
     return _save(fig, output_dir / "polarization_curve.png")
 
 
@@ -136,20 +131,20 @@ def generate_crossover_chart(
     fig, ax1 = plt.subplots(figsize=(3.7, 3), linewidth=2)
     ax2 = ax1.twinx()
 
-    ax2.plot(cd, flux, _C_RED,
+    ax2.plot(cd, flux, _C3,
              label="Hydrogen crossover Flux (mmol/m\u00B2/s)")
-    ax1.plot(cd, h2_pct, _C_BLUE,
+    ax1.plot(cd, h2_pct, _C1,
              label="H\u2082 in O\u2082 without recombination (%)")
-    ax1.plot(cd, h2_grc, _C_GREEN,
+    ax1.plot(cd, h2_grc, _C2,
              label="H\u2082 in O\u2082 with recombination (%)")
 
     ax2.set_ylabel("Flux (mmol/m\u00B2/s)")
     ax1.set_ylabel("Percentage of H\u2082 in O\u2082 (%)")
     ax1.set_xlabel("Current Density (A/cm\u00B2)")
-    plt.title("Hydrogen Crossover", fontsize=14, weight="bold", y=1.01)
-    fig.legend(loc="center", bbox_to_anchor=(0.53, 0.77), fontsize=7)
+    plt.title("Hydrogen Crossover", y=1.01)
+    fig.legend(loc="center", bbox_to_anchor=(0.53, 0.77))
     ax1.set_ylim(-0.5)
-    _twin_red(ax2)
+    _twin_accent(ax2)
     return _save(fig, output_dir / "crossover.png")
 
 
@@ -178,20 +173,20 @@ def generate_power_profile_chart(
     fig, ax = plt.subplots()
     if is_yearly:
         days = [h / 24 for h in hours]
-        ax.fill_between(days, power, color=_C_BLUE, alpha=0.6)
-        ax.plot(days, power, color=_C_BLUE, linewidth=0.5)
-        ax.axhline(y=avg_kw, color=_C_RED, linestyle="--", linewidth=1.5,
+        ax.fill_between(days, power, color=_C1, alpha=0.6)
+        ax.plot(days, power, color=_C1, linewidth=0.5)
+        ax.axhline(y=avg_kw, color=_C3, linestyle="--", linewidth=1.5,
                     label=f"Avg: {avg_kw:.0f} kW")
         ax.set_xlabel("Operating time (days)")
     else:
-        ax.bar(hours, power, color=_C_BLUE, edgecolor=_C_EDGE, width=0.8)
-        ax.plot(hours, power, color=_C_CORAL, linewidth=1.5,
+        ax.bar(hours, power, color=_C1, width=0.8)
+        ax.plot(hours, power, color=_C2, linewidth=1.5,
                 label="Power Generation Curve")
         ax.set_xlabel("Hour of the day (h)")
 
     ax.set_ylabel("Electrolyzer Power (kW)")
     ax.set_title("Electrolyzer Power Profile (kW)")
-    ax.legend(loc="upper right", fontsize=8)
+    ax.legend(loc="upper right")
     return _save(fig, output_dir / "power_profile.png")
 
 
@@ -234,7 +229,7 @@ def generate_power_profile_stacked_chart(
 
     ax1.set_title(
         "Electrolyzer power profile (kW)",
-        loc="center", fontsize=14, weight="bold", y=1.09,
+        loc="center", y=1.09,
     )
     ax1.text(
         0.2, 1.035,
@@ -250,7 +245,7 @@ def generate_power_profile_stacked_chart(
     # Coral line: power generation / input curve
     if power_input and len(power_input) == len(hours):
         ax1.plot(x, power_input, label="Power Generation Curve",
-                 color=_C_CORAL)
+                 color=_C2)
 
     # Gray bar: total plant power (BOP/PSU overhead)
     plant_total = (
@@ -258,22 +253,21 @@ def generate_power_profile_stacked_chart(
         if len(plant_energy) == len(hours)
         else stack_e * n_trains
     )
-    ax1.bar(x, plant_total, color=_C_GRAY, label="BOP Power",
-            edgecolor=_C_EDGE)
+    ax1.bar(x, plant_total, color=_C4, label="BOP Power")
 
     # Overlapping blue bars: from n_stacks down to 1
     for i in range(n_stacks, 0, -1):
         stacking_power = single_stack * i * n_trains
-        ax1.bar(x, stacking_power, color=_C_BLUE,
-                label=f"Stack {i} Power (kW)", edgecolor=_C_EDGE)
+        ax1.bar(x, stacking_power, color=_C1,
+                label=f"Stack {i} Power (kW)")
 
     ax1.set_ylabel("Electrolyzer Power (kW)")
 
-    # Red line: accumulated H₂ (right axis)
-    ax2.plot(x, h2_cum, color=_C_RED,
+    # Dark-gray line: accumulated H₂ (right axis)
+    ax2.plot(x, h2_cum, color=_C3,
              label="Daily hydrogen production (kg)")
     ax2.set_ylabel("Accumulated hydrogen production (kg of H\u2082/day)")
-    _twin_red(ax2)
+    _twin_accent(ax2)
 
     # X-axis: hours 0..24 with ticks every 2
     max_h = max(hours) if hours else 0
@@ -287,8 +281,8 @@ def generate_power_profile_stacked_chart(
 
     if n_stacks < 10:
         fig.legend(
-            loc="upper left", fontsize=6,
-            bbox_to_anchor=(0.13, 0.88), frameon=True,
+            loc="upper left",
+            bbox_to_anchor=(0.13, 0.88),
         )
 
     return _save(fig, output_dir / "power_profile_stacked.png")
@@ -316,14 +310,14 @@ def generate_voltage_over_time_chart(
     hfr_free = s.get("chart_deg_hfr_free_voltage", [])
 
     fig = plt.figure(figsize=(2.8, 3.2))
-    plt.plot(t, cell_v, _C_BLUE, label="Cell Voltage")
-    plt.plot(t, hfr_free, _C_RED, linestyle="dashed", label="HFR free Voltage")
+    plt.plot(t, cell_v, _C1, label="Cell Voltage")
+    plt.plot(t, hfr_free, _C3, linestyle="dashed", label="HFR free Voltage")
     plt.title(
         "Voltage and HFR free cell voltage over time.",
-        weight="bold", fontsize=12, y=1.008,
+        y=1.008,
     )
-    plt.ylabel("Voltage (V)", fontsize=12)
-    plt.xlabel("Operating hours (kh)", fontsize=12)
+    plt.ylabel("Voltage (V)")
+    plt.xlabel("Operating hours (kh)")
     plt.legend()
     plt.ylim(1.2, 2.5)
     return _save(fig, output_dir / "voltage_over_time.png")
@@ -354,13 +348,13 @@ def generate_h2_production_over_time_chart(
         h2_kg_h = s.get("chart_deg_h2_production", [])
 
     fig = plt.figure(figsize=(2.8, 3.2))
-    plt.plot(t, h2_kg_h, _C_BLUE, label="H\u2082 production drop")
+    plt.plot(t, h2_kg_h, _C1, label="H\u2082 production drop")
     plt.title(
         "Hydrogen production rate over time",
-        weight="bold", fontsize=11, y=1.008,
+        y=1.008,
     )
-    plt.ylabel("Production rate (kg/h)", fontsize=12)
-    plt.xlabel("Operating hours (kh)", fontsize=12)
+    plt.ylabel("Production rate (kg/h)")
+    plt.xlabel("Operating hours (kh)")
     plt.legend()
     plt.ylim(0)
     return _save(fig, output_dir / "h2_production_time.png")
@@ -386,10 +380,10 @@ def generate_current_density_chart(
     cd = s.get("chart_deg_current_density", [])
 
     fig = plt.figure(figsize=(3, 3.5))
-    plt.plot(t, cd, _C_BLUE, label="Current density drop")
+    plt.plot(t, cd, _C1, label="Current density drop")
     plt.title(
         "Current density drop over time (A/cm\u00B2)",
-        weight="bold", fontsize=12, y=1.008,
+        y=1.008,
     )
     plt.ylabel("Current density (A/cm\u00B2)")
     plt.xlabel("Operating hours (kh)")
@@ -419,21 +413,21 @@ def generate_membrane_catalyst_chart(
 
     fig, ax = plt.subplots(figsize=(3.2, 3.2))
     plt.title("Membrane and Catalyst degradation",
-              weight="bold", fontsize=13, y=1.008)
+              y=1.008)
     ax2 = ax.twinx()
 
-    lns1 = ax.plot(t, loading, color=_C_BLUE, label="Loading")
-    lns2 = ax2.plot(t, mem_thick, color=_C_RED, label="Membrane Thickness")
+    lns1 = ax.plot(t, loading, color=_C1, label="Loading")
+    lns2 = ax2.plot(t, mem_thick, color=_C3, label="Membrane Thickness")
 
     lns = lns1 + lns2
     labs = [ln.get_label() for ln in lns]
     ax.legend(lns, labs, loc=1)
 
-    ax.set_xlabel("Operating hours (kh)", fontsize=12)
-    ax.set_ylabel("Loading (mg/cm\u00B2)", fontsize=12)
-    ax2.set_ylabel("Membrane thickness (\u03BCm)", fontsize=12)
+    ax.set_xlabel("Operating hours (kh)")
+    ax.set_ylabel("Loading (mg/cm\u00B2)")
+    ax2.set_ylabel("Membrane thickness (\u03BCm)")
     ax2.set_ylim([0, 300])
-    _twin_red(ax2)
+    _twin_accent(ax2)
     return _save(fig, output_dir / "membrane_catalyst_deg.png")
 
 
@@ -459,23 +453,23 @@ def generate_membrane_crossover_chart(
 
     fig, ax = plt.subplots(figsize=(3.2, 3.2))
     plt.title("Membrane degradation and H\u2082 crossover",
-              weight="bold", fontsize=12, y=1.01)
+              y=1.01)
     ax2 = ax.twinx()
 
-    lns1 = ax.plot(t, h2_cross, color=_C_BLUE,
+    lns1 = ax.plot(t, h2_cross, color=_C1,
                    label="Crossover flux mmol/m\u00B2s")
-    lns2 = ax2.plot(t, mem_thick, color=_C_RED,
+    lns2 = ax2.plot(t, mem_thick, color=_C3,
                     label="Membrane Thickness")
 
     lns = lns1 + lns2
     labs = [ln.get_label() for ln in lns]
-    ax.legend(lns, labs, loc="upper left", fontsize=8)
+    ax.legend(lns, labs, loc="upper left")
 
     ax.set_xlabel("Operating hours (kh)")
     ax.set_ylabel("H\u2082 crossover flux (mmol/m\u00B2/s)")
     ax2.set_ylabel("Membrane thickness (\u03BCm)")
     ax2.set_ylim([0, 200])
-    _twin_red(ax2)
+    _twin_accent(ax2)
     return _save(fig, output_dir / "membrane_crossover.png")
 
 
@@ -513,23 +507,20 @@ def generate_lcoh_yearly_stacked_chart(
     br3 = br2 + bar_w
 
     fig = plt.subplots(figsize=(5.25, 3.2))
-    plt.bar(br1, capex, color=_C_RED, width=bar_w,
-            edgecolor="black", linewidth=0.5,
+    plt.bar(br1, capex, color=_C3, width=bar_w,
             label="CAPEX/H\u2082 production ($/kg)")
-    plt.bar(br2, repl, color=_C_GREEN, width=bar_w,
-            edgecolor="black", linewidth=0.5,
+    plt.bar(br2, repl, color=_C2, width=bar_w,
             label="Stack replacement cost/H\u2082 ($/kg)")
-    plt.bar(br3, elec, color=_C_BLUE, width=bar_w,
-            edgecolor="black", linewidth=0.5,
+    plt.bar(br3, elec, color=_C1, width=bar_w,
             label="Electricity cost/H\u2082 ($/kg)")
 
     plt.xlabel("Project Year")
     plt.ylabel("Costs ratios over production ($/kg of H\u2082)")
     plt.xticks(br1 + bar_w, [str(y) for y in years])
-    plt.legend(fontsize=9)
+    plt.legend()
     plt.title(
         f"Costs of the electrolyzer plant, LCOH of {lcoh_val:.2f} ($/kg)",
-        fontweight="bold", fontsize=13, y=1.008,
+        y=1.008,
     )
     fig_obj = plt.gcf()
     return _save(fig_obj, output_dir / "lcoh_yearly_stacked.png")
@@ -540,10 +531,10 @@ def generate_lcoh_yearly_stacked_chart(
 # ═════════════════════════════════════════════════════════════════════════════
 
 _LCOH_COLORS: dict[str, str] = {
-    "electricity_LCOH_contribution": _C_BLUE,
-    "CAPEX_LCOH_contribution": _C_RED,
-    "OandM_LCOH_contribution": _C_ORANGE,
-    "stackreposition_LCOH_contribution": _C_GREEN,
+    "electricity_LCOH_contribution": _C1,
+    "CAPEX_LCOH_contribution": _C3,
+    "OandM_LCOH_contribution": _C2,
+    "stackreposition_LCOH_contribution": _C4,
 }
 _LCOH_LABELS: dict[str, str] = {
     "electricity_LCOH_contribution": "Electricity",
@@ -568,16 +559,16 @@ def generate_lcoh_breakdown_chart(
     lcoh_val = s.get("lcoh_usd_per_kg", 0)
     labels = [_LCOH_LABELS.get(k, k) for k in contributions]
     values = list(contributions.values())
-    colors = [_LCOH_COLORS.get(k, _C_BLUE) for k in contributions]
+    colors = [_LCOH_COLORS.get(k, _C1) for k in contributions]
 
     plt.figure(figsize=(4, 3.2))
-    bars = plt.bar(labels, values, width=0.55, edgecolor="black", linewidth=1)
+    bars = plt.bar(labels, values, width=0.55)
     for bar_obj, clr in zip(bars, colors):
         bar_obj.set_color(clr)
 
     plt.title(
         f"LCOH Specific contributions, {lcoh_val:.2f} ($/kg) total",
-        fontsize=11.5, fontweight="bold", y=1.02,
+        y=1.02,
     )
     plt.xlabel("Expenses")
     plt.ylabel("Cost contribution per kg of H\u2082 ($/kg)")
@@ -609,8 +600,7 @@ def generate_net_cash_flow_chart(
     bar_w = 0.5
 
     fig = plt.subplots(figsize=(5.25, 3.2))
-    plt.bar(br1, margin, color=_C_BLUE, width=bar_w,
-            edgecolor="black", linewidth=0.5,
+    plt.bar(br1, margin, color=_C1, width=bar_w,
             label="Levelized Margin ($USD)")
 
     plt.xlabel("Project Year")
@@ -620,7 +610,7 @@ def generate_net_cash_flow_chart(
     plt.legend()
     plt.title(
         f"Accumulated Net Actual Value of the project: {nav:.2f} (M$USD)",
-        fontweight="bold", fontsize=11, y=1.008,
+        y=1.008,
     )
     fig_obj = plt.gcf()
     return _save(fig_obj, output_dir / "net_cash_flow.png")
@@ -668,12 +658,12 @@ def generate_h2_production_yearly_chart(
 
     ax1.stackplot(
         br1, h2_ton,
-        colors=[_C_SILVER], edgecolor="#363737", linewidth=0.5,
+        colors=[_C4],
         labels=["Hydrogen production rate (Ton/year)"],
     )
     ax2.bar(
         br1, opex_per_kg, width=0.7,
-        color=_C_ORANGE, edgecolor="#363737", linewidth=0.5,
+        color=_C1,
         label="Opex costs per kg of hydrogen ($/kg)",
     )
 
@@ -684,11 +674,11 @@ def generate_h2_production_yearly_chart(
     ax2.set_ylabel("Opex Costs per kg of hydrogen ($/kg)")
     plt.xticks(br1, [str(y) for y in years])
     plt.title("Hydrogen Production Variation",
-              fontweight="bold", fontsize=14, y=1.008)
+              y=1.008)
 
     h1, l1 = ax1.get_legend_handles_labels()
     h2_, l2 = ax2.get_legend_handles_labels()
-    ax2.legend(h1 + h2_, l1 + l2, loc="upper left", fontsize=8)
+    ax2.legend(h1 + h2_, l1 + l2, loc="upper left")
 
     return _save(fig, output_dir / "h2_production_yearly.png")
 
@@ -719,11 +709,10 @@ def generate_capex_breakdown_chart(
         categories.append(label)
         values.append(float(section.get(value_key, 0)))
 
-    colors = [_C_BLUE, _C_ORANGE, _C_GREEN, _C_RED]
+    colors = [_C1, _C2, _C3, _C4]
 
     fig, ax = plt.subplots(figsize=(6, 3))
-    bars = ax.barh(categories, values, color=colors, height=0.5,
-                   edgecolor="black", linewidth=0.5)
+    bars = ax.barh(categories, values, color=colors, height=0.5)
     ax.set_xlabel("Cost (USD)")
     ax.set_title("CAPEX Breakdown")
     ax.xaxis.set_major_formatter(

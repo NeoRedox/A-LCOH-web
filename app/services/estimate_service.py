@@ -2,9 +2,6 @@
 """Pure estimation functions for optimization submit flow.
 
 No I/O, no side effects — trivially unit-testable.
-
-Cyclomatic complexity: documented per function
-Algorithmic complexity: all O(1)
 """
 from __future__ import annotations
 
@@ -47,9 +44,11 @@ def estimate_duration_seconds(
 def format_duration_human(seconds: int) -> str:
     """Produce '<1 min' / '~N min' / '~H h M min' for UI display.
 
-    Cyclomatic complexity: 3
+    Cyclomatic complexity: 4
     Algorithmic complexity: O(1)
     """
+    if seconds < 0:
+        raise ValueError(f"seconds must be >= 0; got {seconds}")
     if seconds < 60:
         return "<1 min"
     if seconds < 3600:
@@ -64,6 +63,9 @@ def classify_case_count(
     total: int, *, warn: int, hard_cap: int,
 ) -> CaseClass:
     """Classify case count relative to thresholds.
+
+    warn threshold is inclusive (>= warn → 'warn').
+    hard_cap threshold is exclusive (> hard_cap → 'over_cap').
 
     Cyclomatic complexity: 3
     Algorithmic complexity: O(1)

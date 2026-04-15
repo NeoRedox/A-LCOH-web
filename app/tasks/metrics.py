@@ -4,7 +4,7 @@ Runs hourly via beat schedule. Computes P50 of started_at→completed_at
 durations for OptimizationCase rows completed in the last 7 days.
 Writes (or updates) the 'avg_case_seconds' row in system_metrics.
 
-Cyclomatic complexity: recompute_avg_case_seconds=3
+Cyclomatic complexity: recompute_avg_case_seconds=4
 Algorithmic complexity: O(1) (single aggregate query)
 """
 from __future__ import annotations
@@ -45,13 +45,13 @@ def recompute_avg_case_seconds() -> None:
     the median (P50) duration via PostgreSQL percentile_cont, and upserts
     the result into the system_metrics table under the key 'avg_case_seconds'.
 
-    Cyclomatic complexity: 3
+    Cyclomatic complexity: 4
     Algorithmic complexity: O(1)
     """
     db = _get_sync_session()
     try:
         row = db.execute(_P50_QUERY).fetchone()
-        p50: float | None = row[0] if row is not None else None
+        p50: float | None = row.p50_seconds if row is not None else None
 
         if p50 is None:
             logger.info(
@@ -70,5 +70,8 @@ def recompute_avg_case_seconds() -> None:
         db.execute(_UPSERT_QUERY, {"p50": p50})
         db.commit()
         logger.info("Recomputed avg_case_seconds: %.2f s (P50, last 7 days)", p50)
+    except Exception:
+        logger.exception("recompute_avg_case_seconds: unhandled exception — skipping write")
+        db.rollback()
     finally:
         db.close()

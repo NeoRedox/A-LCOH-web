@@ -22,6 +22,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import async_session_factory, get_db
 from app.dependencies.auth import get_current_user
 from app.models.user import User
+from app.services.billing_service import get_user_active_tier
+from app.services.concurrency_service import user_active_optimization
 
 from app.services.scenario_service import count_user_runs_this_month, get_scenario
 from app.services.step_service import (
@@ -81,12 +83,12 @@ async def _run_engine_background(
     from app.engine.stages._engine_imports import setup_engine_path
     from app.services.artifact_service import save_artifact
 
-    casted: dict[int, dict[str, Any]] = {
-        s: cast_step_inputs(s, raw) for s, raw in inputs_by_step.items()
-    }
-
     async with async_session_factory() as db:
         try:
+            casted: dict[int, dict[str, Any]] = {
+                s: cast_step_inputs(s, raw) for s, raw in inputs_by_step.items()
+            }
+
             async def _set_stage(stage: int) -> None:
                 """Update current_stage on the DB step row and commit.
 
@@ -407,7 +409,8 @@ async def view_step(
         ctx["catalysts"] = cat_rows
         ctx["membranes"] = mem_rows
 
-    # Steps 5 and 6 need membrane list for the optimization config modal
+    # Steps 5 and 6 need membrane list and tier/active-run info for the
+    # optimization config modal (tier cap hint, checkbox enforcement, button lockout)
     if step_number in (5, 6):
         from sqlalchemy import select as sa_select
         from app.models.membrane import Membrane as MembraneModel
@@ -415,6 +418,33 @@ async def view_step(
             sa_select(MembraneModel).order_by(MembraneModel.name)
         )).scalars().all()
         ctx["membranes"] = mem_rows
+
+        # Tier cap: expose max_scenarios and tier_slug for the modal hint + JS cap.
+        # Cyclomatic complexity: 2  Algorithmic complexity: O(1)
+        active_tier = await get_user_active_tier(db, user.id)
+        ctx["max_scenarios"] = (
+            active_tier.max_scenarios
+            if active_tier is not None and active_tier.max_scenarios is not None
+            else None
+        )
+        ctx["tier_slug"] = (
+            active_tier.slug if active_tier is not None else "free"
+        )
+
+        # Active-run lockout: disable the Start button when the user already
+        # has an optimization in progress.
+        # Cyclomatic complexity: 4  Algorithmic complexity: O(1)
+        active_opt = await user_active_optimization(db, user.id)
+        ctx["has_active_run"] = active_opt is not None
+        active_run_link: str | None = None
+        if active_opt is not None:
+            opt_type: str = active_opt["type"]
+            parent_id: uuid.UUID = active_opt["parent_id"]
+            if opt_type == "session":
+                active_run_link = f"/sessions/{parent_id}"
+            else:
+                active_run_link = f"/scenarios/{parent_id}/steps/1"
+        ctx["active_run_link"] = active_run_link
 
     return templates.TemplateResponse(template_name, ctx)
 

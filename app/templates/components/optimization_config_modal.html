@@ -1,7 +1,12 @@
 {# Optimization configuration modal.
    Required context variables:
-     scenario_id  — UUID string of the current scenario
-     membranes    — list of Membrane ORM objects (each has .name)
+     scenario_id      — UUID string of the current scenario
+     membranes        — list of Membrane ORM objects (each has .name)
+   Optional context variables (added by wizard view_step for steps 5/6):
+     max_scenarios    — int or None; tier cap for scenarios
+     tier_slug        — str; current tier slug (e.g. 'free', 'pro')
+     has_active_run   — bool; True when user already has an active optimization
+     active_run_link  — str or None; URL of the active run to link to
 #}
 <div class="modal fade" id="optimizeModal" tabindex="-1" aria-labelledby="optimizeModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -20,6 +25,16 @@
                        There are always 2 pressure points (min, max) in the current UI. #}
                     <input type="hidden" name="pressure_range_bar" value="1">
                     <input type="hidden" name="pressure_range_bar" value="2">
+
+                    {# ── Tier cap hint ───────────────────────────── #}
+                    {% if max_scenarios %}
+                    <div class="alert alert-info py-2 mb-3" style="font-size:0.85rem;">
+                        <i class="bi bi-info-circle me-1"></i>
+                        Your <strong>{{ tier_slug }}</strong> plan allows up to
+                        <strong>{{ max_scenarios }}</strong> scenarios per optimization.
+                        <a href="/account" style="color:var(--cc-primary);">Upgrade</a> for more.
+                    </div>
+                    {% endif %}
 
                     {# ── Objective ───────────────────────────────── #}
                     <div class="mb-4">
@@ -72,6 +87,7 @@
                                 <input type="number" class="form-control form-control-sm"
                                        id="pressure_min_bar" name="pressure_min_bar"
                                        value="10" min="1" max="200" step="1" required>
+                                <div class="form-text">1 – 200 bar</div>
                             </div>
                             <div class="col-6">
                                 <label for="pressure_max_bar" class="form-label form-label-sm text-muted">
@@ -80,6 +96,7 @@
                                 <input type="number" class="form-control form-control-sm"
                                        id="pressure_max_bar" name="pressure_max_bar"
                                        value="70" min="1" max="200" step="1" required>
+                                <div class="form-text">1 – 200 bar</div>
                             </div>
                         </div>
                     </div>
@@ -89,7 +106,7 @@
                         <label for="mesh_points" class="form-label fw-semibold">Mesh Points</label>
                         <input type="number" class="form-control" id="mesh_points" name="mesh_points"
                                value="11" min="5" max="20" step="1" required>
-                        <div class="form-text">Number of geometry points per combination (5–20)</div>
+                        <div class="form-text">5 – 20 · Number of geometry points per pressure/membrane combination</div>
                     </div>
 
                     {# ── Live estimate ──────────────────────────── #}
@@ -109,11 +126,24 @@
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
                     Cancel
                 </button>
+                {% if has_active_run %}
+                <button type="button" class="btn btn-secondary" disabled
+                        title="Another optimization is already running">
+                    <i class="bi bi-lock me-1"></i>Optimize (run in progress)
+                </button>
+                {% if active_run_link %}
+                <a href="{{ active_run_link }}" class="btn btn-outline-primary ms-2">
+                    View active run &rarr;
+                </a>
+                {% endif %}
+                {% else %}
                 <button type="button" class="btn btn-primary" id="btn-start-optimization">
                     <i class="bi bi-lightning-fill me-1"></i>Start Optimization
                 </button>
+                {% endif %}
                 <script>
                   // Disable Start button when estimate shows over-cap or active-lock alert.
+                  // Cyclomatic complexity: 3  Algorithmic complexity: O(1)
                   document.body.addEventListener('htmx:afterSwap', function (ev) {
                     if (!ev.detail.target || ev.detail.target.id !== 'optimization-estimate') return;
                     var el = document.getElementById('optimization-estimate');
@@ -128,3 +158,20 @@
         </div>
     </div>
 </div>
+<script>
+/* Disable further checkboxes once the tier cap is reached.
+   Cyclomatic complexity: 3  Algorithmic complexity: O(N) */
+(function() {
+  var cap = {{ max_scenarios if max_scenarios else 'Infinity' }};
+  function getBoxes() { return document.querySelectorAll('#optimizeModal .scenario-checkbox'); }
+  function countChecked() { return Array.from(getBoxes()).filter(function(b){ return b.checked; }).length; }
+  function refresh() {
+    var n = countChecked();
+    getBoxes().forEach(function(b) {
+      if (!b.checked) { b.disabled = (n >= cap); }
+    });
+  }
+  getBoxes().forEach(function(b) { b.addEventListener('change', refresh); });
+  refresh();
+})();
+</script>

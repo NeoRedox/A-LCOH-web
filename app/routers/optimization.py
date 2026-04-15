@@ -15,7 +15,6 @@ from sqlalchemy import select, update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.config import get_settings
 from app.db import get_db
 from app.dependencies.auth import get_current_user
 from app.dependencies.billing import require_tier
@@ -41,7 +40,6 @@ from app.services.optimization_service import (
     get_optimization_run,
     select_best_case,
 )
-from app.tasks.run_optimization_case import run_optimization_case
 from app.worker import celery_app
 
 router = APIRouter(tags=["optimization"])
@@ -126,14 +124,18 @@ async def start_scenario_optimization(
     run, cases = await create_optimization_run(
         db=db, scenario_id=scenario_id, config=config, mesh_points=mesh_points,
     )
-    run.status = "running"
-    run.started_at = datetime.now(timezone.utc)
+
+    # Use FSM: set created state (task will drive forward through validating→meshing→executing)
+    run.status = "created"
+    run.state_entered_at = datetime.now(timezone.utc)
+    # Store celery_task_id on each case so cancel/revoke still works
+    for case in cases:
+        case.celery_task_id = None  # will be set when run_optimization_case is dispatched
     await db.commit()
 
-    for case in cases:
-        task = run_optimization_case.delay(str(case.id))
-        case.celery_task_id = task.id
-    await db.commit()
+    # Enqueue FSM task to drive run forward
+    from app.tasks.start_optimization import start_scenario_optimization_task
+    start_scenario_optimization_task.delay(str(run.id))
 
     return OptimizationStartResponse(
         run_id=str(run.id), total_cases=run.total_cases,
@@ -372,11 +374,13 @@ async def start_session_optimization(
     session_run = await create_session_optimization_run(
         db=db, session_id=session_id, config=config, scenario_count=len(scenarios),
     )
-    session_run.status = "running"
-    session_run.started_at = datetime.now(timezone.utc)
 
-    runs_info = []
+    # Use FSM: set created state, let task drive forward
+    session_run.status = "created"
+    session_run.state_entered_at = datetime.now(timezone.utc)
+
     mesh_gen = MeshGenerator()
+    child_run_ids: list[str] = []
 
     for scenario in scenarios:
         step3 = next((s for s in scenario.steps if s.step_number == 3), None)
@@ -401,32 +405,28 @@ async def start_session_optimization(
             config.membrane_candidates, config.pressure_range_bar, geometry_points,
         )
 
-        run, cases = await create_optimization_run(
+        run, _cases = await create_optimization_run(
             db=db,
             scenario_id=scenario.id,
             config=config,
             mesh_points=mesh_points_list,
             session_run_id=session_run.id,
         )
-        run.status = "running"
-        run.started_at = datetime.now(timezone.utc)
+        # Use FSM: created state, task drives forward
+        run.status = "created"
+        run.state_entered_at = datetime.now(timezone.utc)
         await db.flush()
-
-        for case in cases:
-            task = run_optimization_case.delay(str(case.id))
-            case.celery_task_id = task.id
-
-        runs_info.append({
-            "scenario_id": str(scenario.id),
-            "scenario_name": scenario.name or "Unnamed",
-            "run_id": str(run.id),
-            "total_cases": run.total_cases,
-        })
+        child_run_ids.append(str(run.id))
 
     await db.commit()
 
+    # Enqueue session FSM task; it will dispatch per-scenario tasks in order
+    from app.tasks.start_optimization import start_session_optimization_task
+    start_session_optimization_task.delay(str(session_run.id))
+
     return SessionOptimizationStartResponse(
-        session_run_id=str(session_run.id), runs=runs_info,
+        session_run_id=str(session_run.id),
+        runs=[],  # Empty initially — task drives FSM forward; UI polls for progress
     )
 
 

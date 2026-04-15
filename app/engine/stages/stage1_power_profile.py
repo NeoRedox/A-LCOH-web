@@ -91,7 +91,7 @@ def run(
             operation_df["Power input (kW)"] = inputs["plant_design_capacity_kw"]
 
         time_interval_h = 1
-        operation_df["Price of electricity ($USD/kWh)"] = inputs["electricity_price_usd_kwh"]
+        operation_df["Price of electricity ($USD/kWh)"] = inputs.get("electricity_price_usd_kwh", 0.0)
         operation_df["month"] = -1
 
     elif inputs["used_power_profile"] == "Customized":

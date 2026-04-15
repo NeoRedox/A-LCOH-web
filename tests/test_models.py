@@ -46,3 +46,15 @@ def test_artifact_model_columns():
     assert "file_path" in cols
     assert "is_current" in cols
     assert "sha256" in cols
+
+
+def test_optimization_case_has_timing_columns():
+    """OptimizationCase ORM model exposes started_at and completed_at.
+
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    """
+    from app.models.optimization_run import OptimizationCase
+    cols = {c.name for c in OptimizationCase.__table__.columns}
+    assert "started_at" in cols
+    assert "completed_at" in cols

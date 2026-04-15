@@ -94,6 +94,12 @@ class OptimizationCase(UUIDPrimaryKeyMixin, Base):
     )
     error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     celery_task_id: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    started_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True,
+    )
+    completed_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True,
+    )
 
     # Relationships
     run: Mapped[OptimizationRun] = relationship(back_populates="cases")

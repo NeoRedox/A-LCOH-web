@@ -9,6 +9,7 @@ Every status mutation MUST flow through this module. Direct writes to
 """
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import datetime, timezone
 from typing import Any
@@ -19,6 +20,8 @@ from app.db import async_session_factory
 from app.models.enums import OptimizationErrorCode, OptimizationState
 from app.models.optimization_run import OptimizationRun
 from app.models.session_optimization import SessionOptimizationRun
+
+_log = logging.getLogger("app.optimization")
 
 
 class InvalidTransition(Exception):
@@ -89,6 +92,10 @@ class StateMachine:
                     f"Run {run_id} not in state {from_state.value}"
                 )
             await db.commit()
+        _log.info(
+            "[opt] run=%s state: %s → %s (extra=%s)",
+            run_id, from_state.value, to_state.value, (extra or {}),
+        )
 
     async def fail(
         self,

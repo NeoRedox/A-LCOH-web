@@ -25,6 +25,7 @@ from app.routers.billing import router as billing_router
 from app.routers.catalysts import router as catalysts_router
 from app.routers.dashboard import router as dashboard_router
 from app.routers.membranes import router as membranes_router
+from app.routers.estimate import router as estimate_router
 from app.routers.optimization import router as optimization_router
 from app.routers.wizard import router as wizard_router
 
@@ -170,6 +171,7 @@ app.include_router(billing_router)
 app.include_router(catalysts_router)
 app.include_router(dashboard_router)
 app.include_router(membranes_router)
+app.include_router(estimate_router)
 app.include_router(optimization_router)
 app.include_router(wizard_router)
 

@@ -52,6 +52,7 @@ def run_optimization_case(self, case_id: str) -> None:
             return
 
         case.status = "running"
+        case.started_at = datetime.now(timezone.utc)
         db.commit()
 
         # Load parent scenario steps
@@ -107,14 +108,13 @@ def run_optimization_case(self, case_id: str) -> None:
         lcoh_value = result.output_summary.get("lcoh_usd_per_kg")
         nav_value = result.output_summary.get("net_actual_value_musd")
 
-        # Store results
+        # Store results + completed_at in one commit
         case.status = "completed"
+        case.completed_at = datetime.now(timezone.utc)
         case.lcoh_usd_per_kg = lcoh_value
         case.nav_musd = nav_value
         case.result_summary = result.output_summary
-        db.commit()
-
-        # Atomically increment completed_cases
+        # Atomically increment completed_cases in the same commit
         db.execute(
             update(OptimizationRun)
             .where(OptimizationRun.id == case.run_id)

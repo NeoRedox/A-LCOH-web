@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import copy
 import logging
+import time
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -214,40 +215,49 @@ class StepExecutor:
         # --- Stage 1: Power Profile ------------------------------------
         if target_step >= 1:
             logger.info("Running stage 1: Power Profile")
+            t0 = time.monotonic()
             s1_result = stage1_power_profile.run(
                 inputs.get(1, {}), csv_bytes=csv_bytes,
             )
+            logger.info("stage_timing stage=1 seconds=%.3f", time.monotonic() - t0)
             last_result = s1_result
 
         # --- Stage 2: Cell Design --------------------------------------
         if target_step >= 2:
             logger.info("Running stage 2: Cell Design")
+            t0 = time.monotonic()
             s2_result = stage2_cell_design.run(engine_path, inputs.get(2, {}))
+            logger.info("stage_timing stage=2 seconds=%.3f", time.monotonic() - t0)
             last_result = s2_result
 
         # --- Stage 3: Plant Design -------------------------------------
         if target_step >= 3:
             logger.info("Running stage 3: Plant Design")
+            t0 = time.monotonic()
             s3_result = stage3_plant_design.run(
                 inputs.get(3, {}),
                 s1_result,
                 s2_result["objects"]["electrolysis_cell_obj"],
             )
+            logger.info("stage_timing stage=3 seconds=%.3f", time.monotonic() - t0)
             last_result = s3_result
 
         # --- Stage 4: CAPEX --------------------------------------------
         if target_step >= 4:
             logger.info("Running stage 4: CAPEX")
+            t0 = time.monotonic()
             s4_result = stage4_capex.run(
                 engine_path,
                 s3_result["plant_operation_obj"],
                 s1_result["max_power_kw"],
             )
+            logger.info("stage_timing stage=4 seconds=%.3f", time.monotonic() - t0)
             last_result = s4_result
 
         # --- Stage 5: LCOH Scenario ------------------------------------
         if target_step >= 5:
             logger.info("Running stage 5: LCOH Scenario")
+            t0 = time.monotonic()
             # deepcopy plant_obj — stage 5 mutates it during degradation loop
             plant_obj_for_s5 = copy.deepcopy(s3_result["plant_operation_obj"])
             s5_result = stage5_lcoh_scenario.run(
@@ -258,6 +268,7 @@ class StepExecutor:
                 s1_result["representative_length_h"],
                 inputs.get(5, {}),
             )
+            logger.info("stage_timing stage=5 seconds=%.3f", time.monotonic() - t0)
             last_result = s5_result
 
         # --- Stage 6: Consolidation ------------------------------------

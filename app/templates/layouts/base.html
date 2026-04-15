@@ -14,6 +14,32 @@
         document.documentElement.setAttribute('data-theme', 'dark');
     }
     </script>
+    <script>
+    // ── Calicat Chart.js theme — mirrors app/calicat.mplstyle ──
+    const CALICAT_THEME = {
+      colors: {
+        c1: '#FD6231',
+        c2: '#FEA183',
+        c3: '#3D3D3D',
+        c4: '#B6B6B6',
+        grid: '#EDEDED',
+        text: '#333333',
+        axis: '#EDEDED',
+      },
+      font: {
+        family: "'Roboto', 'Inter', 'DejaVu Sans', sans-serif",
+        size: 14,
+        weight: 'normal',
+      },
+    };
+    Chart.defaults.font.family = CALICAT_THEME.font.family;
+    Chart.defaults.font.size = CALICAT_THEME.font.size;
+    Chart.defaults.color = CALICAT_THEME.colors.text;
+    Chart.defaults.plugins.legend.labels.font = { family: CALICAT_THEME.font.family, size: 14 };
+    Chart.defaults.plugins.legend.labels.color = CALICAT_THEME.colors.text;
+    Chart.defaults.scale.grid.color = CALICAT_THEME.colors.grid;
+    Chart.defaults.scale.ticks.color = CALICAT_THEME.colors.text;
+    </script>
 </head>
 <body>
 

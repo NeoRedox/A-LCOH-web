@@ -8,7 +8,7 @@ Handles four failure modes:
 
 Session-level mirrors of modes 2–3 are also covered.
 
-Cyclomatic complexity: watchdog_stuck_runs=8
+Cyclomatic complexity: watchdog_stuck_runs=7
 Algorithmic complexity: O(R) where R is the number of active optimization runs
 """
 from __future__ import annotations

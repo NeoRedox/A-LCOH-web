@@ -264,41 +264,39 @@ async def get_session_optimization_progress_partial(
 ) -> HTMLResponse:
     """Return HTML partial for session optimization progress (HTMX polling target).
 
+    Uses project_session_progress to build a SessionOptimizationProgress DTO
+    and renders the new optimization_progress_session template.
+
     Cyclomatic complexity: 3
-    Algorithmic complexity: O(N) where N is number of sub-runs
+    Algorithmic complexity: O(S) where S is number of child scenario runs
     """
-    session_run_result = await db.execute(
-        select(SessionOptimizationRun)
-        .options(selectinload(SessionOptimizationRun.best_promoted_scenario))
-        .where(SessionOptimizationRun.id == session_run_id)
+    from app.services.optimization_progress_projector import project_session_progress
+
+    # Verify the session run exists before projecting (raises 404 on missing)
+    session_run_check = await db.execute(
+        select(SessionOptimizationRun).where(
+            SessionOptimizationRun.id == session_run_id
+        )
     )
-    session_run = session_run_result.scalar_one_or_none()
+    session_run = session_run_check.scalar_one_or_none()
     if session_run is None:
         raise HTTPException(status_code=404, detail="Session optimization run not found")
 
-    sub_runs = list(
-        (
-            await db.execute(
-                select(OptimizationRun)
-                .options(selectinload(OptimizationRun.scenario))
-                .where(OptimizationRun.session_run_id == session_run_id)
-            )
-        )
-        .scalars()
-        .all()
+    # Authorization: verify ownership via any child run's scenario
+    child_user_result = await db.execute(
+        select(OptimizationRun)
+        .options(selectinload(OptimizationRun.scenario))
+        .where(OptimizationRun.session_run_id == session_run_id)
+        .limit(1)
     )
-
-    if sub_runs and sub_runs[0].scenario.user_id != user.id:
+    first_child = child_user_result.scalar_one_or_none()
+    if first_child is not None and first_child.scenario.user_id != user.id:
         raise HTTPException(status_code=403, detail="Access denied")
 
+    progress = await project_session_progress(session_run_id, db)
     return templates.TemplateResponse(
-        "components/session_optimization_progress.html",
-        {
-            "request": request,
-            "session_run": session_run,
-            "session_run_id": str(session_run_id),
-            "sub_runs": sub_runs,
-        },
+        "components/optimization_progress_session.html",
+        {"request": request, "progress": progress},
     )
 
 

@@ -1,0 +1,41 @@
+{# app/templates/components/_scenario_progress_row.html #}
+{# Renders one row of per-scenario progress in the session optimization panel.
+   Expects context variable `p` (ScenarioOptimizationProgress).
+   Cyclomatic complexity: 4  Algorithmic complexity: O(1) #}
+{% set STATE_ICONS = {
+    "completed":    "✓",
+    "failed":       "✗",
+    "cancelled":    "⏹",
+    "partial":      "⚠",
+    "executing":    "⟳",
+    "validating":   "⟳",
+    "meshing":      "⟳",
+    "selecting":    "⟳",
+    "promoting":    "⟳",
+    "dispatching":  "⟳",
+    "orchestrating":"⟳",
+    "finalizing":   "⟳",
+    "created":      "⏸"
+} %}
+<div class="scenario-progress-row mb-2" data-state="{{ p.state.value }}">
+  <div class="d-flex justify-content-between align-items-center">
+    <span>
+      <span class="me-1">{{ STATE_ICONS.get(p.state.value, "·") }}</span>
+      <strong>{{ p.scenario_name }}</strong>
+      <span class="text-muted ms-2" style="font-size:0.85rem;">{{ p.state_label }}</span>
+    </span>
+    {% if p.duration_seconds is not none %}
+      <small class="text-muted">{{ p.duration_seconds }}s</small>
+    {% elif p.eta_seconds is not none %}
+      <small class="text-muted">ETA {{ p.eta_seconds }}s</small>
+    {% endif %}
+  </div>
+  {% if p.state.value in ("executing", "meshing") and p.total_cases > 0 %}
+  <div class="progress mt-1" style="height: 6px;">
+    <div class="progress-bar" role="progressbar" style="width: {{ p.pct|int }}%"></div>
+  </div>
+  {% endif %}
+  {% if p.error_code %}
+    <small class="text-danger d-block mt-1">{{ p.error_code.value }}: {{ p.error_message or "" }}</small>
+  {% endif %}
+</div>

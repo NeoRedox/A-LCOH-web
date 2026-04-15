@@ -8,9 +8,15 @@ from app.models import Base, User, Session, Scenario, ScenarioStep, Job, Artifac
 
 
 def test_base_has_all_tables():
+    """All declared models are registered in Base.metadata.
+
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    """
     expected = {
         "users", "sessions", "scenarios", "scenario_steps", "jobs", "artifacts",
         "catalysts", "membranes", "tiers", "subscriptions", "processed_webhook_events",
+        "optimization_runs", "optimization_cases", "session_optimization_runs",
     }
     actual = set(Base.metadata.tables.keys())
     assert expected == actual

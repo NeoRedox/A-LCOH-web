@@ -19,6 +19,7 @@ services:
       - LCOH_SMTP_HOST=mailpit
       - LCOH_SMTP_PORT=1025
       - LCOH_EMAIL_FROM=noreply@calicat.io
+      - LCOH_WORKER_CONCURRENCY=8
     volumes:
       - ./app:/app/app
       - ./alembic:/app/alembic
@@ -34,7 +35,30 @@ services:
 
   lcoh-worker:
     build: .
-    command: celery -A app.worker worker --loglevel=info --concurrency=2
+    command: sh -c 'celery -A app.worker worker --loglevel=info --concurrency=${LCOH_WORKER_CONCURRENCY:-8}'
+    environment:
+      - LCOH_DATABASE_URL=postgresql+asyncpg://lcoh_user:lcoh_pass@db_postgres:5432/lcoh_db
+      - LCOH_REDIS_URL=redis://lcoh-redis:6379/0
+      - LCOH_SECRET_KEY=dev-secret-key-change-in-prod
+      - LCOH_ARTIFACTS_PATH=/data/artifacts
+      - LCOH_ENGINE_BASE_PATH=/app/base_refcode
+      - LCOH_ENGINE_DATA_PATH=/app/engine_data
+      - LCOH_WORKER_CONCURRENCY=8
+    volumes:
+      - ./app:/app/app
+      - ./alembic:/app/alembic
+      - ./tests:/app/tests
+      - ./docs/reference_code/A-LCOH-software:/app/base_refcode:ro
+      - "./Model Database Input:/app/engine_data/Model Database Input:ro"
+      - neoredox_apps_lcoh_artifacts:/data/artifacts
+    networks:
+      - neoredox_net
+    depends_on:
+      - lcoh-redis
+
+  lcoh-beat:
+    build: .
+    command: celery -A app.worker beat --loglevel=info
     environment:
       - LCOH_DATABASE_URL=postgresql+asyncpg://lcoh_user:lcoh_pass@db_postgres:5432/lcoh_db
       - LCOH_REDIS_URL=redis://lcoh-redis:6379/0
@@ -44,11 +68,6 @@ services:
       - LCOH_ENGINE_DATA_PATH=/app/engine_data
     volumes:
       - ./app:/app/app
-      - ./alembic:/app/alembic
-      - ./tests:/app/tests
-      - ./docs/reference_code/A-LCOH-software:/app/base_refcode:ro
-      - "./Model Database Input:/app/engine_data/Model Database Input:ro"
-      - neoredox_apps_lcoh_artifacts:/data/artifacts
     networks:
       - neoredox_net
     depends_on:

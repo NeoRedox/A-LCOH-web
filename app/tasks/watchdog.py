@@ -1,0 +1,212 @@
+"""Celery Beat periodic task: detect and recover stuck optimization runs.
+
+Handles three failure modes:
+  1. Crashed before mesh generation  → total_cases=0 after 10 min
+  2. Finalize task silently dropped  → all cases done, status still 'running'
+  3. Worker died mid-run             → started > 60 min ago, cases still pending
+
+Session-level mirrors of modes 2–3 are also covered.
+
+Cyclomatic complexity: watchdog_stuck_runs=7
+Algorithmic complexity: O(R) where R is the number of active optimization runs
+"""
+from __future__ import annotations
+
+import logging
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session as SASession
+
+from app.models.optimization_run import OptimizationRun
+from app.models.session_optimization import SessionOptimizationRun
+from app.tasks._sync_db import _get_sync_session
+from app.worker import celery_app
+
+logger = logging.getLogger(__name__)
+
+# Timeouts for each failure mode
+_NO_CASES_TIMEOUT_MIN: int = 10
+_RUN_TIMEOUT_MIN: int = 60
+_SESSION_TIMEOUT_MIN: int = 90
+
+
+@celery_app.task(name="watchdog_stuck_runs")
+def watchdog_stuck_runs() -> None:
+    """Scan for stuck optimization runs and recover or fail them.
+
+    Cyclomatic complexity: 7
+    Algorithmic complexity: O(R) where R is number of active runs
+    """
+    db = _get_sync_session()
+    try:
+        now = datetime.now(timezone.utc)
+        no_cases_cutoff = now - timedelta(minutes=_NO_CASES_TIMEOUT_MIN)
+        run_cutoff = now - timedelta(minutes=_RUN_TIMEOUT_MIN)
+        session_cutoff = now - timedelta(minutes=_SESSION_TIMEOUT_MIN)
+
+        _recover_zero_case_runs(db, now, no_cases_cutoff)
+        _recover_completable_runs(db)
+        _timeout_stalled_runs(db, now, run_cutoff)
+        _recover_completable_session_runs(db)
+        _timeout_stalled_session_runs(db, now, session_cutoff)
+
+    except Exception:
+        logger.exception("Watchdog task encountered an unhandled exception")
+        db.rollback()
+    finally:
+        db.close()
+
+
+def _recover_zero_case_runs(
+    db: SASession, now: datetime, cutoff: datetime,
+) -> None:
+    """Mark runs that never generated any cases (died at mesh generation).
+
+    Cyclomatic complexity: 2
+    Algorithmic complexity: O(R)
+    """
+    stuck = db.execute(
+        select(OptimizationRun).where(
+            OptimizationRun.status == "running",
+            OptimizationRun.total_cases == 0,
+            OptimizationRun.started_at < cutoff,
+        )
+    ).scalars().all()
+
+    for run in stuck:
+        logger.warning(
+            "Watchdog: run %s has total_cases=0 after %d min — marking failed",
+            run.id, _NO_CASES_TIMEOUT_MIN,
+        )
+        db.execute(
+            update(OptimizationRun)
+            .where(OptimizationRun.id == run.id)
+            .values(status="failed", completed_at=now)
+        )
+        db.commit()
+        _bump_session_counter(db, run)
+
+
+def _recover_completable_runs(db: SASession) -> None:
+    """Re-trigger finalize for runs whose cases all finished but finalize didn't run.
+
+    Cyclomatic complexity: 2
+    Algorithmic complexity: O(R)
+    """
+    stuck = db.execute(
+        select(OptimizationRun).where(
+            OptimizationRun.status == "running",
+            OptimizationRun.total_cases > 0,
+            OptimizationRun.completed_cases + OptimizationRun.failed_cases
+            >= OptimizationRun.total_cases,
+        )
+    ).scalars().all()
+
+    for run in stuck:
+        logger.warning(
+            "Watchdog: run %s all %d cases done but not finalized — retriggering",
+            run.id, run.total_cases,
+        )
+        # Import locally to avoid circular import at module load time
+        from app.tasks.finalize_optimization import finalize_optimization_run
+        finalize_optimization_run.delay(str(run.id))
+
+
+def _timeout_stalled_runs(
+    db: SASession, now: datetime, cutoff: datetime,
+) -> None:
+    """Mark runs that have been 'running' or 'finalizing' beyond the timeout.
+
+    Cyclomatic complexity: 2
+    Algorithmic complexity: O(R)
+    """
+    stuck = db.execute(
+        select(OptimizationRun).where(
+            OptimizationRun.status.in_(["running", "finalizing"]),
+            OptimizationRun.total_cases > 0,
+            OptimizationRun.completed_cases + OptimizationRun.failed_cases
+            < OptimizationRun.total_cases,
+            OptimizationRun.started_at < cutoff,
+        )
+    ).scalars().all()
+
+    for run in stuck:
+        logger.warning(
+            "Watchdog: run %s timed out after %d min (%d/%d cases done) — marking failed",
+            run.id, _RUN_TIMEOUT_MIN, run.completed_cases + run.failed_cases, run.total_cases,
+        )
+        db.execute(
+            update(OptimizationRun)
+            .where(OptimizationRun.id == run.id)
+            .values(status="failed", completed_at=now)
+        )
+        db.commit()
+        _bump_session_counter(db, run)
+
+
+def _recover_completable_session_runs(db: SASession) -> None:
+    """Re-trigger session finalize for session runs whose sub-runs all finished.
+
+    Cyclomatic complexity: 2
+    Algorithmic complexity: O(S)
+    """
+    stuck = db.execute(
+        select(SessionOptimizationRun).where(
+            SessionOptimizationRun.status == "running",
+            SessionOptimizationRun.total_runs > 0,
+            SessionOptimizationRun.runs_completed >= SessionOptimizationRun.total_runs,
+        )
+    ).scalars().all()
+
+    for sr in stuck:
+        logger.warning(
+            "Watchdog: session run %s all %d sub-runs done but not finalized — retriggering",
+            sr.id, sr.total_runs,
+        )
+        from app.tasks.finalize_optimization import finalize_session_optimization_run
+        finalize_session_optimization_run.delay(str(sr.id))
+
+
+def _timeout_stalled_session_runs(
+    db: SASession, now: datetime, cutoff: datetime,
+) -> None:
+    """Mark session runs that have exceeded the session timeout.
+
+    Cyclomatic complexity: 2
+    Algorithmic complexity: O(S)
+    """
+    stuck = db.execute(
+        select(SessionOptimizationRun).where(
+            SessionOptimizationRun.status.in_(["running", "finalizing"]),
+            SessionOptimizationRun.started_at < cutoff,
+        )
+    ).scalars().all()
+
+    for sr in stuck:
+        logger.warning(
+            "Watchdog: session run %s timed out after %d min — marking failed",
+            sr.id, _SESSION_TIMEOUT_MIN,
+        )
+        db.execute(
+            update(SessionOptimizationRun)
+            .where(SessionOptimizationRun.id == sr.id)
+            .values(status="failed", completed_at=now)
+        )
+        db.commit()
+
+
+def _bump_session_counter(db: SASession, run: OptimizationRun) -> None:
+    """Increment session run counter if this run belongs to a session.
+
+    Cyclomatic complexity: 2
+    Algorithmic complexity: O(1)
+    """
+    if run.session_run_id is None:
+        return
+    db.execute(
+        update(SessionOptimizationRun)
+        .where(SessionOptimizationRun.id == run.session_run_id)
+        .values(runs_completed=SessionOptimizationRun.runs_completed + 1)
+    )
+    db.commit()

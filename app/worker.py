@@ -34,6 +34,12 @@ celery_app.conf.update(
     task_track_started=True,
     task_acks_late=True,
     worker_prefetch_multiplier=1,
+    beat_schedule={
+        "watchdog-stuck-runs-every-5-min": {
+            "task": "watchdog_stuck_runs",
+            "schedule": 300.0,  # every 5 minutes
+        },
+    },
 )
 
 celery_app.autodiscover_tasks(["app.tasks"])

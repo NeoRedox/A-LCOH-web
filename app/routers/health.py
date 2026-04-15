@@ -19,7 +19,7 @@ from app.db import get_db
 from app.models.optimization_run import OptimizationCase, OptimizationRun
 from app.services import metrics_service
 
-router = APIRouter()
+router = APIRouter(tags=["health"])
 
 
 @router.get("/health/optimization")
@@ -44,7 +44,7 @@ async def optimization_health(
         .select_from(OptimizationRun)
         .where(OptimizationRun.status.in_(active_statuses))
     )
-    active_runs: int = active_runs_result.scalar_one()
+    active_runs: int = active_runs_result.scalar() or 0
 
     # 2. Pending cases: cases not yet dispatched to a worker
     pending_cases_result = await db.execute(
@@ -52,7 +52,7 @@ async def optimization_health(
         .select_from(OptimizationCase)
         .where(OptimizationCase.status == "pending")
     )
-    pending_cases: int = pending_cases_result.scalar_one()
+    pending_cases: int = pending_cases_result.scalar() or 0
 
     # 3. Failed runs in the last hour
     failed_runs_result = await db.execute(
@@ -63,7 +63,7 @@ async def optimization_health(
             OptimizationRun.completed_at >= one_hour_ago,
         )
     )
-    failed_runs_last_hour: int = failed_runs_result.scalar_one()
+    failed_runs_last_hour: int = failed_runs_result.scalar() or 0
 
     avg_case_seconds: float = metrics_service.get_avg_case_seconds()
     worker_concurrency: int = get_settings().worker_concurrency

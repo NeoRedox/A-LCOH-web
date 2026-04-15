@@ -143,6 +143,46 @@ class Settings:
             os.environ.get("LCOH_WARN_CASES_THRESHOLD", "500")
         )
     )
+    opt_timeout_validating_s: int = field(
+        default_factory=lambda: int(
+            os.environ.get("LCOH_OPT_TIMEOUT_VALIDATING", "30")
+        )
+    )
+    opt_timeout_meshing_s: int = field(
+        default_factory=lambda: int(
+            os.environ.get("LCOH_OPT_TIMEOUT_MESHING", "60")
+        )
+    )
+    opt_timeout_executing_s: int = field(
+        default_factory=lambda: int(
+            os.environ.get("LCOH_OPT_TIMEOUT_EXECUTING", "900")
+        )
+    )
+    opt_timeout_selecting_s: int = field(
+        default_factory=lambda: int(
+            os.environ.get("LCOH_OPT_TIMEOUT_SELECTING", "30")
+        )
+    )
+    opt_timeout_promoting_s: int = field(
+        default_factory=lambda: int(
+            os.environ.get("LCOH_OPT_TIMEOUT_PROMOTING", "60")
+        )
+    )
+    opt_timeout_dispatching_s: int = field(
+        default_factory=lambda: int(
+            os.environ.get("LCOH_OPT_TIMEOUT_DISPATCHING", "120")
+        )
+    )
+    opt_timeout_orchestrating_s: int = field(
+        default_factory=lambda: int(
+            os.environ.get("LCOH_OPT_TIMEOUT_ORCHESTRATING", "1800")
+        )
+    )
+    opt_timeout_finalizing_s: int = field(
+        default_factory=lambda: int(
+            os.environ.get("LCOH_OPT_TIMEOUT_FINALIZING", "120")
+        )
+    )
 
 
 def get_settings() -> Settings:

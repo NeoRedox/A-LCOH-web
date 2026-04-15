@@ -1,6 +1,6 @@
 """Celery Beat periodic task: detect and recover stuck optimization runs.
 
-Handles four failure modes:
+Handles four legacy failure modes:
   1. Crashed before mesh generation  → total_cases=0 after 10 min
   2. Finalize task silently dropped  → all cases done, status still 'running'
   3. Worker died mid-run             → started > 60 min ago, cases still pending
@@ -8,7 +8,11 @@ Handles four failure modes:
 
 Session-level mirrors of modes 2–3 are also covered.
 
-Cyclomatic complexity: watchdog_stuck_runs=7
+Additionally handles FSM-state per-state timeouts (mode 5):
+  5. Run or session run stuck in a specific FSM state longer than its
+     configured timeout → marked STATE_TIMEOUT via StateMachine.fail().
+
+Cyclomatic complexity: watchdog_stuck_runs=8
 Algorithmic complexity: O(R) where R is the number of active optimization runs
 """
 from __future__ import annotations
@@ -37,7 +41,7 @@ _ORPHAN_CUTOFF_MIN: int = 5
 def watchdog_stuck_runs() -> None:
     """Scan for stuck optimization runs and recover or fail them.
 
-    Cyclomatic complexity: 7
+    Cyclomatic complexity: 8
     Algorithmic complexity: O(R) where R is number of active runs
     """
     db = _get_sync_session()
@@ -48,6 +52,8 @@ def watchdog_stuck_runs() -> None:
         session_cutoff = now - timedelta(minutes=_SESSION_TIMEOUT_MIN)
         orphan_cutoff = now - timedelta(minutes=_ORPHAN_CUTOFF_MIN)
 
+        _timeout_fsm_state_runs(db, now)
+        _timeout_fsm_state_session_runs(db, now)
         _recover_zero_case_runs(db, now, no_cases_cutoff)
         _recover_completable_runs(db)
         _timeout_stalled_runs(db, now, run_cutoff)
@@ -60,6 +66,109 @@ def watchdog_stuck_runs() -> None:
         db.rollback()
     finally:
         db.close()
+
+
+def _timeout_fsm_state_runs(db: SASession, now: datetime) -> None:
+    """Mark OptimizationRun rows that exceeded their per-state FSM timeout.
+
+    Uses state_entered_at column added by the guardrails migration.
+    Falls back gracefully for rows where state_entered_at is NULL.
+
+    # Cyclomatic complexity: 3
+    # Algorithmic complexity: O(R)
+    """
+    import asyncio
+
+    from app.config import get_settings
+    from app.models.enums import OptimizationErrorCode, OptimizationState
+    from app.services.optimization_state_machine import StateMachine
+
+    settings = get_settings()
+    STATE_TIMEOUTS: dict[str, int] = {
+        "validating": settings.opt_timeout_validating_s,
+        "meshing":    settings.opt_timeout_meshing_s,
+        "executing":  settings.opt_timeout_executing_s,
+        "selecting":  settings.opt_timeout_selecting_s,
+        "promoting":  settings.opt_timeout_promoting_s,
+    }
+
+    sm = StateMachine()
+
+    for state_str, timeout_s in STATE_TIMEOUTS.items():
+        cutoff = now - timedelta(seconds=timeout_s)
+        stuck = db.execute(
+            select(OptimizationRun).where(
+                OptimizationRun.status == state_str,
+                OptimizationRun.state_entered_at.isnot(None),
+                OptimizationRun.state_entered_at < cutoff,
+            )
+        ).scalars().all()
+
+        for run in stuck:
+            logger.warning(
+                "Watchdog: run %s stuck in state '%s' for > %ds — marking STATE_TIMEOUT",
+                run.id, state_str, timeout_s,
+            )
+            try:
+                asyncio.run(sm.fail(
+                    run.id,
+                    from_state=OptimizationState(state_str),
+                    error_code=OptimizationErrorCode.STATE_TIMEOUT,
+                    details={"state": state_str, "timeout_seconds": timeout_s},
+                ))
+            except Exception:
+                logger.exception("Failed to fail run %s via SM", run.id)
+
+
+def _timeout_fsm_state_session_runs(db: SASession, now: datetime) -> None:
+    """Mark SessionOptimizationRun rows that exceeded their per-state FSM timeout.
+
+    Uses state_entered_at column added by the guardrails migration.
+    Falls back gracefully for rows where state_entered_at is NULL.
+
+    # Cyclomatic complexity: 3
+    # Algorithmic complexity: O(S)
+    """
+    import asyncio
+
+    from app.config import get_settings
+    from app.models.enums import OptimizationErrorCode, OptimizationState
+    from app.services.optimization_state_machine import StateMachine
+
+    settings = get_settings()
+    STATE_TIMEOUTS: dict[str, int] = {
+        "dispatching":   settings.opt_timeout_dispatching_s,
+        "orchestrating": settings.opt_timeout_orchestrating_s,
+        "finalizing":    settings.opt_timeout_finalizing_s,
+    }
+
+    sm = StateMachine()
+
+    for state_str, timeout_s in STATE_TIMEOUTS.items():
+        cutoff = now - timedelta(seconds=timeout_s)
+        stuck = db.execute(
+            select(SessionOptimizationRun).where(
+                SessionOptimizationRun.status == state_str,
+                SessionOptimizationRun.state_entered_at.isnot(None),
+                SessionOptimizationRun.state_entered_at < cutoff,
+            )
+        ).scalars().all()
+
+        for sr in stuck:
+            logger.warning(
+                "Watchdog: session run %s stuck in state '%s' for > %ds — marking STATE_TIMEOUT",
+                sr.id, state_str, timeout_s,
+            )
+            try:
+                asyncio.run(sm.fail(
+                    sr.id,
+                    from_state=OptimizationState(state_str),
+                    error_code=OptimizationErrorCode.STATE_TIMEOUT,
+                    details={"state": state_str, "timeout_seconds": timeout_s},
+                    is_session_run=True,
+                ))
+            except Exception:
+                logger.exception("Failed to fail session run %s via SM", sr.id)
 
 
 def _recover_zero_case_runs(

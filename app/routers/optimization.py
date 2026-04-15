@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.config import get_settings
 from app.db import get_db
 from app.dependencies.auth import get_current_user
 from app.dependencies.billing import require_tier
@@ -90,6 +91,13 @@ async def start_scenario_optimization(
     geometry_points = mesh_gen.generate(baseline, max_power_kw, config)
     mesh_points = mesh_gen.expand_full_mesh(
         config.membrane_candidates, config.pressure_range_bar, geometry_points,
+    )
+
+    settings = get_settings()
+    _check_cases_cap(
+        total_cases=len(mesh_points),
+        hard_cap=settings.max_cases_per_scenario,
+        redirect_path=f"/scenarios/{scenario_id}",
     )
 
     run, cases = await create_optimization_run(
@@ -311,6 +319,21 @@ async def start_session_optimization(
         modular_stack_unit=body.modular_stack_unit,
     )
 
+    settings = get_settings()
+    # Quick cap check using config params before any DB writes
+    # Each scenario generates M * P * G cases
+    estimated_per_scenario = (
+        len(config.membrane_candidates)
+        * len(config.pressure_range_bar)
+        * config.mesh_points
+    )
+    estimated_total = estimated_per_scenario * len(scenarios)
+    _check_cases_cap(
+        total_cases=estimated_total,
+        hard_cap=settings.max_cases_per_session,
+        redirect_path=f"/sessions/{session_id}",
+    )
+
     session_run = await create_session_optimization_run(
         db=db, session_id=session_id, config=config, scenario_count=len(scenarios),
     )
@@ -370,6 +393,29 @@ async def start_session_optimization(
     return SessionOptimizationStartResponse(
         session_run_id=str(session_run.id), runs=runs_info,
     )
+
+
+def _check_cases_cap(
+    *, total_cases: int, hard_cap: int, redirect_path: str,
+) -> None:
+    """Raise HTTPException(422) if total_cases exceeds the hard cap.
+
+    Called before DB inserts so no orphaned rows are created.
+    `redirect_path` is included in the detail for front-end navigation hints.
+
+    Cyclomatic complexity: 2
+    Algorithmic complexity: O(1)
+    """
+    if total_cases > hard_cap:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "too_many_cases",
+                "total": total_cases,
+                "max": hard_cap,
+                "redirect_path": redirect_path,
+            },
+        )
 
 
 async def _load_completed_scenario(

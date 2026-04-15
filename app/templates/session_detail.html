@@ -185,6 +185,19 @@
                     <i class="bi bi-info-circle me-1"></i>
                     <strong>{{ completed_scenarios | length }}</strong> scenarios with Step 5 completed will be optimized.
                 </div>
+                {% if max_scenarios and completed_scenarios | length > max_scenarios %}
+                <div class="alert alert-warning py-2 mb-3" style="font-size:0.85rem;">
+                  <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                  Your <strong>{{ tier_slug }}</strong> plan allows up to <strong>{{ max_scenarios }}</strong> scenarios per optimization —
+                  only the first {{ max_scenarios }} completed scenarios will be used.
+                  <a href="/account" style="color:var(--cc-primary);">Upgrade</a> for more.
+                </div>
+                {% elif max_scenarios %}
+                <div class="alert alert-secondary py-2 mb-3" style="font-size:0.85rem;">
+                  <i class="bi bi-info-circle me-1"></i>
+                  Your <strong>{{ tier_slug }}</strong> plan allows up to <strong>{{ max_scenarios }}</strong> scenarios per optimization.
+                </div>
+                {% endif %}
                 <form id="session-optimization-config-form" novalidate>
 
                     {# Objective #}

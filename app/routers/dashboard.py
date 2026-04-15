@@ -120,6 +120,16 @@ async def session_detail(
     )
     active_session_run = active_session_run_result.scalar_one_or_none()
 
+    # Tier cap: expose max_scenarios and tier_slug for the session optimization modal hint.
+    # Cyclomatic complexity: 2  Algorithmic complexity: O(1)
+    active_tier = await get_user_active_tier(db, user.id)
+    max_scenarios = (
+        active_tier.max_scenarios
+        if active_tier is not None and active_tier.max_scenarios is not None
+        else None
+    )
+    tier_slug = active_tier.slug if active_tier is not None else "free"
+
     return templates.TemplateResponse(
         "session_detail.html",
         {
@@ -128,6 +138,8 @@ async def session_detail(
             "session": session_obj,
             "scenarios": scenarios,
             "active_session_run": active_session_run,
+            "max_scenarios": max_scenarios,
+            "tier_slug": tier_slug,
         },
     )
 

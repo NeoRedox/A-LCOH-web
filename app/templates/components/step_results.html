@@ -57,32 +57,71 @@
     <div class="card-header">{% if step_number == 4 %}Preset Calculations{% else %}Results{% endif %}</div>
     <div class="card-body">
         {% if step_number == 4 %}
-        {# --- Step 4 CAPEX: transposed horizontal table --- #}
+        {# --- Step 4 CAPEX: two reference-notebook tables --- #}
         {% set s4 = step.output_summary %}
-        <div class="table-responsive">
-        <table class="table table-sm table-bordered mb-0 text-center">
+
+        {# Table 1: Installed CAPEX #}
+        <p class="mb-1 fw-semibold small text-muted">Installed CAPEX</p>
+        <div class="table-responsive mb-3">
+        <table class="table table-sm table-bordered mb-0">
             <thead class="table-light">
                 <tr>
-                    <th>Plant Capacity</th>
-                    <th>Total CAPEX</th>
-                    <th>CAPEX/kW</th>
-                    <th>Stack Cost</th>
-                    <th>Stack/kW</th>
-                    <th>MEA Upfront/cm²</th>
-                    <th>MEA Replace/cm²</th>
-                    <th>O&M/year</th>
+                    <th></th>
+                    <th class="text-end">Costs per plant capacity ($USD/kW)</th>
+                    <th class="text-end">Costs ($USD)</th>
                 </tr>
             </thead>
             <tbody>
                 <tr>
-                    <td>{{ "{:,.0f}".format(s4.get('Plant_capacity_kW', 0)) }} (kW)</td>
-                    <td>{{ "{:,.0f}".format(s4.get('Electrolyzer_total_CAPEX_USD', 0)) }} ($USD)</td>
-                    <td>{{ "{:,.0f}".format(s4.get('Installed_CAPEX_per_kW_USD', 0)) }} ($USD/kW)</td>
-                    <td>{{ "{:,.0f}".format(s4.get('Complete_stack_cost_USD', 0)) }} ($USD)</td>
-                    <td>{{ "{:,.0f}".format(s4.get('Complete_stack_cost_per_kW_USD', 0)) }} ($USD/kW)</td>
-                    <td>{{ "{:,.4f}".format(s4.get('MEA_upfront_cost_per_cm2_USD', 0)) }} ($USD/cm²)</td>
-                    <td>{{ "{:,.4f}".format(s4.get('MEA_replacement_cost_per_cm2_USD', 0)) }} ($USD/cm²)</td>
-                    <td>{{ "{:,.0f}".format(s4.get('O_and_M_cost_per_year_USD', 0)) }} ($USD/year)</td>
+                    <td>Electrolyzer cost</td>
+                    <td class="text-end">{{ "{:,.0f}".format(s4.get('Installed_CAPEX_per_kW_USD', 0)) }}</td>
+                    <td class="text-end">{{ "{:,.0f}".format(s4.get('Electrolyzer_total_CAPEX_USD', 0)) }}</td>
+                </tr>
+                <tr class="table-light fw-semibold">
+                    <td>Project level</td>
+                    <td class="text-end">{{ "{:,.0f}".format(s4.get('Installed_CAPEX_per_kW_USD', 0)) }}</td>
+                    <td class="text-end">{{ "{:,.0f}".format(s4.get('Electrolyzer_total_CAPEX_USD', 0)) }}</td>
+                </tr>
+            </tbody>
+        </table>
+        </div>
+
+        {# Table 2: MEA & catalyst breakdown #}
+        <p class="mb-1 fw-semibold small text-muted">MEA Materials & Catalyst</p>
+        <div class="table-responsive">
+        <table class="table table-sm table-bordered mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th></th>
+                    <th class="text-end">Up front cost of MEA materials ($USD)</th>
+                    <th class="text-end">Stack replacement costs ($USD)</th>
+                    <th class="text-end">Amount of anode catalyst (g)</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>Per cm²</td>
+                    <td class="text-end">{{ "{:,.4f}".format(s4.get('MEA_upfront_per_cm2', 0)) }}</td>
+                    <td class="text-end">{{ "{:,.4f}".format(s4.get('MEA_replacement_per_cm2', 0)) }}</td>
+                    <td class="text-end">{{ "{:,.4f}".format(s4.get('catalyst_per_cm2_g', 0)) }}</td>
+                </tr>
+                <tr>
+                    <td>Per kW</td>
+                    <td class="text-end">{{ "{:,.2f}".format(s4.get('MEA_upfront_per_kW', 0)) }}</td>
+                    <td class="text-end">{{ "{:,.2f}".format(s4.get('MEA_replacement_per_kW', 0)) }}</td>
+                    <td class="text-end">{{ "{:,.4f}".format(s4.get('catalyst_per_kW_g', 0)) }}</td>
+                </tr>
+                <tr>
+                    <td>Per Stack</td>
+                    <td class="text-end">{{ "{:,.0f}".format(s4.get('MEA_upfront_per_stack', 0)) }}</td>
+                    <td class="text-end">{{ "{:,.0f}".format(s4.get('MEA_replacement_per_stack', 0)) }}</td>
+                    <td class="text-end">{{ "{:,.2f}".format(s4.get('catalyst_per_stack_g', 0)) }}</td>
+                </tr>
+                <tr class="table-light fw-semibold">
+                    <td>Plant level</td>
+                    <td class="text-end">{{ "{:,.0f}".format(s4.get('MEA_upfront_plant', 0)) }}</td>
+                    <td class="text-end">{{ "{:,.0f}".format(s4.get('MEA_replacement_plant', 0)) }}</td>
+                    <td class="text-end">{{ "{:,.2f}".format(s4.get('catalyst_total_g', 0)) }}</td>
                 </tr>
             </tbody>
         </table>

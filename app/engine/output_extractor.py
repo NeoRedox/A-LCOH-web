@@ -377,41 +377,48 @@ def _extract_step4(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes
     """Extract step 4 (CAPEX) output.
 
     All data is small enough to live entirely in the summary.
-    Adds flattened scalar KPIs at the top level so step_results.html can
-    render them (it filters out nested dicts).
+    Flattens scalar KPIs so the template can render the two-table layout
+    matching the reference notebook output.
     Cyclomatic complexity: 1
     Algorithmic complexity: O(S) where S is the size of the raw dictionary
     """
     summary: dict[str, Any] = dict(raw)
 
-    # Flatten key scalar KPIs for the results table
     installed = raw.get("Plant_installed_cost", {})
     mea_up = raw.get("MEA_upfront_costs", {})
     mea_repl = raw.get("MEA_replacement_costs", {})
     stack_ref = raw.get("Stack_cost_reference", {})
     om = raw.get("Operation_and_maintenance_cost", {})
+    cat = raw.get("catalyst_breakdown", {})
 
-    summary["Electrolyzer_total_CAPEX_USD"] = float(
-        installed.get("Electrolyzer_total_capex", 0)
-    )
-    summary["Installed_CAPEX_per_kW_USD"] = float(
-        installed.get("Installed_Electrolyzer_CAPEX_cost_kW", 0)
-    )
-    summary["Plant_capacity_kW"] = float(
-        installed.get("Plant_capacity_kW", 0)
-    )
-    summary["MEA_upfront_cost_per_cm2_USD"] = float(
-        mea_up.get("MEA_upfront_cost_per_cm2", 0)
-    )
-    summary["MEA_replacement_cost_per_cm2_USD"] = float(
-        mea_repl.get("MEA_replacement_cost_per_cm2", 0)
-    )
-    summary["Complete_stack_cost_USD"] = float(
-        stack_ref.get("complete_stack_cost", 0)
-    )
-    summary["Complete_stack_cost_per_kW_USD"] = float(
-        stack_ref.get("complete_stack_cost_per_kW", 0)
-    )
+    # Table 1: Plant installed cost
+    summary["Electrolyzer_total_CAPEX_USD"] = float(installed.get("Electrolyzer_total_capex", 0))
+    summary["Installed_CAPEX_per_kW_USD"] = float(installed.get("Installed_Electrolyzer_CAPEX_cost_kW", 0))
+    summary["Plant_capacity_kW"] = float(installed.get("Plant_capacity_kW", 0))
+
+    # Table 2: MEA upfront (per cm², kW, stack, plant)
+    summary["MEA_upfront_per_cm2"] = float(mea_up.get("MEA_upfront_cost_per_cm2", 0))
+    summary["MEA_upfront_per_kW"] = float(mea_up.get("MEA_upfront_cost_per_kW", 0))
+    summary["MEA_upfront_per_stack"] = float(mea_up.get("MEA_upfront_cost_per_stack", 0))
+    summary["MEA_upfront_plant"] = float(mea_up.get("MEA_upfront_cost_in_plant", 0))
+
+    # Table 2: MEA replacement (per cm², kW, stack, plant)
+    summary["MEA_replacement_per_cm2"] = float(mea_repl.get("MEA_replacement_cost_per_cm2", 0))
+    summary["MEA_replacement_per_kW"] = float(mea_repl.get("MEA_replacement_cost_per_kW", 0))
+    summary["MEA_replacement_per_stack"] = float(mea_repl.get("MEA_replacement_cost_per_stack", 0))
+    summary["MEA_replacement_plant"] = float(mea_repl.get("MEA_replacement_cost", 0))
+
+    # Table 2: Catalyst amounts (g)
+    summary["catalyst_per_cm2_g"] = float(cat.get("catalyst_per_cm2_g", 0))
+    summary["catalyst_per_kW_g"] = float(cat.get("catalyst_per_kW_g", 0))
+    summary["catalyst_per_stack_g"] = float(cat.get("catalyst_per_stack_g", 0))
+    summary["catalyst_total_g"] = float(cat.get("catalyst_total_g", 0))
+
+    # Legacy keys kept for chart compatibility
+    summary["MEA_upfront_cost_per_cm2_USD"] = summary["MEA_upfront_per_cm2"]
+    summary["MEA_replacement_cost_per_cm2_USD"] = summary["MEA_replacement_per_cm2"]
+    summary["Complete_stack_cost_USD"] = float(stack_ref.get("complete_stack_cost", 0))
+    summary["Complete_stack_cost_per_kW_USD"] = float(stack_ref.get("complete_stack_cost_per_kW", 0))
     summary["O_and_M_cost_per_year_USD"] = float(
         om.get("Operation_and_maintenance_cost_USD_per_year", 0)
     )

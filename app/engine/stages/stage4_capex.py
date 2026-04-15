@@ -182,16 +182,36 @@ def run(
     om_per_kw = float(30 * (plant_max_capacity_input_kw / 10) ** (-0.05))
     om_cost_per_year = om_per_kw * plant_max_capacity_input_kw
 
+    # Catalyst mass breakdown (initial_loading in mg/cm², convert to g)
+    catalyst_per_cm2_g = round(initial_loading / 1000, 4)
+    catalyst_per_stack_g = round(catalyst_per_cm2_g * area_of_electrode * n_cells_per_stack, 2)
+    catalyst_total_g = round(catalyst_per_cm2_g * total_electrode_area, 2)
+    catalyst_per_kW_g = round(catalyst_total_g / plant_max_capacity_input_kw, 4)
+
+    # MEA per-kW costs
+    upfront_per_kw = round(upfront_in_plant / plant_max_capacity_input_kw, 2)
+    replacement_per_kw = round(replacement_in_plant / plant_max_capacity_input_kw, 2)
+
     return {
         "MEA_upfront_costs": {
             "MEA_upfront_cost_per_cm2": upfront_per_cm2,
+            "MEA_upfront_cost_per_kW": upfront_per_kw,
+            "MEA_upfront_cost_per_stack": upfront_per_stack,
             "total_electrode_area": total_electrode_area,
             "MEA_upfront_cost_in_plant": upfront_in_plant,
         },
         "MEA_replacement_costs": {
             "MEA_replacement_cost_per_cm2": replacement_per_cm2,
+            "MEA_replacement_cost_per_kW": replacement_per_kw,
+            "MEA_replacement_cost_per_stack": replacement_per_stack,
             "total_electrode_area": total_electrode_area,
             "MEA_replacement_cost": replacement_in_plant,
+        },
+        "catalyst_breakdown": {
+            "catalyst_per_cm2_g": catalyst_per_cm2_g,
+            "catalyst_per_kW_g": catalyst_per_kW_g,
+            "catalyst_per_stack_g": catalyst_per_stack_g,
+            "catalyst_total_g": catalyst_total_g,
         },
         "Stack_cost_reference": {
             "complete_stack_cost_per_kW": complete_stack_cost_per_kw,

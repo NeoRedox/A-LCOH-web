@@ -71,7 +71,7 @@ async def scenario_estimate(
     settings = get_settings()
     m, p, g = _parse_form_lists(membrane_candidates, pressure_range_bar, mesh_points)
     try:
-        total = estimate_mesh_cases(membranes=m, pressures=p, mesh_points=g)
+        total = estimate_mesh_cases(membranes=m, pressures=p, mesh_points=g) if m > 0 and p > 0 and g > 0 else 0
     except ValueError:
         total = 0
     duration_s = (
@@ -100,7 +100,7 @@ async def scenario_estimate(
             "request": request,
             "scope": "scenario",
             "total": total,
-            "duration_human": format_duration_human(duration_s) if duration_s > 0 else "<1 min",
+            "duration_human": format_duration_human(duration_s),
             "duration_s": duration_s,
             "classification": cls,
             "warn": settings.warn_cases_threshold,
@@ -180,7 +180,7 @@ async def session_estimate(
             "total": total,
             "per_scenario": per_scenario,
             "n_scenarios": n_scenarios,
-            "duration_human": format_duration_human(duration_s) if duration_s > 0 else "<1 min",
+            "duration_human": format_duration_human(duration_s),
             "duration_s": duration_s,
             "classification": cls,
             "warn": settings.warn_cases_threshold,

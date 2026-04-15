@@ -142,7 +142,9 @@
                     x: { title: { display: true, text: 'Hour of the day (h)' }, grid: { display: false } },
                     y: { position: 'left', title: { display: true, text: 'Current density (A/cm\u00B2)' }, beginAtZero: true },
                     yPrice: { type: 'linear', position: 'right',
-                              title: { display: true, text: 'Price of Electricity ($USD/kWh)' },
+                              title: { display: true, text: 'Price of Electricity ($USD/kWh)',
+                                       color: CALICAT_THEME.colors.c2 },
+                              ticks: { color: CALICAT_THEME.colors.c2 },
                               grid: { drawOnChartArea: false }, min: 0, max: 0.2 }
                 }
             }
@@ -331,7 +333,9 @@
                          beginAtZero: true,
                          stacked: true },
                     yH2: { type: 'linear', position: 'right',
-                           title: { display: true, text: 'Accumulated H\u2082 production (kg of H\u2082/day)' },
+                           title: { display: true, text: 'Accumulated H\u2082 production (kg of H\u2082/day)',
+                                    color: CALICAT_THEME.colors.c3 },
+                           ticks: { color: CALICAT_THEME.colors.c3 },
                            grid: { drawOnChartArea: false }, beginAtZero: true }
                 }
             }
@@ -460,7 +464,11 @@
                 scales: {
                     x: { title: { display: true, text: 'Current Density (A/cm\u00B2)' } },
                     y: { type: 'linear', position: 'left', title: { display: true, text: 'H\u2082 in O\u2082 (%)' }, beginAtZero: true },
-                    yFlux: { type: 'linear', position: 'right', title: { display: true, text: 'Flux (mmol/m\u00B2/s)' }, grid: { drawOnChartArea: false } }
+                    yFlux: { type: 'linear', position: 'right',
+                             title: { display: true, text: 'Flux (mmol/m\u00B2/s)',
+                                      color: CALICAT_THEME.colors.c3 },
+                             ticks: { color: CALICAT_THEME.colors.c3 },
+                             grid: { drawOnChartArea: false } }
                 }
             }
         });
@@ -655,8 +663,15 @@
                 maintainAspectRatio: false,
                 scales: {
                     x: { title: { display: true, text: 'Operating hours (kh)' } },
-                    y: { type: 'linear', position: 'left', title: { display: true, text: 'Loading (mg/cm\u00B2)' } },
-                    y1: { type: 'linear', position: 'right', title: { display: true, text: 'Membrane thickness (\u03BCm)' }, grid: { drawOnChartArea: false }, max: 300 }
+                    y: { type: 'linear', position: 'left',
+                         title: { display: true, text: 'Loading (mg/cm\u00B2)',
+                                  color: CALICAT_THEME.colors.c1 },
+                         ticks: { color: CALICAT_THEME.colors.c1 } },
+                    y1: { type: 'linear', position: 'right',
+                          title: { display: true, text: 'Membrane thickness (\u03BCm)',
+                                   color: CALICAT_THEME.colors.c3 },
+                          ticks: { color: CALICAT_THEME.colors.c3 },
+                          grid: { drawOnChartArea: false }, max: 300 }
                 }
             }
         });
@@ -711,8 +726,15 @@
                 maintainAspectRatio: false,
                 scales: {
                     x: { title: { display: true, text: 'Operating hours (kh)' } },
-                    y: { type: 'linear', position: 'left', title: { display: true, text: 'H\u2082 crossover flux (mmol/m\u00B2/s)' } },
-                    y1: { type: 'linear', position: 'right', title: { display: true, text: 'Membrane thickness (\u03BCm)' }, grid: { drawOnChartArea: false }, max: 200 }
+                    y: { type: 'linear', position: 'left',
+                         title: { display: true, text: 'H\u2082 crossover flux (mmol/m\u00B2/s)',
+                                  color: CALICAT_THEME.colors.c1 },
+                         ticks: { color: CALICAT_THEME.colors.c1 } },
+                    y1: { type: 'linear', position: 'right',
+                          title: { display: true, text: 'Membrane thickness (\u03BCm)',
+                                   color: CALICAT_THEME.colors.c3 },
+                          ticks: { color: CALICAT_THEME.colors.c3 },
+                          grid: { drawOnChartArea: false }, max: 200 }
                 }
             }
         });
@@ -771,7 +793,9 @@
                 scales: {
                     x: { title: { display: true, text: 'Operating hours (kh)' } },
                     y: { type: 'linear', position: 'left',
-                         title: { display: true, text: 'Voltage drift (\u03BCV/h)' },
+                         title: { display: true, text: 'Voltage drift (\u03BCV/h)',
+                                  color: CALICAT_THEME.colors.c1 },
+                         ticks: { color: CALICAT_THEME.colors.c1 },
                          min: 0, max: 40 },
                     yE: { type: 'linear', position: 'right',
                           title: { display: true, text: 'Energy consumption per kg of H\u2082 (kWh/kg)',
@@ -1010,8 +1034,16 @@
                 plugins: { legend: { display: true, position: 'top', labels: { font: { size: CALICAT_THEME.font.size } } } },
                 scales: {
                     x: { title: { display: true, text: 'Project Year' } },
-                    y: { type: 'linear', position: 'left', title: { display: true, text: 'Hydrogen production (Ton/year)' }, beginAtZero: true },
-                    y1: { type: 'linear', position: 'right', title: { display: true, text: 'Opex ($/kg)' }, grid: { drawOnChartArea: false }, beginAtZero: true }
+                    y: { type: 'linear', position: 'left',
+                         title: { display: true, text: 'Hydrogen production (Ton/year)',
+                                  color: CALICAT_THEME.colors.c4 },
+                         ticks: { color: CALICAT_THEME.colors.c4 },
+                         beginAtZero: true },
+                    y1: { type: 'linear', position: 'right',
+                          title: { display: true, text: 'Opex ($/kg)',
+                                   color: CALICAT_THEME.colors.c1 },
+                          ticks: { color: CALICAT_THEME.colors.c1 },
+                          grid: { drawOnChartArea: false }, beginAtZero: true }
                 }
             }
         });

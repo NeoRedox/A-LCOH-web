@@ -34,6 +34,9 @@ class Scenario(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(Text, server_default="draft", nullable=False)
     current_step: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
+    deleted_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True,
+    )
     method_version: Mapped[str] = mapped_column(Text, server_default="1.0.0", nullable=False)
     # TODO 2026-03-10: Populate when running steps for reproducibility tracking
     engine_version_hash: Mapped[Optional[str]] = mapped_column(Text, nullable=True)

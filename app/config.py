@@ -118,6 +118,31 @@ class Settings:
             "LCOH_EMAIL_FROM", "noreply@calicat.io"
         )
     )
+    worker_concurrency: int = field(
+        default_factory=lambda: int(
+            os.environ.get("LCOH_WORKER_CONCURRENCY", "8")
+        )
+    )
+    avg_case_seconds: float = field(
+        default_factory=lambda: float(
+            os.environ.get("LCOH_AVG_CASE_SECONDS", "13.0")
+        )
+    )
+    max_cases_per_scenario: int = field(
+        default_factory=lambda: int(
+            os.environ.get("LCOH_MAX_CASES_PER_SCENARIO", "1000")
+        )
+    )
+    max_cases_per_session: int = field(
+        default_factory=lambda: int(
+            os.environ.get("LCOH_MAX_CASES_PER_SESSION", "3000")
+        )
+    )
+    warn_cases_threshold: int = field(
+        default_factory=lambda: int(
+            os.environ.get("LCOH_WARN_CASES_THRESHOLD", "500")
+        )
+    )
 
 
 def get_settings() -> Settings:

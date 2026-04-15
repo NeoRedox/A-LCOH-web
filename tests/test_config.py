@@ -1,0 +1,32 @@
+"""Config tests — performance & cap settings."""
+from __future__ import annotations
+
+from app.config import Settings
+
+
+def test_settings_reads_performance_env_vars(monkeypatch):
+    """avg_case_seconds, worker_concurrency, and caps read from env."""
+    monkeypatch.setenv("LCOH_AVG_CASE_SECONDS", "11.5")
+    monkeypatch.setenv("LCOH_WORKER_CONCURRENCY", "6")
+    monkeypatch.setenv("LCOH_MAX_CASES_PER_SCENARIO", "900")
+    monkeypatch.setenv("LCOH_MAX_CASES_PER_SESSION", "2700")
+    monkeypatch.setenv("LCOH_WARN_CASES_THRESHOLD", "400")
+    s = Settings()
+    assert s.avg_case_seconds == 11.5
+    assert s.worker_concurrency == 6
+    assert s.max_cases_per_scenario == 900
+    assert s.max_cases_per_session == 2700
+    assert s.warn_cases_threshold == 400
+
+
+def test_settings_defaults_when_env_missing(monkeypatch):
+    for var in ["LCOH_AVG_CASE_SECONDS", "LCOH_WORKER_CONCURRENCY",
+                "LCOH_MAX_CASES_PER_SCENARIO", "LCOH_MAX_CASES_PER_SESSION",
+                "LCOH_WARN_CASES_THRESHOLD"]:
+        monkeypatch.delenv(var, raising=False)
+    s = Settings()
+    assert s.avg_case_seconds == 13.0
+    assert s.worker_concurrency == 8
+    assert s.max_cases_per_scenario == 1000
+    assert s.max_cases_per_session == 3000
+    assert s.warn_cases_threshold == 500

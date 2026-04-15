@@ -20,6 +20,10 @@ services:
       - LCOH_SMTP_PORT=1025
       - LCOH_EMAIL_FROM=noreply@calicat.io
       - LCOH_WORKER_CONCURRENCY=8
+      - LCOH_AVG_CASE_SECONDS=13.0
+      - LCOH_MAX_CASES_PER_SCENARIO=1000
+      - LCOH_MAX_CASES_PER_SESSION=3000
+      - LCOH_WARN_CASES_THRESHOLD=500
     volumes:
       - ./app:/app/app
       - ./alembic:/app/alembic
@@ -44,6 +48,10 @@ services:
       - LCOH_ENGINE_BASE_PATH=/app/base_refcode
       - LCOH_ENGINE_DATA_PATH=/app/engine_data
       - LCOH_WORKER_CONCURRENCY=8
+      - LCOH_AVG_CASE_SECONDS=13.0
+      - LCOH_MAX_CASES_PER_SCENARIO=1000
+      - LCOH_MAX_CASES_PER_SESSION=3000
+      - LCOH_WARN_CASES_THRESHOLD=500
     volumes:
       - ./app:/app/app
       - ./alembic:/app/alembic

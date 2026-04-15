@@ -17,6 +17,7 @@ def test_base_has_all_tables():
         "users", "sessions", "scenarios", "scenario_steps", "jobs", "artifacts",
         "catalysts", "membranes", "tiers", "subscriptions", "processed_webhook_events",
         "optimization_runs", "optimization_cases", "session_optimization_runs",
+        "password_reset_tokens",
     }
     actual = set(Base.metadata.tables.keys())
     assert expected == actual

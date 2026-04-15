@@ -121,7 +121,10 @@ def test_webhook_valid_signature_payment_succeeded() -> None:
     # Second execute: fetch subscription by gateway_ref → returns subscription
     subscription_result = MagicMock()
     subscription_result.scalar_one_or_none.return_value = mock_subscription
-    mock_db.execute.side_effect = [idempotency_result, subscription_result]
+    # Third execute: fetch Tier to determine access duration → not a $1 trial
+    tier_result = MagicMock()
+    tier_result.scalar_one_or_none.return_value = None  # treat as standard 30-day tier
+    mock_db.execute.side_effect = [idempotency_result, subscription_result, tier_result]
 
     mock_settings = MagicMock()
     mock_settings.gateway_webhook_secret = _TEST_WEBHOOK_SECRET

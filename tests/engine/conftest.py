@@ -26,7 +26,7 @@ REFERENCE_INPUTS: dict[str, Any] = {
     "stage_1_power_profile": {
         "used_power_profile": "Customized",
         "power_profile_path": os.path.join(
-            _REPO_ROOT, "base_refcode_doNotModify", "sessions", "Designer",
+            _REPO_ROOT, "base_refcode", "sessions", "Designer",
             "Santa_Barbara_PV_3500kW_June.csv",
         ),
     },

@@ -14,7 +14,7 @@ import subprocess
 from pathlib import Path
 
 sys.path.insert(0, "/app")
-sys.path.insert(0, "/app/base_refcode_doNotModify")
+sys.path.insert(0, "/app/base_refcode")
 
 import jinja2
 from app.services.pdf_service import _humanize_key, _format_number
@@ -22,7 +22,7 @@ from app.engine.executor import StepExecutor
 
 TEMPLATE_DIR = Path("/app/app/templates/pdf")
 CHART_DIR = Path("/app/comparison_output/webapp")
-CSV_PATH = Path("/app/base_refcode_doNotModify/sessions/Designer/Santa_Barbara_PV_3500kW_June.csv")
+CSV_PATH = Path("/app/base_refcode/sessions/Designer/Santa_Barbara_PV_3500kW_June.csv")
 
 # --- Inputs structured per step (as executor expects) ---
 inputs_by_step: dict[int, dict] = {
@@ -58,7 +58,7 @@ inputs_by_step: dict[int, dict] = {
 # Load CSV for Customized profile
 csv_bytes = CSV_PATH.read_bytes()
 
-executor = StepExecutor("/app/base_refcode_doNotModify")
+executor = StepExecutor("/app/base_refcode")
 summaries: dict[int, dict] = {}
 
 for step_num in range(1, 6):

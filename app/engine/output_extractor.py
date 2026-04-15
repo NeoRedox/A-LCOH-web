@@ -264,6 +264,7 @@ def _extract_step3(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes
 
     # Full hourly data for the year/month/day selector (yearly profiles only).
     # Stored un-downsampled so the JS can group by hour-of-day or day index.
+    n_hours = len(df)
     _is_yearly = n_hours > _DAILY_MAX_HOURS
     chart_all_hours: list[float] = []
     chart_all_tod: list[float] = []
@@ -281,7 +282,6 @@ def _extract_step3(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes
     # Use Operation time (h) as x-axis to cover full range (24h or 8760h).
     # Downsample to keep chart data reasonable for the frontend.
     _PP_MAX_POINTS = 300
-    n_hours = len(df)
     chart_hours_s3 = [float(v) for v in df["Operation time (h)"]]
     chart_stack_energy = [float(v) for v in df["Stacks energy consumption per train (kWh)"]]
     chart_pump_power = [float(v) for v in df["Pump power per train (kW)"]]

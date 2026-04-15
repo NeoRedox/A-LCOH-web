@@ -67,13 +67,17 @@ def _make_db(required_tier_mock, user_tier_mock) -> AsyncMock:
 
 
 def _make_user() -> MagicMock:
-    """Return a minimal User mock.
+    """Return a minimal User mock with is_admin=False.
+
+    Explicitly set is_admin=False so the admin bypass in require_tier does
+    not short-circuit tier enforcement tests.
 
     # Cyclomatic complexity: 1
     # Algorithmic complexity: O(1)
     """
     user = MagicMock()
     user.id = uuid.uuid4()
+    user.is_admin = False
     return user
 
 
@@ -95,11 +99,14 @@ async def test_require_tier_passes_when_user_rank_meets_minimum() -> None:
 
     dependency = require_tier("pro")
 
+    request = MagicMock()
+    request.state.is_simulating = False  # prevent admin-simulation path
+
     with patch(
         "app.dependencies.billing.get_user_active_tier",
         new=AsyncMock(return_value=user_tier),
     ):
-        result = await dependency(request=MagicMock(), db=db, user=user)
+        result = await dependency(request=request, db=db, user=user)
 
     assert result is user
 
@@ -117,12 +124,15 @@ async def test_require_tier_raises_when_user_rank_below_minimum() -> None:
 
     dependency = require_tier("enterprise")
 
+    request = MagicMock()
+    request.state.is_simulating = False  # prevent admin-simulation path
+
     with patch(
         "app.dependencies.billing.get_user_active_tier",
         new=AsyncMock(return_value=user_tier),
     ):
         with pytest.raises(InsufficientTierError) as exc_info:
-            await dependency(request=MagicMock(), db=db, user=user)
+            await dependency(request=request, db=db, user=user)
 
     assert exc_info.value.required_slug == "enterprise"
 

@@ -1,13 +1,10 @@
 {# Full step results: KPI table + commit controls + step-specific charts.
    Receives: step, step_number, scenario_id
    Used as HTMX partial response from /run endpoint so charts render inline.
-   Hidden entirely for locked (committed) steps — results are not shown once
-   a step is committed and the user moves forward.
 
-   Cyclomatic complexity: 8 (one branch per step chart group + locked guard)
+   Cyclomatic complexity: 7 (one branch per step chart group)
    Algorithmic complexity: O(1)
 #}
-{% if step.status != 'locked' %}
 <script>
 /**
  * Toggle chart card fullscreen expansion.
@@ -57,4 +54,3 @@ function toggleChartExpand(btn) {
         {{ charts.h2_production_yearly_chart(step.output_summary) }}
     {% endif %}
 {% endif %}
-{% endif %}{# /locked guard #}

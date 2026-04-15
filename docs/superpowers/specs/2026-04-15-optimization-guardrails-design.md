@@ -260,14 +260,16 @@ Celery task verifica `scenario.deleted_at IS NULL` en cada transición. Si se so
 
 `Tier.max_scenarios` se reinterpreta como **"máximo de scenarios por session-optimization-run"** (no cuota total). Documentado con `comment=` en la migración.
 
-### Defaults seed
+### Defaults seed (configurable)
 
-| Tier slug | `max_scenarios` |
+Seed values applied only to tiers whose `max_scenarios` is currently NULL at migration time. Fully editable afterwards via admin UI (`/admin/tiers`) or direct DB UPDATE — not recompiled into code.
+
+| Tier slug | `max_scenarios` (initial) |
 |---|---|
 | `free` | 1 |
 | `pro` | 3 |
 | `plus` | 8 |
-| `ultra` | NULL (∞) |
+| `ultra` | NULL (unlimited) |
 
 ### Enforcement
 
@@ -334,7 +336,21 @@ Proyecta desde DB al DTO. Templates solo renderizan strings preformateados — n
 
 ### State labels
 
-Centralizados en `app/services/optimization_state_labels.py`. El projector compone dinámicamente (ej. `"Ejecutando casos (142/308, 46%)"`) — templates no.
+All user-facing strings are in **English** (app-wide convention). Centralized in `app/services/optimization_state_labels.py`. The projector composes dynamic labels (e.g. `"Running cases (142/308, 46%)"`) — templates do not.
+
+```python
+STATE_LABELS = {
+    OptimizationState.validating:  "Validating configuration",
+    OptimizationState.meshing:     "Generating case mesh",
+    OptimizationState.executing:   "Running cases",  # projector suffixes " (N/M, X%)"
+    OptimizationState.selecting:   "Selecting best case",
+    OptimizationState.promoting:   "Promoting to child scenario",
+    OptimizationState.completed:   "Completed",
+    OptimizationState.failed:      "Failed",
+    OptimizationState.partial:     "Completed with errors",
+    OptimizationState.cancelled:   "Cancelled",
+}
+```
 
 ### Templates
 

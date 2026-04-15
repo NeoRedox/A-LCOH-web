@@ -6,63 +6,15 @@
    the /progress endpoint returns step_results_full.html (no polling directive),
    so the polling stops automatically.
 
-   Cyclomatic complexity: 3
-   Algorithmic complexity: O(S) where S is number of stages
+   Visible content is intentionally empty; the run-indicator in #run-controls
+   (htmx-indicator on btn-run-step) provides the loading feedback.
+
+   Cyclomatic complexity: 1
+   Algorithmic complexity: O(1)
 #}
 <div hx-get="/scenarios/{{ scenario_id }}/steps/{{ step_number }}/progress"
      hx-trigger="every 2s"
      hx-target="#step-results"
-     hx-swap="innerHTML">
-
-  <div class="card border-0 shadow-sm mt-2">
-    <div class="card-body p-4">
-
-      <div class="d-flex align-items-center gap-3 mb-4">
-        <div class="spinner-border spinner-border-sm text-primary flex-shrink-0" role="status"></div>
-        <div>
-          <div class="fw-semibold" style="color:var(--cc-foreground);">Running engine…</div>
-          {% if elapsed_seconds is not none %}
-          <div class="small" style="color:var(--cc-muted-2);">
-            {{ elapsed_seconds }}s elapsed
-          </div>
-          {% endif %}
-        </div>
-      </div>
-
-      <div class="d-flex flex-column gap-2">
-        {% for label in stage_labels %}
-        {% set stage_num = loop.index %}
-        {% if current_stage is not none and stage_num < current_stage %}
-          {# completed stage #}
-          <div class="d-flex align-items-center gap-2">
-            <div class="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0"
-                 style="width:28px;height:28px;background:var(--cc-success,#198754);">
-              <i class="bi bi-check text-white" style="font-size:0.85rem;"></i>
-            </div>
-            <span class="small" style="color:var(--cc-foreground);">Stage {{ stage_num }}: {{ label }}</span>
-          </div>
-        {% elif current_stage is not none and stage_num == current_stage %}
-          {# active stage #}
-          <div class="d-flex align-items-center gap-2">
-            <div class="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0"
-                 style="width:28px;height:28px;background:var(--cc-primary);">
-              <div class="spinner-border spinner-border-sm text-white" role="status"
-                   style="width:14px;height:14px;border-width:2px;"></div>
-            </div>
-            <span class="small fw-semibold" style="color:var(--cc-primary);">Stage {{ stage_num }}: {{ label }}</span>
-          </div>
-        {% else %}
-          {# pending stage #}
-          <div class="d-flex align-items-center gap-2">
-            <div class="rounded-circle flex-shrink-0"
-                 style="width:28px;height:28px;background:var(--cc-surface-2,#333);"></div>
-            <span class="small" style="color:var(--cc-muted-2);">Stage {{ stage_num }}: {{ label }}</span>
-          </div>
-        {% endif %}
-        {% endfor %}
-      </div>
-
-    </div>
-  </div>
-
+     hx-swap="innerHTML"
+     style="display:none;">
 </div>

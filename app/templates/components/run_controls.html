@@ -21,7 +21,8 @@
             hx-target="#step-results"
             hx-swap="innerHTML"
             hx-disabled-elt="#btn-run-step, #btn-save-draft"
-            hx-indicator="#run-indicator">
+            hx-indicator="#run-indicator"
+            hx-on::after-request="var b=document.getElementById('btn-run-step'); if(b){b.disabled=true; b.innerHTML='<span class=\'spinner-border spinner-border-sm me-1\' role=\'status\'></span>Processing…';}">
         <i class="bi bi-play-fill me-1"></i>Run Step
     </button>
     {% if editing %}

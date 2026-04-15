@@ -96,10 +96,17 @@
         }
     });
 
-    // Re-enable Run button after HTMX response
-    document.addEventListener('htmx:afterRequest', function(evt) {
-        var btn = document.getElementById('btn-run-step');
-        if (btn) btn.disabled = false;
+    // Re-enable Run button only when results arrive (step finished — no more polling div)
+    document.addEventListener('htmx:afterSwap', function(evt) {
+        if (!evt.detail.target || evt.detail.target.id !== 'step-results') return;
+        var stillRunning = evt.detail.target.querySelector('[hx-trigger="every 2s"]');
+        if (!stillRunning) {
+            var btn = document.getElementById('btn-run-step');
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="bi bi-play-fill me-1"></i>Run Step';
+            }
+        }
     });
 
     /**

@@ -1,11 +1,18 @@
-"""Config tests — performance & cap settings."""
+"""Tests for the Settings configuration dataclass.
+
+Unit tests exercising env-var reads and default fallbacks — no I/O or DB.
+"""
 from __future__ import annotations
 
 from app.config import Settings
 
 
 def test_settings_reads_performance_env_vars(monkeypatch):
-    """avg_case_seconds, worker_concurrency, and caps read from env."""
+    """avg_case_seconds, worker_concurrency, and caps read from env.
+
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    """
     monkeypatch.setenv("LCOH_AVG_CASE_SECONDS", "11.5")
     monkeypatch.setenv("LCOH_WORKER_CONCURRENCY", "6")
     monkeypatch.setenv("LCOH_MAX_CASES_PER_SCENARIO", "900")
@@ -20,6 +27,11 @@ def test_settings_reads_performance_env_vars(monkeypatch):
 
 
 def test_settings_defaults_when_env_missing(monkeypatch):
+    """Hardcoded defaults are used when env vars are absent.
+
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    """
     for var in ["LCOH_AVG_CASE_SECONDS", "LCOH_WORKER_CONCURRENCY",
                 "LCOH_MAX_CASES_PER_SCENARIO", "LCOH_MAX_CASES_PER_SESSION",
                 "LCOH_WARN_CASES_THRESHOLD"]:

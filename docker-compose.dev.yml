@@ -39,6 +39,10 @@ services:
 
   lcoh-worker:
     build: .
+    # LCOH_WORKER_CONCURRENCY is read twice: once here by the Celery command
+    # line (shell expansion ${LCOH_WORKER_CONCURRENCY:-8}) and once in Python
+    # via Settings.worker_concurrency. Change the env-var value in the
+    # environment block below — do not hardcode numbers in either place.
     command: sh -c 'celery -A app.worker worker --loglevel=info --concurrency=${LCOH_WORKER_CONCURRENCY:-8}'
     environment:
       - LCOH_DATABASE_URL=postgresql+asyncpg://lcoh_user:lcoh_pass@db_postgres:5432/lcoh_db

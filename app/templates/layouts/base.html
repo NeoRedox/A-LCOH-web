@@ -16,15 +16,17 @@
     </script>
     <script>
     // ── Calicat Chart.js theme — mirrors app/calicat.mplstyle ──
+    // Gray colors (c3, c4) are inverted in dark mode so they stay visible.
+    var _ccDark = document.documentElement.getAttribute('data-theme') === 'dark';
     const CALICAT_THEME = {
       colors: {
         c1: '#FD6231',
         c2: '#FEA183',
-        c3: '#3D3D3D',
-        c4: '#B6B6B6',
-        grid: '#EDEDED',
-        text: '#333333',
-        axis: '#EDEDED',
+        c3: _ccDark ? '#D0D0D0' : '#3D3D3D',
+        c4: _ccDark ? '#909090' : '#B6B6B6',
+        grid: _ccDark ? '#3a3a3a' : '#EDEDED',
+        text: _ccDark ? '#CCCCCC' : '#333333',
+        axis: _ccDark ? '#3a3a3a' : '#EDEDED',
       },
       font: {
         family: "'Roboto', 'Inter', 'DejaVu Sans', sans-serif",
@@ -45,8 +47,17 @@
 
 {% if user %}
 
-{# ── Left Sidebar ─────────────────────────────────────── #}
-<aside class="cc-sidebar">
+{# ── Sidebar backdrop (click outside to close) ──────────── #}
+<div class="cc-sidebar-backdrop" id="cc-sidebar-backdrop"></div>
+
+{# ── Left Sidebar (drawer) ────────────────────────────── #}
+<aside class="cc-sidebar" id="cc-sidebar">
+
+    {# Close button #}
+    <button type="button" class="cc-sidebar-close" id="cc-sidebar-close"
+            aria-label="Close menu" title="Close menu">
+        <i class="bi bi-x-lg"></i>
+    </button>
 
     {# Logo #}
     <a href="/" class="cc-sidebar-logo">
@@ -63,7 +74,7 @@
         <a href="/"
            class="cc-sidebar-item {% if request.url.path == '/' or '/sessions' in request.url.path %}active{% endif %}">
             <i class="bi bi-grid-3x3-gap"></i>
-            <span>Sessions</span>
+            <span>My sessions</span>
         </a>
         <a href="/catalysts"
            class="cc-sidebar-item {% if '/catalysts' in request.url.path %}active{% endif %}">
@@ -84,6 +95,19 @@
         {% endif %}
     </nav>
     {% endif %}
+
+    {# User footer (pinned to bottom) #}
+    <div class="cc-sidebar-footer">
+        <span class="cc-username">{{ user.display_name or user.email.split('@')[0] }}</span>
+        <a href="/account" class="cc-icon-btn" title="Account settings">
+            <i class="bi bi-gear"></i>
+        </a>
+        <form method="post" action="/auth/logout" style="margin:0">
+            <button type="submit" class="cc-icon-btn" title="Log out">
+                <i class="bi bi-power"></i>
+            </button>
+        </form>
+    </div>
 
 </aside>
 
@@ -121,9 +145,10 @@
 {% set is_paid = (user.is_admin and not request.state.is_simulating) or (request.state.active_tier and request.state.active_tier.price_usd_month > 0) %}
 {% if not is_paid %}
 <div class="cc-announcement">
-    <strong>⚡ Upgrade to Pro</strong>
+    <span class="cc-announce-bolt">⚡</span>
+    <strong>Upgrade to Pro</strong>
     <span>Unlock sessions, catalysts library and membrane data to model your full plant.</span>
-    <a href="/billing/upgrade" class="ms-2 fw-bold text-decoration-underline" style="color:#fd6231">View plans →</a>
+    <a href="/billing/upgrade">View plans →</a>
 </div>
 {% endif %}
 
@@ -153,6 +178,11 @@
 {# ── Top Navbar ────────────────────────────────────────── #}
 <nav class="cc-navbar">
     <div class="cc-navbar-left">
+        {# Hamburger toggle for sidebar drawer #}
+        <button type="button" class="cc-hamburger" id="cc-sidebar-toggle"
+                aria-label="Open menu" title="Open menu">
+            <i class="bi bi-list"></i>
+        </button>
         {# Breadcrumb #}
         <ol class="cc-breadcrumb">
             <li>
@@ -167,22 +197,14 @@
         <button class="cc-icon-btn cc-icon-btn-secondary" id="cc-theme-toggle" title="Toggle dark mode" type="button">
             <i class="bi bi-moon" id="cc-theme-icon"></i>
         </button>
-        {# Account & Logout #}
-        <div class="cc-user-bar">
-            <span class="cc-username d-none d-md-inline">
-                {{ user.display_name or user.email.split('@')[0] }}
-            </span>
-            <a href="/account" class="cc-icon-btn" title="Account settings">
-                <i class="bi bi-gear"></i>
-            </a>
-            <form method="post" action="/auth/logout" style="margin:0">
-                <button type="submit" class="cc-icon-btn" title="Log out">
-                    <i class="bi bi-power"></i>
-                </button>
-            </form>
-        </div>
     </div>
 </nav>
+
+{# ── Active Optimization Banner (HTMX polling, every 30s until active) ── #}
+<div id="active-opt-banner"
+     hx-get="/optimization/active-banner"
+     hx-trigger="load, every 30s"
+     hx-swap="outerHTML"></div>
 
 {# ── Main Content ──────────────────────────────────────── #}
 <main class="cc-main">
@@ -198,6 +220,24 @@ document.addEventListener('DOMContentLoaded', function () {
     document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(function (el) {
         new bootstrap.Tooltip(el, { trigger: 'hover focus' });
     });
+
+    /* Sidebar drawer toggle.
+     * Cyclomatic complexity: 3   Algorithmic complexity: O(1) */
+    (function () {
+        var sidebar = document.getElementById('cc-sidebar');
+        var backdrop = document.getElementById('cc-sidebar-backdrop');
+        var toggle = document.getElementById('cc-sidebar-toggle');
+        var closeBtn = document.getElementById('cc-sidebar-close');
+        if (!sidebar || !backdrop || !toggle) return;
+        function open() { sidebar.classList.add('is-open'); backdrop.classList.add('is-open'); }
+        function close() { sidebar.classList.remove('is-open'); backdrop.classList.remove('is-open'); }
+        toggle.addEventListener('click', open);
+        backdrop.addEventListener('click', close);
+        if (closeBtn) closeBtn.addEventListener('click', close);
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && sidebar.classList.contains('is-open')) close();
+        });
+    })();
 
     // Dark mode: apply saved preference immediately
     (function () {
@@ -222,6 +262,34 @@ document.addEventListener('DOMContentLoaded', function () {
                     localStorage.setItem('cc-theme', 'dark');
                     icon.className = 'bi bi-sun';
                 }
+                // Re-theme gray chart colors on toggle (oranges c1/c2 are unchanged)
+                var nowDark = !isDark;
+                var prevC3 = CALICAT_THEME.colors.c3;
+                var prevC4 = CALICAT_THEME.colors.c4;
+                CALICAT_THEME.colors.c3   = nowDark ? '#D0D0D0' : '#3D3D3D';
+                CALICAT_THEME.colors.c4   = nowDark ? '#909090' : '#B6B6B6';
+                CALICAT_THEME.colors.grid = nowDark ? '#3a3a3a' : '#EDEDED';
+                CALICAT_THEME.colors.text = nowDark ? '#CCCCCC' : '#333333';
+                CALICAT_THEME.colors.axis = nowDark ? '#3a3a3a' : '#EDEDED';
+                Chart.defaults.color = CALICAT_THEME.colors.text;
+                Chart.defaults.plugins.legend.labels.color = CALICAT_THEME.colors.text;
+                Chart.defaults.scale.grid.color = CALICAT_THEME.colors.grid;
+                Chart.defaults.scale.ticks.color = CALICAT_THEME.colors.text;
+                Object.values(Chart.instances).forEach(function (chart) {
+                    chart.data.datasets.forEach(function (ds) {
+                        if (ds.borderColor === prevC3) ds.borderColor = CALICAT_THEME.colors.c3;
+                        if (ds.borderColor === prevC4) ds.borderColor = CALICAT_THEME.colors.c4;
+                        if (ds.backgroundColor === prevC3) ds.backgroundColor = CALICAT_THEME.colors.c3;
+                        if (ds.backgroundColor === prevC4) ds.backgroundColor = CALICAT_THEME.colors.c4;
+                    });
+                    if (chart.options.scales) {
+                        Object.values(chart.options.scales).forEach(function (scale) {
+                            if (scale.ticks) scale.ticks.color = CALICAT_THEME.colors.text;
+                            if (scale.title && scale.title.display) scale.title.color = CALICAT_THEME.colors.text;
+                        });
+                    }
+                    chart.update('none');
+                });
             });
         }
     })();

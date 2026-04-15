@@ -4,11 +4,12 @@ finalize_optimization_run: picks best case, promotes to Scenario (Module 1)
                            or delegates to session finalize (Module 2).
 finalize_session_optimization_run: picks global best across session sub-runs.
 
-Cyclomatic complexity: finalize_optimization_run=6, finalize_session=3
+Cyclomatic complexity: finalize_optimization_run=8, finalize_session=3
 Algorithmic complexity: O(1) per function (SQL queries do the work)
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
 from datetime import datetime, timezone
@@ -16,10 +17,12 @@ from datetime import datetime, timezone
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session as SASession
 
+from app.models.enums import OptimizationErrorCode, OptimizationState
 from app.models.optimization_run import OptimizationCase, OptimizationRun
 from app.models.scenario import Scenario
 from app.models.scenario_step import ScenarioStep
 from app.models.session_optimization import SessionOptimizationRun
+from app.services.optimization_state_machine import InvalidTransition, StateMachine
 from app.tasks._sync_db import _get_sync_session
 from app.worker import celery_app
 
@@ -32,46 +35,49 @@ _PARTIAL_FAILURE_THRESHOLD: float = 0.5
 def finalize_optimization_run(run_id: str) -> None:
     """Finalize an optimization run: pick best, promote, clean up.
 
-    Cyclomatic complexity: 6
+    Gates on "executing" state (FSM-driven runs) with backwards-compat fallback
+    for legacy "running" state runs created before the FSM migration.
+
+    Cyclomatic complexity: 8
     Algorithmic complexity: O(1)
     """
     run_uuid = uuid.UUID(run_id)
     db = _get_sync_session()
+    sm = StateMachine()
 
     try:
+        # Atomic idempotency gate via FSM: try to transition executing → selecting.
+        # Falls back to legacy "running" → "selecting" for pre-migration runs.
+        try:
+            asyncio.run(sm.transition(
+                run_uuid, OptimizationState.executing, OptimizationState.selecting,
+            ))
+        except InvalidTransition:
+            # Check if this is a legacy run still in "running" state
+            legacy_rows = db.execute(
+                update(OptimizationRun)
+                .where(OptimizationRun.id == run_uuid, OptimizationRun.status == "running")
+                .values(status="selecting")
+            ).rowcount
+            db.commit()
+            if legacy_rows == 0:
+                logger.info(
+                    "Run %s not in executing or running state, skipping finalization", run_id,
+                )
+                return
+
         run: OptimizationRun = db.execute(
             select(OptimizationRun).where(OptimizationRun.id == run_uuid)
         ).scalar_one()
 
-        # Atomic idempotency gate: only the worker that transitions status from
-        # "running" to "finalizing" should proceed. Any duplicate dispatch is a no-op.
-        # Note: router sets status="running" immediately after creation, so the
-        # run is never in "pending" state when finalization is triggered.
-        rows_updated = db.execute(
-            update(OptimizationRun)
-            .where(OptimizationRun.id == run_uuid, OptimizationRun.status == "running")
-            .values(status="finalizing")
-        ).rowcount
-        db.commit()
-
-        if rows_updated == 0:
-            logger.info("Run %s already finalized or finalizing, skipping", run_id)
-            return
-
-        # Refresh: run was loaded before the gate UPDATE; ensure counters reflect DB state
-        db.refresh(run)
-
         if run.completed_cases == 0:
-            run.status = "failed"
-            run.completed_at = datetime.now(timezone.utc)
-            db.commit()
+            asyncio.run(sm.fail(
+                run_uuid, OptimizationState.selecting,
+                OptimizationErrorCode.EXECUTION_ALL_FAILED, {},
+            ))
+            db.refresh(run)
             _check_session_run_complete(db, run)
             return
-
-        if run.failed_cases > run.total_cases * _PARTIAL_FAILURE_THRESHOLD:
-            run.status = "partial"
-        else:
-            run.status = "completed"
 
         # Select best case
         if run.objective == "max_nav":
@@ -90,31 +96,69 @@ def finalize_optimization_run(run_id: str) -> None:
         ).scalar_one_or_none()
 
         if best_case is None:
-            run.status = "failed"
-            run.completed_at = datetime.now(timezone.utc)
+            asyncio.run(sm.fail(
+                run_uuid, OptimizationState.selecting,
+                OptimizationErrorCode.EXECUTION_ALL_FAILED, {},
+            ))
+            db.refresh(run)
+            _check_session_run_complete(db, run)
+            return
+
+        if run.failed_cases > run.total_cases * _PARTIAL_FAILURE_THRESHOLD:
+            # Partial: enough failures that we downgrade, but a best case exists
+            asyncio.run(sm.transition(
+                run_uuid, OptimizationState.selecting, OptimizationState.partial,
+                extra={"completed_at": datetime.now(timezone.utc)},
+            ))
+            db.refresh(run)
+            run.best_case_id = best_case.id
             db.commit()
             _check_session_run_complete(db, run)
             return
 
+        asyncio.run(sm.transition(
+            run_uuid, OptimizationState.selecting, OptimizationState.promoting,
+        ))
+
         run.best_case_id = best_case.id
+        db.commit()
 
         # Module 1 standalone: promote immediately
         if run.session_run_id is None:
-            parent = db.execute(
-                select(Scenario).where(Scenario.id == run.scenario_id)
-            ).scalar_one()
+            try:
+                parent = db.execute(
+                    select(Scenario).where(Scenario.id == run.scenario_id)
+                ).scalar_one()
 
-            new_scenario = _promote_case_sync(db, best_case, parent)
-            run.promoted_scenario_id = new_scenario.id
+                new_scenario = _promote_case_sync(db, best_case, parent)
 
-            # Clean up transient cases
-            db.execute(
-                delete(OptimizationCase).where(OptimizationCase.run_id == run_uuid)
-            )
+                # Clean up transient cases before final commit
+                db.execute(
+                    delete(OptimizationCase).where(OptimizationCase.run_id == run_uuid)
+                )
+                db.flush()
 
-        run.completed_at = datetime.now(timezone.utc)
-        db.commit()
+                asyncio.run(sm.transition(
+                    run_uuid, OptimizationState.promoting, OptimizationState.completed,
+                    extra={
+                        "promoted_scenario_id": new_scenario.id,
+                        "completed_at": datetime.now(timezone.utc),
+                    },
+                ))
+            except Exception as exc:
+                asyncio.run(sm.fail(
+                    run_uuid, OptimizationState.promoting,
+                    OptimizationErrorCode.PROMOTION_FAILED, {"reason": str(exc)[:500]},
+                ))
+                raise
+        else:
+            # Session-mode: promotion happens at session level (finalize_session_optimization_run)
+            asyncio.run(sm.transition(
+                run_uuid, OptimizationState.promoting, OptimizationState.completed,
+                extra={"completed_at": datetime.now(timezone.utc)},
+            ))
 
+        db.refresh(run)
         _check_session_run_complete(db, run)
 
     except Exception:

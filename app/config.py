@@ -183,6 +183,21 @@ class Settings:
             os.environ.get("LCOH_OPT_TIMEOUT_FINALIZING", "120")
         )
     )
+    mesh_pressure_points_default: int = field(
+        default_factory=lambda: int(
+            os.environ.get("LCOH_MESH_PRESSURE_DEFAULT", "5")
+        )
+    )
+    mesh_geometry_points_default: int = field(
+        default_factory=lambda: int(
+            os.environ.get("LCOH_MESH_GEOMETRY_DEFAULT", "7")
+        )
+    )
+    mesh_membrane_candidates_default: int = field(
+        default_factory=lambda: int(
+            os.environ.get("LCOH_MESH_MEMBRANE_DEFAULT", "4")
+        )
+    )
 
 
 def get_settings() -> Settings:

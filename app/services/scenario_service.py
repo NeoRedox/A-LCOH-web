@@ -102,7 +102,7 @@ async def list_user_scenarios(
     stmt = (
         select(Scenario)
         .options(selectinload(Scenario.steps))
-        .where(Scenario.user_id == user_id)
+        .where(Scenario.user_id == user_id, Scenario.deleted_at.is_(None))
         .order_by(Scenario.created_at.desc())
     )
     if session_id is not None:
@@ -143,7 +143,10 @@ async def count_user_scenarios(
     # Algorithmic complexity: O(1)
     """
     result = await db.execute(
-        select(func.count()).select_from(Scenario).where(Scenario.user_id == user_id)
+        select(func.count()).select_from(Scenario).where(
+            Scenario.user_id == user_id,
+            Scenario.deleted_at.is_(None),
+        )
     )
     return result.scalar_one()
 
@@ -186,7 +189,7 @@ async def list_user_sessions(
     """
     stmt = (
         select(Session)
-        .where(Session.user_id == user_id)
+        .where(Session.user_id == user_id, Session.deleted_at.is_(None))
         .order_by(Session.created_at.desc())
     )
     result = await db.execute(stmt)

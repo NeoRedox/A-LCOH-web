@@ -1,0 +1,22 @@
+{# app/templates/components/delete_confirm_scenario.html
+   Confirmation dialog for scenario deletion.
+   Expects context: scenario (Scenario model).
+   Cyclomatic complexity: 1  Algorithmic complexity: O(1) #}
+<div class="p-3">
+  <p class="mb-2">This will permanently remove scenario
+    <strong>{{ scenario.name }}</strong>.
+    This action cannot be undone.
+  </p>
+  <p class="mb-3">Type the scenario name to confirm:</p>
+  <form method="post" action="/scenarios/{{ scenario.id }}/delete">
+    <div class="mb-3">
+      <input type="text" class="form-control" name="confirm_name"
+             placeholder="{{ scenario.name }}" autocomplete="off" required>
+    </div>
+    <div class="d-flex gap-2">
+      <button type="submit" class="btn btn-danger">Delete scenario</button>
+      <button type="button" class="btn btn-outline-secondary"
+              onclick="this.closest('.p-3').remove()">Cancel</button>
+    </div>
+  </form>
+</div>

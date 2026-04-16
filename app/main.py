@@ -29,6 +29,7 @@ from app.routers.estimate import router as estimate_router
 from app.routers.optimization import router as optimization_router
 from app.routers.wizard import router as wizard_router
 from app.routers.health import router as health_router
+from app.routers.deletion import router as deletion_router
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -176,6 +177,7 @@ app.include_router(estimate_router)
 app.include_router(optimization_router)
 app.include_router(wizard_router)
 app.include_router(health_router)
+app.include_router(deletion_router)
 
 
 # ---------------------------------------------------------------------------

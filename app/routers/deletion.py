@@ -113,10 +113,9 @@ async def delete_session(
         )
     try:
         await soft_delete_session(db, session_id)
-    except DeletionBlocked:
+    except DeletionBlocked as e:
         return RedirectResponse(
-            f"/sessions/{session_id}?delete_error=ACTIVE_OPTIMIZATION_BLOCKS_DELETE",
-            status_code=303,
+            f"/sessions/{session_id}?delete_error={e.error_code}", status_code=303,
         )
     return RedirectResponse("/dashboard?deleted=session", status_code=303)
 
@@ -163,13 +162,12 @@ async def delete_scenario(
     try:
         await soft_delete_scenario(db, scenario_id)
     except DeletionBlocked as e:
-        if "only scenario" in str(e):
+        if e.error_code == "LAST_SCENARIO_IN_SESSION":
             return RedirectResponse(
                 f"/scenarios/{scenario_id}/steps/1?delete_error=last_scenario",
                 status_code=303,
             )
         return RedirectResponse(
-            f"/scenarios/{scenario_id}/steps/1?delete_error=ACTIVE_OPTIMIZATION_BLOCKS_DELETE",
-            status_code=303,
+            f"/scenarios/{scenario_id}/steps/1?delete_error={e.error_code}", status_code=303,
         )
     return RedirectResponse(f"/sessions/{session_id}?deleted=scenario", status_code=303)

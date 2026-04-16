@@ -18,6 +18,7 @@ Algorithmic complexity: O(R) where R is the number of active optimization runs
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
 
@@ -72,8 +73,6 @@ def _timeout_fsm_state_runs(db: SASession, now: datetime) -> None:
     # Cyclomatic complexity: 3
     # Algorithmic complexity: O(R)
     """
-    import asyncio
-
     from app.config import get_settings
     from app.models.enums import OptimizationErrorCode, OptimizationState
     from app.services.optimization_state_machine import StateMachine
@@ -124,8 +123,6 @@ def _timeout_fsm_state_session_runs(db: SASession, now: datetime) -> None:
     # Cyclomatic complexity: 3
     # Algorithmic complexity: O(S)
     """
-    import asyncio
-
     from app.config import get_settings
     from app.models.enums import OptimizationErrorCode, OptimizationState
     from app.services.optimization_state_machine import StateMachine
@@ -174,6 +171,9 @@ def _recover_zero_case_runs(
     Cyclomatic complexity: 2
     Algorithmic complexity: O(R)
     """
+    from app.models.enums import OptimizationErrorCode, OptimizationState
+    from app.services.optimization_state_machine import StateMachine
+
     stuck = db.execute(
         select(OptimizationRun).where(
             OptimizationRun.status == "running",
@@ -182,17 +182,21 @@ def _recover_zero_case_runs(
         )
     ).scalars().all()
 
+    sm = StateMachine()
     for run in stuck:
         logger.warning(
             "Watchdog: run %s has total_cases=0 after %d min — marking failed",
             run.id, _NO_CASES_TIMEOUT_MIN,
         )
-        db.execute(
-            update(OptimizationRun)
-            .where(OptimizationRun.id == run.id)
-            .values(status="failed", completed_at=now)
-        )
-        db.commit()
+        try:
+            asyncio.run(sm.fail(
+                run.id,
+                from_state=OptimizationState("running"),
+                error_code=OptimizationErrorCode.MESH_GENERATION_FAILED,
+                details={"reason": "no cases generated after mesh"},
+            ))
+        except Exception:
+            logger.exception("Failed to fail run %s via SM (zero-case recovery)", run.id)
         _bump_session_counter(db, run)
 
 

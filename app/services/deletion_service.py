@@ -28,11 +28,18 @@ ACTIVE_STATES: frozenset[str] = frozenset(
 
 
 class DeletionBlocked(Exception):
-    """Raised when an active optimization prevents deletion.
+    """Raised when an operation is blocked from deletion.
+
+    Attributes:
+        error_code: One of "ACTIVE_OPTIMIZATION_BLOCKS_DELETE" or "LAST_SCENARIO_IN_SESSION"
 
     # Cyclomatic complexity: 1
     # Algorithmic complexity: O(1)
     """
+
+    def __init__(self, message: str, error_code: str) -> None:
+        super().__init__(message)
+        self.error_code = error_code
 
 
 async def soft_delete_session(db: AsyncSession, session_id: uuid.UUID) -> None:
@@ -44,7 +51,7 @@ async def soft_delete_session(db: AsyncSession, session_id: uuid.UUID) -> None:
     # Algorithmic complexity: O(1)
     """
     if await _session_has_active_opt(db, session_id):
-        raise DeletionBlocked("Session has an active optimization.")
+        raise DeletionBlocked("Session has an active optimization.", error_code="ACTIVE_OPTIMIZATION_BLOCKS_DELETE")
     now = datetime.now(timezone.utc)
     await db.execute(
         update(Session)
@@ -70,9 +77,9 @@ async def soft_delete_scenario(db: AsyncSession, scenario_id: uuid.UUID) -> None
     # Algorithmic complexity: O(1)
     """
     if await _scenario_has_active_opt(db, scenario_id):
-        raise DeletionBlocked("Scenario has an active optimization.")
+        raise DeletionBlocked("Scenario has an active optimization.", error_code="ACTIVE_OPTIMIZATION_BLOCKS_DELETE")
     if await _scenario_is_last_in_session(db, scenario_id):
-        raise DeletionBlocked("Cannot delete the only scenario in a session.")
+        raise DeletionBlocked("Cannot delete the only scenario in a session.", error_code="LAST_SCENARIO_IN_SESSION")
     now = datetime.now(timezone.utc)
     await db.execute(
         update(Scenario)

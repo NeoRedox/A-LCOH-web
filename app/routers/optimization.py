@@ -536,55 +536,6 @@ async def cancel_active_optimization(
     )
 
 
-async def _check_user_lock(
-    db: AsyncSession, user_id: uuid.UUID, context: str,
-) -> None:
-    """Raise HTTPException(409) if user already has an active optimization.
-
-    Called after cap check, before DB inserts.
-    `context` is included in detail for front-end message rendering.
-
-    Cyclomatic complexity: 2
-    Algorithmic complexity: O(1) with partial indexes
-    """
-    active = await user_active_optimization(db, user_id)
-    if active is not None:
-        raise HTTPException(
-            status_code=409,
-            detail={
-                "code": "optimization_in_progress",
-                "active_type": active["type"],
-                "active_id": str(active["id"]),
-                "active_label": active["label"],
-                "active_progress": active["progress"],
-                "context": context,
-            },
-        )
-
-
-def _check_cases_cap(
-    *, total_cases: int, hard_cap: int, redirect_path: str,
-) -> None:
-    """Raise HTTPException(422) if total_cases exceeds the hard cap.
-
-    Called before DB inserts so no orphaned rows are created.
-    `redirect_path` is included in the detail for front-end navigation hints.
-
-    Cyclomatic complexity: 2
-    Algorithmic complexity: O(1)
-    """
-    if total_cases > hard_cap:
-        raise HTTPException(
-            status_code=422,
-            detail={
-                "code": "too_many_cases",
-                "total": total_cases,
-                "max": hard_cap,
-                "redirect_path": redirect_path,
-            },
-        )
-
-
 async def _load_completed_scenario(
     db: AsyncSession, scenario_id: uuid.UUID, user_id: uuid.UUID,
 ) -> Scenario:

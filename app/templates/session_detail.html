@@ -361,4 +361,36 @@
     })();
 </script>
 {% endif %}
+
+{# Danger zone — session deletion #}
+<div class="mt-5 pt-3" style="border-top: 2px dashed var(--cc-border);">
+    <h6 style="color:var(--cc-muted);">Danger zone</h6>
+    <button type="button"
+            class="btn btn-outline-danger btn-sm"
+            hx-get="/sessions/{{ session.id }}/delete-confirm"
+            hx-target="#delete-modal-content"
+            hx-swap="innerHTML">
+        <i class="bi bi-trash me-1"></i>Delete this session
+    </button>
+</div>
+
+{# Delete confirmation modal container #}
+<div class="modal fade" id="deleteModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-body" id="delete-modal-content"></div>
+        </div>
+    </div>
+</div>
+<script>
+/* Show delete modal after HTMX loads confirmation form.
+ * Cyclomatic complexity: 2
+ * Algorithmic complexity: O(1) */
+document.addEventListener('htmx:afterSwap', function(evt) {
+    if (evt.detail.target.id === 'delete-modal-content') {
+        var el = document.getElementById('deleteModal');
+        if (el) { bootstrap.Modal.getOrCreateInstance(el).show(); }
+    }
+});
+</script>
 {% endblock %}

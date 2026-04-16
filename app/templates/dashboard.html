@@ -9,48 +9,46 @@
 
 {% block content %}
 {# ── Welcome + Create Session ───────────────────────────────── #}
-<div class="d-flex align-items-start gap-4 mb-4 flex-wrap">
-    <div class="cc-welcome flex-shrink-0" style="min-width:220px;">
-        <h2>Welcome</h2>
-        <p>Model your green hydrogen plant design<br>and find out its profitability</p>
-    </div>
-
-    <div class="card card-feature flex-grow-1">
-        <div class="card-body">
-            <form method="post" action="/sessions" class="d-flex align-items-end gap-3 flex-wrap">
-                <div class="flex-grow-1" style="min-width:200px;">
-                    <label for="name" class="form-label">
-                        Session name <span style="color:var(--cc-danger)">*</span>
-                    </label>
-                    <input type="text" class="form-control" id="name" name="name"
-                           placeholder="Short and identifiable name" required>
-                    <div class="form-text">Short and identifiable name</div>
-                </div>
-                <div class="flex-grow-1" style="min-width:200px;">
-                    <label for="description" class="form-label">Session description</label>
-                    <input type="text" class="form-control" id="description" name="description"
-                           placeholder="Maximum 100 characters" maxlength="100">
-                    <div class="form-text">Maximum 100 characters</div>
-                </div>
-                <div class="flex-shrink-0">
-                    <button type="submit" class="btn btn-primary"
-                            style="white-space:nowrap; padding:10px 28px; font-size:1rem;">
-                        Create session
-                    </button>
-                </div>
-            </form>
+<div class="card card-feature mb-4">
+    <div class="card-body d-flex align-items-center gap-4 flex-wrap">
+        <div class="cc-welcome flex-shrink-0" style="min-width:200px; max-width:240px;">
+            <h2>Welcome</h2>
+            <p>Model your green hydrogen plant design<br>and find out its profitability</p>
         </div>
+        <div class="cc-welcome-divider"></div>
+        <form method="post" action="/sessions" class="d-flex align-items-end gap-3 flex-wrap flex-grow-1">
+            <div class="flex-grow-1" style="min-width:200px;">
+                <label for="name" class="form-label">
+                    Session name <span style="color:var(--cc-danger)">*</span>
+                </label>
+                <input type="text" class="form-control" id="name" name="name"
+                       placeholder="Short and identifiable name" required>
+                <div class="form-text">Short and identifiable name</div>
+            </div>
+            <div class="flex-grow-1" style="min-width:200px;">
+                <label for="description" class="form-label">Session description</label>
+                <input type="text" class="form-control" id="description" name="description"
+                       placeholder="Maximum 100 characters" maxlength="100">
+                <div class="form-text">Maximum 100 characters</div>
+            </div>
+            <div class="flex-shrink-0">
+                <button type="submit" class="btn btn-primary"
+                        style="white-space:nowrap; padding:10px 28px; font-size:1rem;">
+                    Create session
+                </button>
+            </div>
+        </form>
     </div>
 </div>
 
 {# ── Sessions Grid ──────────────────────────────────────────── #}
-{% if sessions %}
 <div class="d-flex justify-content-end align-items-center mb-3">
     <span style="font-size:1rem; color:var(--cc-secondary);">
         <strong>{{ sessions | length }}</strong> session{{ 's' if sessions | length != 1 else '' }} created
     </span>
 </div>
 
+{% if sessions %}
 <div class="row g-3">
     {% for session in sessions %}
     <div class="col-xl-3 col-lg-4 col-md-6">
@@ -63,9 +61,20 @@
                 {% endif %}
                 <p class="session-card-date">{{ session.created_at.strftime('%m/%d/%Y') }}</p>
             </div>
-            <a href="/sessions/{{ session.id }}" class="session-nav-btn" title="Open session">
-                <i class="bi bi-arrow-right"></i>
-            </a>
+            <div class="d-flex gap-1 align-items-center">
+                <button type="button"
+                        class="btn btn-outline-danger btn-sm"
+                        hx-get="/sessions/{{ session.id }}/delete-confirm"
+                        hx-target="#delete-modal-content"
+                        hx-swap="innerHTML"
+                        title="Delete session"
+                        onclick="event.stopPropagation()">
+                    <i class="bi bi-trash"></i>
+                </button>
+                <a href="/sessions/{{ session.id }}" class="session-nav-btn" title="Open session">
+                    <i class="bi bi-arrow-right"></i>
+                </a>
+            </div>
         </div>
     </div>
     {% endfor %}
@@ -73,9 +82,29 @@
 
 {% else %}
 <div class="cc-empty">
-    <i class="bi bi-folder2-open"></i>
+    <i class="bi bi-file-earmark-text"></i>
     <h5 style="font-family:var(--cc-font-heading); color:var(--cc-secondary);">No sessions yet</h5>
-    <p style="font-size:0.95rem;">Create your first session above to get started.</p>
+    <p style="font-size:0.95rem;">Create a session to start building and comparing green hydrogen plant scenarios.</p>
 </div>
 {% endif %}
+
+{# Delete confirmation modal container #}
+<div class="modal fade" id="deleteModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-body" id="delete-modal-content"></div>
+        </div>
+    </div>
+</div>
+<script>
+/* Show delete modal after HTMX loads confirmation form.
+ * Cyclomatic complexity: 2
+ * Algorithmic complexity: O(1) */
+document.addEventListener('htmx:afterSwap', function(evt) {
+    if (evt.detail.target.id === 'delete-modal-content') {
+        var el = document.getElementById('deleteModal');
+        if (el) { bootstrap.Modal.getOrCreateInstance(el).show(); }
+    }
+});
+</script>
 {% endblock %}

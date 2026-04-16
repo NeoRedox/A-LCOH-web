@@ -35,10 +35,30 @@
     </div>
 
 </div>
+
+{# Delete confirmation modal — shared by the stepper delete-scenario button #}
+<div class="modal fade" id="deleteModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-body" id="delete-modal-content"></div>
+        </div>
+    </div>
+</div>
 {% endblock %}
 
 {% block extra_js %}
 {{ super() }}
+<script>
+/* Show delete modal after HTMX loads confirmation form.
+ * Cyclomatic complexity: 2
+ * Algorithmic complexity: O(1) */
+document.addEventListener('htmx:afterSwap', function(evt) {
+    if (evt.detail.target.id === 'delete-modal-content') {
+        var el = document.getElementById('deleteModal');
+        if (el) { bootstrap.Modal.getOrCreateInstance(el).show(); }
+    }
+});
+</script>
 <script>
     /**
      * Auto-save draft when navigating away from a step with a form.

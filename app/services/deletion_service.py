@@ -12,7 +12,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.enums import OptimizationState
@@ -62,13 +62,17 @@ async def soft_delete_session(db: AsyncSession, session_id: uuid.UUID) -> None:
 async def soft_delete_scenario(db: AsyncSession, scenario_id: uuid.UUID) -> None:
     """Soft-delete a single scenario.
 
-    Raises DeletionBlocked if the scenario has an active OptimizationRun.
+    Raises DeletionBlocked if:
+    - Scenario has an active OptimizationRun, OR
+    - Scenario is the only non-deleted one in its session.
 
-    # Cyclomatic complexity: 3
+    # Cyclomatic complexity: 4
     # Algorithmic complexity: O(1)
     """
     if await _scenario_has_active_opt(db, scenario_id):
         raise DeletionBlocked("Scenario has an active optimization.")
+    if await _scenario_is_last_in_session(db, scenario_id):
+        raise DeletionBlocked("Cannot delete the only scenario in a session.")
     now = datetime.now(timezone.utc)
     await db.execute(
         update(Scenario)
@@ -110,3 +114,24 @@ async def _scenario_has_active_opt(db: AsyncSession, scenario_id: uuid.UUID) -> 
         .limit(1)
     )
     return (await db.execute(stmt)).first() is not None
+
+
+async def _scenario_is_last_in_session(db: AsyncSession, scenario_id: uuid.UUID) -> bool:
+    """Return True if this is the only non-deleted scenario in its session.
+
+    # Cyclomatic complexity: 2
+    # Algorithmic complexity: O(1)
+    """
+    sc_result = await db.execute(
+        select(Scenario.session_id).where(Scenario.id == scenario_id)
+    )
+    session_id = sc_result.scalar_one_or_none()
+    if session_id is None:
+        return False  # Scenario doesn't exist — let the caller handle it
+    count_result = await db.execute(
+        select(func.count(Scenario.id)).where(
+            Scenario.session_id == session_id,
+            Scenario.deleted_at.is_(None),
+        )
+    )
+    return (count_result.scalar() or 0) <= 1

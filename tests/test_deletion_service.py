@@ -56,3 +56,24 @@ async def test_soft_delete_scenario_blocked_when_active_opt(monkeypatch):
     db = AsyncMock()
     with pytest.raises(DeletionBlocked):
         await soft_delete_scenario(db, uuid.uuid4())
+
+
+async def test_soft_delete_scenario_blocked_when_last_in_session(monkeypatch):
+    """soft_delete_scenario raises DeletionBlocked when scenario is the last in session."""
+    async def fake_no_active(db, scenario_id):
+        return False  # No active opt
+
+    async def fake_is_last(db, scenario_id):
+        return True  # Is last scenario
+
+    monkeypatch.setattr(
+        "app.services.deletion_service._scenario_has_active_opt",
+        fake_no_active,
+    )
+    monkeypatch.setattr(
+        "app.services.deletion_service._scenario_is_last_in_session",
+        fake_is_last,
+    )
+    db = AsyncMock()
+    with pytest.raises(DeletionBlocked, match="only scenario"):
+        await soft_delete_scenario(db, uuid.uuid4())

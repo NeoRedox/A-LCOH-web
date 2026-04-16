@@ -35,7 +35,7 @@
 {# Delete scenario button.
    NOTE: scenario.session.scenarios is not eagerly loaded in get_scenario(),
    so the disabled-if-only-scenario guard is enforced server-side only.
-   The backend POST /scenarios/{id}/delete returns 422 if it is the last one. #}
+   The backend POST /scenarios/{id}/delete returns 303 redirect with delete_error=last_scenario if it is the last one. #}
 <div class="mt-3 px-1">
     <button type="button"
             class="btn btn-outline-danger btn-sm w-100"

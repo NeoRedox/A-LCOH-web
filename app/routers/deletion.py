@@ -162,7 +162,12 @@ async def delete_scenario(
     session_id = sc.session_id
     try:
         await soft_delete_scenario(db, scenario_id)
-    except DeletionBlocked:
+    except DeletionBlocked as e:
+        if "only scenario" in str(e):
+            return RedirectResponse(
+                f"/scenarios/{scenario_id}/steps/1?delete_error=last_scenario",
+                status_code=303,
+            )
         return RedirectResponse(
             f"/scenarios/{scenario_id}/steps/1?delete_error=ACTIVE_OPTIMIZATION_BLOCKS_DELETE",
             status_code=303,

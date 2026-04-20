@@ -88,7 +88,11 @@ _STEP_TYPE_SCHEMAS: dict[int, dict[str, type]] = {
         "n_trains": int,
         "plant_pressure_target_bar": float,
     },
-    4: {},
+    4: {
+        "mea_upfront_per_cm2":       float,
+        "mea_replacement_per_cm2":   float,
+        "installed_capex_per_kw_usd": float,
+    },
     5: {
         "electrolyzer_lifetime_years": int,
         "stack_replacement_downtime_h": int,
@@ -103,9 +107,11 @@ def cast_step_inputs(step_number: int, raw: dict[str, Any]) -> dict[str, Any]:
     """Cast string form values to the types expected by the engine.
 
     Fields not present in the schema for the given step pass through
-    unchanged (e.g. string selects, file references).
+    unchanged (e.g. string selects, file references).  Empty strings for
+    typed fields are omitted so the engine can apply its own defaults
+    (e.g. via dict.get(key, default)).
 
-    Cyclomatic complexity: 3
+    Cyclomatic complexity: 4
     Algorithmic complexity: O(F) where F is the number of fields in raw
     """
     schema = _STEP_TYPE_SCHEMAS.get(step_number, {})
@@ -113,7 +119,9 @@ def cast_step_inputs(step_number: int, raw: dict[str, Any]) -> dict[str, Any]:
     for key, value in raw.items():
         type_fn = schema.get(key)
         if type_fn is not None and isinstance(value, str):
-            casted[key] = type_fn(value)
+            if value.strip():
+                casted[key] = type_fn(value)
+            # else: empty string — omit key so engine defaults apply
         else:
             casted[key] = value
     return casted

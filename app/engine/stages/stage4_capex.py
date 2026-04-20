@@ -2,8 +2,8 @@
 
 Reference: base_refcode_doNotModify/modules/stage_4_capex.py
 
-Cyclomatic complexity: run = 3
-Algorithmic complexity: O(R) where R is number of rows in cost CSVs
+Cyclomatic complexity: run = 3, apply_overrides = 4
+Algorithmic complexity: O(R) where R is number of rows in cost CSVs; apply_overrides = O(1)
 """
 from __future__ import annotations
 
@@ -234,3 +234,62 @@ def run(
             "Operation_and_maintenance_cost_USD_per_year": om_cost_per_year,
         },
     }
+
+
+def apply_overrides(
+    s4_result: dict[str, Any],
+    overrides: dict[str, Any],
+) -> dict[str, Any]:
+    """Apply user-provided CAPEX overrides to the raw engine output using ratio-based scaling.
+
+    For MEA costs, all derived rows (per_kW, per_stack, plant_total) are scaled
+    proportionally from the override/engine ratio, avoiding the need to know internal
+    plant geometry parameters (area_of_electrode, n_cells, etc.).
+
+    For installed CAPEX per kW, the total is recalculated as override × Plant_capacity_kW,
+    which is already present in the engine output.
+
+    Returns a new dict; does not mutate s4_result.
+
+    Cyclomatic complexity: 4
+    Algorithmic complexity: O(1)
+    """
+    result: dict[str, Any] = dict(s4_result)
+
+    mea_upfront_override: float | None = overrides.get("mea_upfront_per_cm2")
+    if mea_upfront_override is not None:
+        orig = s4_result["MEA_upfront_costs"]
+        orig_cm2: float = orig["MEA_upfront_cost_per_cm2"]
+        scale: float = mea_upfront_override / orig_cm2 if orig_cm2 != 0.0 else 1.0
+        result["MEA_upfront_costs"] = {
+            "MEA_upfront_cost_per_cm2": mea_upfront_override,
+            "MEA_upfront_cost_per_kW": round(orig["MEA_upfront_cost_per_kW"] * scale, 2),
+            "MEA_upfront_cost_per_stack": int(orig["MEA_upfront_cost_per_stack"] * scale),
+            "total_electrode_area": orig["total_electrode_area"],
+            "MEA_upfront_cost_in_plant": int(orig["MEA_upfront_cost_in_plant"] * scale),
+        }
+
+    mea_replacement_override: float | None = overrides.get("mea_replacement_per_cm2")
+    if mea_replacement_override is not None:
+        orig = s4_result["MEA_replacement_costs"]
+        orig_cm2 = orig["MEA_replacement_cost_per_cm2"]
+        scale = mea_replacement_override / orig_cm2 if orig_cm2 != 0.0 else 1.0
+        result["MEA_replacement_costs"] = {
+            "MEA_replacement_cost_per_cm2": mea_replacement_override,
+            "MEA_replacement_cost_per_kW": round(orig["MEA_replacement_cost_per_kW"] * scale, 2),
+            "MEA_replacement_cost_per_stack": int(orig["MEA_replacement_cost_per_stack"] * scale),
+            "total_electrode_area": orig["total_electrode_area"],
+            "MEA_replacement_cost": int(orig["MEA_replacement_cost"] * scale),
+        }
+
+    installed_capex_override: float | None = overrides.get("installed_capex_per_kw_usd")
+    if installed_capex_override is not None:
+        orig = s4_result["Plant_installed_cost"]
+        plant_kw: float = orig["Plant_capacity_kW"]
+        result["Plant_installed_cost"] = {
+            "Installed_Electrolyzer_CAPEX_cost_kW": installed_capex_override,
+            "Plant_capacity_kW": plant_kw,
+            "Electrolyzer_total_capex": round(installed_capex_override * plant_kw, 0),
+        }
+
+    return result

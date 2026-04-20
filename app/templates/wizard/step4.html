@@ -2,8 +2,9 @@
 
 {% block step_content %}
 <div class="card">
-    <div class="card-header">
+    <div class="card-header d-flex justify-content-between align-items-center gap-2">
         <h4 class="mb-0">Step 4: CAPEX</h4>
+        <a href="/sessions/{{ scenario.session_id }}" class="btn btn-sm btn-link text-secondary p-0">Cancel</a>
     </div>
     <div class="card-body">
         {% if editing %}
@@ -14,11 +15,51 @@
 
         {% if step.status != 'disabled' %}
         <div class="alert alert-info">
-            <i class="bi bi-info-circle"></i> Using default CAPEX model from the database. No user inputs required for this step.
+            <i class="bi bi-info-circle"></i> CAPEX is calculated from the database model. Run the step, then optionally adjust the three key cost drivers below to explore sensitivities.
         </div>
 
         <form id="step-form">
             {% include "components/run_controls.html" %}
+
+            {% if step.output_summary %}
+            {% set s4 = step.output_summary %}
+            <div class="card mt-3">
+                <div class="card-header small fw-semibold text-muted">
+                    <i class="bi bi-sliders"></i> Adjust CAPEX parameters (optional)
+                </div>
+                <div class="card-body">
+                    <p class="small text-muted mb-3">
+                        Override any value and run again to recalculate the table. Leave blank to keep the calculated default.
+                    </p>
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label small">Up front cost of MEA materials ($/cm²)</label>
+                            <input type="number" step="any" min="0"
+                                   name="mea_upfront_per_cm2"
+                                   class="form-control form-control-sm"
+                                   value="{{ draft.get('mea_upfront_per_cm2', '') }}"
+                                   placeholder="{{ '{:.4f}'.format(s4.get('MEA_upfront_per_cm2', 0)) }}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small">Stack replacement costs ($/cm²)</label>
+                            <input type="number" step="any" min="0"
+                                   name="mea_replacement_per_cm2"
+                                   class="form-control form-control-sm"
+                                   value="{{ draft.get('mea_replacement_per_cm2', '') }}"
+                                   placeholder="{{ '{:.4f}'.format(s4.get('MEA_replacement_per_cm2', 0)) }}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small">Project level — Costs per plant capacity ($/kW)</label>
+                            <input type="number" step="any" min="0"
+                                   name="installed_capex_per_kw_usd"
+                                   class="form-control form-control-sm"
+                                   value="{{ draft.get('installed_capex_per_kw_usd', '') }}"
+                                   placeholder="{{ '{:,.0f}'.format(s4.get('Installed_CAPEX_per_kW_USD', 0)) }}">
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
         </form>
         <div id="step-results" class="step-results mt-3">
             {% include "components/step_results_full.html" %}

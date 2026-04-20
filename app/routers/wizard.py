@@ -136,6 +136,9 @@ async def _run_engine_background(
                     s3_result["plant_operation_obj"],
                     s1_result["max_power_kw"],
                 )
+                step4_overrides = casted.get(4, {})
+                if step4_overrides:
+                    s4_result = stage4_capex.apply_overrides(s4_result, step4_overrides)
 
             if step_number >= 5:
                 await _set_stage(5)

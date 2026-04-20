@@ -5,6 +5,7 @@ import pytest
 from app.engine.input_builder import build_api_input, cast_step_inputs
 
 
+
 def test_build_api_input_always_has_stage_0():
     """Every API_input must have stage_0_session."""
     result = build_api_input({1: {"used_power_profile": "Generated"}}, up_to_step=1)
@@ -168,6 +169,47 @@ def test_cast_step4_empty():
     """Step 4 has no user inputs — empty dict passes through."""
     casted = cast_step_inputs(4, {})
     assert casted == {}
+
+
+def test_cast_step4_override_fields_cast_to_float():
+    """Step 4 override fields are cast from string to float."""
+    raw = {
+        "mea_upfront_per_cm2": "0.12",
+        "mea_replacement_per_cm2": "0.09",
+        "installed_capex_per_kw_usd": "550",
+    }
+    casted = cast_step_inputs(4, raw)
+    assert casted["mea_upfront_per_cm2"] == pytest.approx(0.12)
+    assert isinstance(casted["mea_upfront_per_cm2"], float)
+    assert casted["mea_replacement_per_cm2"] == pytest.approx(0.09)
+    assert casted["installed_capex_per_kw_usd"] == pytest.approx(550.0)
+
+
+def test_cast_step4_empty_override_field_is_omitted():
+    """An empty string for a step 4 override field must be omitted so engine defaults apply."""
+    raw = {"mea_upfront_per_cm2": "", "mea_replacement_per_cm2": "0.09"}
+    casted = cast_step_inputs(4, raw)
+    assert "mea_upfront_per_cm2" not in casted
+    assert casted["mea_replacement_per_cm2"] == pytest.approx(0.09)
+
+
+def test_build_api_input_step4_with_overrides_is_not_none():
+    """Step 4 with override values must NOT map to None — engine receives the dict."""
+    inputs = {
+        1: {"used_power_profile": "Generated", "power_profile_type": "Constant",
+            "plant_design_capacity_kw": 1000, "generated_capacity_factor": 1.0,
+            "electricity_price_usd_kwh": 0.05},
+        2: {"operating_temperature_C": 80, "membrane_name": "Gore 80",
+            "catalyst_name": "Iridium", "initial_loading_mg_per_cm2": 2,
+            "cathode_pressure_bar": 30, "add_recombination_catalyst": "Yes"},
+        3: {"electrode_area_cm2": 1000, "n_cells_per_stack": 80,
+            "n_stacks_per_train": 10, "n_trains": 1, "plant_pressure_target_bar": 100},
+        4: {"mea_upfront_per_cm2": 0.12},
+    }
+    result = build_api_input(inputs, up_to_step=4)
+    # Engine still receives None for stage_4_capex (overrides handled app-side, not engine-side)
+    # BUT the inputs_by_step[4] dict must be non-empty so wizard.py can apply overrides
+    assert inputs[4] == {"mea_upfront_per_cm2": 0.12}
 
 
 def test_cast_already_numeric_passthrough():

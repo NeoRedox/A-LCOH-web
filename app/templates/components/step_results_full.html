@@ -44,6 +44,47 @@ function toggleChartExpand(btn) {
 
     {% elif step_number == 4 %}
         {{ charts.capex_breakdown_chart(step.output_summary) }}
+        {% set s4 = step.output_summary %}
+        {% set d4 = step.input_draft or {} %}
+        <div class="card mt-3">
+            <div class="card-header small fw-semibold text-muted">
+                <i class="bi bi-sliders"></i> Adjust CAPEX parameters (optional)
+            </div>
+            <div class="card-body">
+                <p class="small text-muted mb-3">
+                    Override any value and run again to recalculate the table. Leave blank to keep the calculated default.
+                </p>
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label small">Up front cost of MEA materials ($/cm²)</label>
+                        <input type="number" step="any" min="0"
+                               form="step-form"
+                               name="mea_upfront_per_cm2"
+                               class="form-control form-control-sm"
+                               value="{{ d4.get('mea_upfront_per_cm2', '') }}"
+                               placeholder="{{ '{:.4f}'.format(s4.get('MEA_upfront_per_cm2', 0)) }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small">Stack replacement costs ($/cm²)</label>
+                        <input type="number" step="any" min="0"
+                               form="step-form"
+                               name="mea_replacement_per_cm2"
+                               class="form-control form-control-sm"
+                               value="{{ d4.get('mea_replacement_per_cm2', '') }}"
+                               placeholder="{{ '{:.4f}'.format(s4.get('MEA_replacement_per_cm2', 0)) }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small">Project level — Costs per plant capacity ($/kW)</label>
+                        <input type="number" step="any" min="0"
+                               form="step-form"
+                               name="installed_capex_per_kw_usd"
+                               class="form-control form-control-sm"
+                               value="{{ d4.get('installed_capex_per_kw_usd', '') }}"
+                               placeholder="{{ '{:,.0f}'.format(s4.get('Installed_CAPEX_per_kW_USD', 0)) }}">
+                    </div>
+                </div>
+            </div>
+        </div>
 
     {% elif step_number == 5 %}
         {{ charts.lcoh_breakdown_chart(step.output_summary) }}

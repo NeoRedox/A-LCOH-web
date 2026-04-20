@@ -56,7 +56,7 @@ function toggleChartExpand(btn) {
                 </p>
                 <div class="row g-3">
                     <div class="col-md-4">
-                        <label class="form-label small">Up front cost of MEA materials ($/cm²)</label>
+                        <label class="form-label small">Up front cost of MEA materials ($USD/cm²)</label>
                         <input type="number" step="any" min="0"
                                form="step-form"
                                name="mea_upfront_per_cm2"
@@ -65,7 +65,7 @@ function toggleChartExpand(btn) {
                                placeholder="{{ '{:.4f}'.format(s4.get('MEA_upfront_per_cm2', 0)) }}">
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label small">Stack replacement costs ($/cm²)</label>
+                        <label class="form-label small">Stack replacement costs ($USD/cm²)</label>
                         <input type="number" step="any" min="0"
                                form="step-form"
                                name="mea_replacement_per_cm2"
@@ -74,7 +74,7 @@ function toggleChartExpand(btn) {
                                placeholder="{{ '{:.4f}'.format(s4.get('MEA_replacement_per_cm2', 0)) }}">
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label small">Project level — Costs per plant capacity ($/kW)</label>
+                        <label class="form-label small">Project level — Costs per plant capacity ($USD/kW)</label>
                         <input type="number" step="any" min="0"
                                form="step-form"
                                name="installed_capex_per_kw_usd"

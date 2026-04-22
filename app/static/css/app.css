@@ -566,10 +566,11 @@ h1, h2, h3, h4, h5, h6 {
 .cc-stepper li.running  { border-color: #ffc107; }
 .cc-stepper li.error    { border-color: var(--cc-danger); }
 .cc-stepper li.needs-rerun, .cc-stepper li.needs_rerun { border-color: #fd7e14; }
-.cc-stepper li.dirty    { border-color: #6f42c1; }
+.cc-stepper li.dirty    { border-color: #adb5bd; }
 .cc-stepper li.available { border-color: var(--cc-primary); }
 .cc-stepper li.ready_to_commit { border-color: #0dcaf0; }
 .cc-stepper li.disabled { color: var(--cc-muted); border-color: var(--cc-border); background: var(--cc-white); }
+.cc-stepper li.disabled > span { justify-content: flex-start; }
 .cc-stepper li.disabled a { pointer-events: none; }
 .cc-stepper li:not(.disabled):not(.active):hover {
   background: var(--cc-primary-light);
@@ -967,7 +968,7 @@ h1, h2, h3, h4, h5, h6 {
 [data-theme="dark"] .cc-announcement                  { background-color: #2c3035; }
 
 /* ── Cards ─────────────────────────────────────────── */
-[data-theme="dark"] .card        { background-color: #22262a; border-color: #353b42; color: #e2e2e2; }
+[data-theme="dark"] .card        { background-color: #22262a; border: 1px solid #353b42; color: #e2e2e2; }
 [data-theme="dark"] .card-header { background-color: #22262a; border-color: #353b42; color: #e2e2e2; }
 [data-theme="dark"] .card-body   { color: #e2e2e2; }
 [data-theme="dark"] .card-footer { background-color: #22262a; border-color: #353b42; color: #e2e2e2; }

@@ -2,16 +2,16 @@ figure.figsize: 14, 5
 figure.facecolor: white
 figure.edgecolor: none
 figure.dpi: 120
-figure.titlesize: 18
+figure.titlesize: 11
 figure.titleweight: bold
 axes.prop_cycle: cycler('color', ['FD6231', 'FEA183', '3D3D3D', 'B6B6B6'])
 axes.facecolor: white
 axes.edgecolor: EDEDED
 axes.linewidth: 1.0
-axes.titlesize: 18
+axes.titlesize: 11
 axes.titleweight: bold
 axes.titlepad: 12
-axes.labelsize: 14
+axes.labelsize: 9
 axes.labelweight: normal
 axes.labelcolor: 333333
 axes.labelpad: 10
@@ -26,13 +26,13 @@ grid.linewidth: 1.0
 grid.alpha: 1.0
 font.family: sans-serif
 font.sans-serif: Roboto, Inter, DejaVu Sans, Helvetica Neue, Arial, sans-serif
-font.size: 14
+font.size: 9
 font.weight: normal
 lines.linewidth: 2.0
 lines.markersize: 6
 lines.markeredgewidth: 0
-xtick.labelsize: 14
-ytick.labelsize: 14
+xtick.labelsize: 9
+ytick.labelsize: 9
 xtick.color: 333333
 ytick.color: 333333
 xtick.direction: out
@@ -40,7 +40,7 @@ ytick.direction: out
 xtick.major.size: 0
 ytick.major.size: 0
 ytick.left: True
-legend.fontsize: 14
+legend.fontsize: 9
 legend.frameon: False
 legend.loc: upper center
 legend.handlelength: 1.14
@@ -52,4 +52,4 @@ patch.edgecolor: none
 patch.linewidth: 0
 savefig.dpi: 200
 savefig.bbox: tight
-savefig.pad_inches: 0.3
+savefig.pad_inches: 0.1

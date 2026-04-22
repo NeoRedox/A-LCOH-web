@@ -91,7 +91,7 @@ def generate_polarization_chart(
     cell_v = s.get("chart_pol_cell_voltage", [])
     hfr_free = s.get("chart_pol_hfr_free", [])
 
-    fig = plt.figure(figsize=(3.5, 3), linewidth=2)
+    fig = plt.figure(figsize=(5.5, 3.0), linewidth=2)
     plt.plot(cd, ocv, _C4, label="Open Circuit Voltage")
     # HFR-free voltage ≈ OCV + anode overpotential (replaces HFR_addedV)
     plt.plot(cd, hfr_free, _C3, label="HFR free Voltage")
@@ -128,7 +128,7 @@ def generate_crossover_chart(
     h2_pct = s.get("chart_cross_h2_pct", [])
     h2_grc = s.get("chart_cross_h2_grc", [])
 
-    fig, ax1 = plt.subplots(figsize=(3.7, 3), linewidth=2)
+    fig, ax1 = plt.subplots(figsize=(5.5, 3.0), linewidth=2)
     ax2 = ax1.twinx()
 
     ax2.plot(cd, flux, _C3,
@@ -170,7 +170,7 @@ def generate_power_profile_chart(
     max_h = max(hours)
     is_yearly = max_h > 48
 
-    fig, ax = plt.subplots()
+    fig, ax = plt.subplots(figsize=(6.0, 3.2))
     if is_yearly:
         days = [h / 24 for h in hours]
         ax.fill_between(days, power, color=_C1, alpha=0.6)
@@ -202,7 +202,7 @@ def generate_power_profile_stacked_chart(
 
     Each visible "cell" = one stack's power contribution.
     Gray bar at top = BOP/PSU overhead.  Coral line = input power.
-    Red line = accumulated H₂ on right axis.
+    Dark-gray line = accumulated H₂ on right axis.
 
     Cyclomatic complexity: 3
     Algorithmic complexity: O(N × S) where N=hours, S=n_stacks
@@ -210,6 +210,9 @@ def generate_power_profile_stacked_chart(
     hours = s.get("chart_pp_hours", [])
     if not hours:
         return _no_data(output_dir, "power_profile_stacked.png")
+
+    if _STYLE_PATH.exists():
+        plt.style.use(str(_STYLE_PATH))
 
     stack_e = np.array(s.get("chart_pp_stack_energy", []), dtype=float)
     h2_cum = s.get("chart_pp_h2_cumulative", [])
@@ -224,7 +227,7 @@ def generate_power_profile_stacked_chart(
     single_stack = stack_e / max(n_stacks, 1)
 
     x = hours
-    fig, ax1 = plt.subplots(figsize=(5.25, 3.2))
+    fig, ax1 = plt.subplots(figsize=(6.5, 3.5))
     ax2 = ax1.twinx()
 
     ax1.set_title(
@@ -253,13 +256,13 @@ def generate_power_profile_stacked_chart(
         if len(plant_energy) == len(hours)
         else stack_e * n_trains
     )
-    ax1.bar(x, plant_total, color=_C4, label="BOP Power")
-
-    # Overlapping blue bars: from n_stacks down to 1
-    for i in range(n_stacks, 0, -1):
-        stacking_power = single_stack * i * n_trains
-        ax1.bar(x, stacking_power, color=_C1,
-                label=f"Stack {i} Power (kW)")
+    bottom = np.zeros(len(x))
+    for i in range(1, n_stacks + 1):
+        ax1.bar(x, single_stack * n_trains, bottom=bottom, color=_C1,
+                label=f"Stack {i}" if n_stacks < 10 else None)
+        bottom += single_stack * n_trains
+    bop = np.maximum(0, plant_total - bottom)
+    ax1.bar(x, bop, bottom=bottom, color=_C4, label="BOP Power")
 
     ax1.set_ylabel("Electrolyzer Power (kW)")
 
@@ -309,7 +312,7 @@ def generate_voltage_over_time_chart(
     cell_v = s.get("chart_deg_cell_voltage", [])
     hfr_free = s.get("chart_deg_hfr_free_voltage", [])
 
-    fig = plt.figure(figsize=(2.8, 3.2))
+    fig = plt.figure(figsize=(5.5, 3.2))
     plt.plot(t, cell_v, _C1, label="Cell Voltage")
     plt.plot(t, hfr_free, _C3, linestyle="dashed", label="HFR free Voltage")
     plt.title(
@@ -347,7 +350,7 @@ def generate_h2_production_over_time_chart(
     else:
         h2_kg_h = s.get("chart_deg_h2_production", [])
 
-    fig = plt.figure(figsize=(2.8, 3.2))
+    fig = plt.figure(figsize=(5.5, 3.2))
     plt.plot(t, h2_kg_h, _C1, label="H\u2082 production drop")
     plt.title(
         "Hydrogen production rate over time",
@@ -379,7 +382,7 @@ def generate_current_density_chart(
     t = [h / 1000 for h in hours]
     cd = s.get("chart_deg_current_density", [])
 
-    fig = plt.figure(figsize=(3, 3.5))
+    fig = plt.figure(figsize=(5.5, 3.2))
     plt.plot(t, cd, _C1, label="Current density drop")
     plt.title(
         "Current density drop over time (A/cm\u00B2)",
@@ -411,7 +414,7 @@ def generate_membrane_catalyst_chart(
     loading = s.get("chart_deg_loading", [])
     mem_thick = s.get("chart_deg_membrane_thickness_um", [])
 
-    fig, ax = plt.subplots(figsize=(3.2, 3.2))
+    fig, ax = plt.subplots(figsize=(5.5, 3.2))
     plt.title("Membrane and Catalyst degradation",
               y=1.008)
     ax2 = ax.twinx()
@@ -451,7 +454,7 @@ def generate_membrane_crossover_chart(
     h2_cross = s.get("chart_deg_h2_crossover_pct", [])
     mem_thick = s.get("chart_deg_membrane_thickness_um", [])
 
-    fig, ax = plt.subplots(figsize=(3.2, 3.2))
+    fig, ax = plt.subplots(figsize=(5.5, 3.2))
     plt.title("Membrane degradation and H\u2082 crossover",
               y=1.01)
     ax2 = ax.twinx()
@@ -506,7 +509,7 @@ def generate_lcoh_yearly_stacked_chart(
     br2 = br1 + bar_w
     br3 = br2 + bar_w
 
-    fig = plt.subplots(figsize=(5.25, 3.2))
+    fig = plt.subplots(figsize=(6.5, 3.5))
     plt.bar(br1, capex, color=_C3, width=bar_w,
             label="CAPEX/H\u2082 production ($/kg)")
     plt.bar(br2, repl, color=_C2, width=bar_w,
@@ -561,7 +564,7 @@ def generate_lcoh_breakdown_chart(
     values = list(contributions.values())
     colors = [_LCOH_COLORS.get(k, _C1) for k in contributions]
 
-    plt.figure(figsize=(4, 3.2))
+    plt.figure(figsize=(5.0, 3.2))
     bars = plt.bar(labels, values, width=0.55)
     for bar_obj, clr in zip(bars, colors):
         bar_obj.set_color(clr)
@@ -599,7 +602,7 @@ def generate_net_cash_flow_chart(
     br1 = np.arange(len(years))
     bar_w = 0.5
 
-    fig = plt.subplots(figsize=(5.25, 3.2))
+    fig = plt.subplots(figsize=(6.5, 3.5))
     plt.bar(br1, margin, color=_C1, width=bar_w,
             label="Levelized Margin ($USD)")
 
@@ -653,7 +656,7 @@ def generate_h2_production_yearly_chart(
 
     br1 = np.arange(len(years))
 
-    fig, ax1 = plt.subplots(figsize=(5.7, 4))
+    fig, ax1 = plt.subplots(figsize=(6.5, 4.0))
     ax2 = ax1.twinx()
 
     ax1.stackplot(

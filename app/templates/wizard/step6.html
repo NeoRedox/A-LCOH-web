@@ -97,8 +97,6 @@
                 body: JSON.stringify(defaultBody)
             })
             .then(function(resp) {
-                btn.disabled = false;
-                if (indicator) indicator.style.display = 'none';
                 if (resp.status === 202) {
                     return resp.json().then(function(data) {
                         if (section && data.run_id) {
@@ -113,6 +111,8 @@
                         }
                     });
                 } else {
+                    btn.disabled = false;
+                    if (indicator) indicator.style.display = 'none';
                     return resp.json().then(function(err) {
                         var msg = (err && err.detail) ? err.detail : 'Error starting baseline run.';
                         if (section) section.innerHTML = '<div class="alert alert-danger">' +

@@ -219,21 +219,21 @@ h1, h2, h3, h4, h5, h6 {
 .cc-sidebar {
   width: 260px;
   position: fixed;
-  top: 0;
-  left: -280px;
-  height: 100vh;
+  top: 12px;
+  left: -292px;
+  height: calc(100vh - 24px);
   overflow-y: auto;
   background: var(--cc-white);
-  border-right: 1px solid var(--cc-border);
+  border: 1px solid var(--cc-border);
   display: flex;
   flex-direction: column;
   z-index: 1040;
   padding: var(--cc-space-md) var(--cc-space-sm);
-  box-shadow: 0 0 32px rgba(0, 0, 0, 0.18);
-  border-radius: 0 var(--cc-radius-lg) var(--cc-radius-lg) 0;
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.22);
+  border-radius: var(--cc-radius-lg);
   transition: left 0.22s ease;
 }
-.cc-sidebar.is-open { left: 0; }
+.cc-sidebar.is-open { left: 12px; }
 .cc-sidebar-backdrop {
   position: fixed;
   inset: 0;

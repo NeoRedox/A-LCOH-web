@@ -114,8 +114,8 @@
                 datasets: [{
                     label: 'Current density (A/cm\u00B2)',
                     data: defaultCd,
-                    borderColor: CALICAT_THEME.colors.c1,
-                    backgroundColor: CALICAT_THEME.colors.c2 + '66',
+                    borderColor: CALICAT_THEME.colors.c2,
+                    backgroundColor: CALICAT_THEME.colors.c2 + '44',
                     fill: false,
                     pointRadius: 2,
                     borderWidth: 1.5,
@@ -124,7 +124,7 @@
                 }, {
                     label: 'Price of electricity ($USD/kWh)',
                     data: defaultPrice,
-                    borderColor: CALICAT_THEME.colors.c2,
+                    borderColor: CALICAT_THEME.colors.c1,
                     fill: false,
                     pointRadius: 2,
                     borderWidth: 1.5,
@@ -140,11 +140,12 @@
                 },
                 scales: {
                     x: { title: { display: true, text: 'Hour of the day (h)' }, grid: { display: false } },
-                    y: { position: 'left', title: { display: true, text: 'Current density (A/cm\u00B2)' }, beginAtZero: true },
+                    y: { position: 'left', title: { display: true, text: 'Current density (A/cm\u00B2)' }, beginAtZero: true,
+                         border: { width: 2, color: CALICAT_THEME.colors.c2 } },
                     yPrice: { type: 'linear', position: 'right',
                               title: { display: true, text: 'Price of Electricity ($USD/kWh)',
-                                       color: CALICAT_THEME.colors.c2 },
-                              ticks: { color: CALICAT_THEME.colors.c2 },
+                                       color: CALICAT_THEME.colors.c1 },
+                              ticks: { color: CALICAT_THEME.colors.c1 },
                               grid: { drawOnChartArea: false }, min: 0, max: 0.2 }
                 }
             }
@@ -222,13 +223,33 @@
 {# Replicates the original Calicat notebook: each visible "cell" = one stack.
    Chart.js cannot overlap bars like matplotlib, so we use TRUE stacked segments
    where each segment = single_stack_power.  Gray segment on top = BOP/PSU.
-   Coral line = input power curve, red line = accumulated H2. #}
+   Coral line = input power curve, dark-gray line = accumulated H2.
+   For yearly profiles a month/day selector is shown:
+     - No selection  → annual average day (group by hour-of-day over all 365 days)
+     - Month selected → monthly average day
+     - Day 1–365     → that specific day (overrides month for display) #}
 {% macro power_profile_stacked_chart(output_summary, chart_id="powerProfileStackedChart") %}
 {% if output_summary and output_summary.get('chart_pp_hours') %}
+{% set has_all = output_summary.get('chart_all_pp_stack_energy') %}
 <div class="card mt-3 chart-card">
     <div class="card-header d-flex justify-content-between align-items-center">
         <span>Electrolyzer Power Profile (kW)</span>
-        <button class="btn btn-sm btn-link p-0 text-muted chart-maximize-btn" onclick="toggleChartExpand(this)" title="Expand"><i class="bi bi-fullscreen"></i></button>
+        <div class="d-flex align-items-center gap-2">
+            {% if has_all %}
+            <select id="{{ chart_id }}-month" class="form-select form-select-sm" style="width:auto;"
+                    onchange="updatePPChart_{{ chart_id }}()">
+                <option value="">Annual average</option>
+                {% for m in range(1, 13) %}
+                <option value="{{ m }}">Month {{ m }}</option>
+                {% endfor %}
+            </select>
+            <input type="number" id="{{ chart_id }}-day" class="form-control form-control-sm"
+                   style="width:90px;" placeholder="Day (1–365)" min="1" max="365"
+                   oninput="updatePPChart_{{ chart_id }}()">
+            {% endif %}
+            <button class="btn btn-sm btn-link p-0 text-muted chart-maximize-btn"
+                    onclick="toggleChartExpand(this)" title="Expand"><i class="bi bi-fullscreen"></i></button>
+        </div>
     </div>
     <div class="card-body">
         <canvas id="{{ chart_id }}" height="300"></canvas>
@@ -236,110 +257,174 @@
 </div>
 <script>
     (function () {
-        var hours = {{ output_summary.chart_pp_hours | tojson }};
-        var stackE = {{ output_summary.chart_pp_stack_energy | tojson }};
-        var h2Cum = {{ output_summary.chart_pp_h2_cumulative | tojson }};
-        var plantEnergy = {{ output_summary.get('chart_pp_plant_energy', []) | tojson }};
-        var powerInput = {{ output_summary.get('chart_pp_power_input', []) | tojson }};
         var nStacks = {{ output_summary.get('chart_pp_n_stacks', 1) }};
         var nTrains = {{ output_summary.get('chart_pp_n_trains', 1) }};
-        var labels = hours.map(function (h) { return h.toFixed(0); });
 
-        /* Single-stack power per hour (plant-level) */
-        var singleStack = stackE.map(function (v) {
-            return v * nTrains / Math.max(nStacks, 1);
-        });
+        {% if has_all %}
+        /* Full-resolution arrays for yearly profile selectors */
+        var allHours   = {{ output_summary.chart_all_hours | tojson }};
+        var allTod     = {{ output_summary.chart_all_tod | tojson }};
+        var allMonth   = {{ output_summary.chart_all_month | tojson }};
+        var allStackE  = {{ output_summary.chart_all_pp_stack_energy | tojson }};
+        var allPlantE  = {{ output_summary.chart_all_pp_plant_energy | tojson }};
+        var allPowerIn = {{ output_summary.chart_all_pp_power_input | tojson }};
+        var allH2Prod  = {{ output_summary.chart_all_pp_h2_production | tojson }};
+        {% endif %}
 
-        /* BOP overhead = plant_total - all_stacks_total */
-        var allStacks = stackE.map(function (v) { return v * nTrains; });
-        var plantTotal = plantEnergy.length === hours.length
-            ? plantEnergy.map(function (v) { return v * nTrains; })
-            : allStacks;
-        var bopDelta = plantTotal.map(function (pt, i) {
-            return Math.max(0, pt - allStacks[i]);
-        });
+        /**
+         * Compute per-series averaged daily data from full-resolution arrays.
+         * Returns { tod, stackE, plantE, powerIn, h2Cum } each 24 points.
+         * Cyclomatic complexity: 4   Algorithmic complexity: O(N)
+         */
+        function _computeDaily(selMonth, selDay) {
+            var sumStackE = new Array(24).fill(0), sumPlantE = new Array(24).fill(0);
+            var sumPowerIn = new Array(24).fill(0), sumH2Prod = new Array(24).fill(0);
+            var cnt = new Array(24).fill(0);
 
-        /* Build stacked datasets: N stack segments (bottom→top) + BOP on top */
+            if (selDay >= 1 && selDay <= 365) {
+                var startH = (selDay - 1) * 24, endH = selDay * 24;
+                for (var i = 0; i < allHours.length; i++) {
+                    if (allHours[i] >= startH && allHours[i] < endH) {
+                        var h = Math.round(allTod[i]) % 24;
+                        sumStackE[h]  += allStackE[i];  sumPlantE[h]  += allPlantE[i];
+                        sumPowerIn[h] += allPowerIn[i]; sumH2Prod[h]  += allH2Prod[i];
+                        cnt[h]++;
+                    }
+                }
+            } else if (selMonth >= 1 && selMonth <= 12) {
+                for (var i = 0; i < allHours.length; i++) {
+                    if (allMonth[i] === (selMonth - 1)) {
+                        var h = Math.round(allTod[i]) % 24;
+                        sumStackE[h]  += allStackE[i];  sumPlantE[h]  += allPlantE[i];
+                        sumPowerIn[h] += allPowerIn[i]; sumH2Prod[h]  += allH2Prod[i];
+                        cnt[h]++;
+                    }
+                }
+            } else {
+                for (var i = 0; i < allHours.length; i++) {
+                    var h = Math.round(allTod[i]) % 24;
+                    sumStackE[h]  += allStackE[i];  sumPlantE[h]  += allPlantE[i];
+                    sumPowerIn[h] += allPowerIn[i]; sumH2Prod[h]  += allH2Prod[i];
+                    cnt[h]++;
+                }
+            }
+
+            var stackE = [], plantE = [], powerIn = [], h2Prod = [];
+            for (var h = 0; h < 24; h++) {
+                stackE.push(cnt[h]  > 0 ? sumStackE[h]  / cnt[h] : 0);
+                plantE.push(cnt[h]  > 0 ? sumPlantE[h]  / cnt[h] : 0);
+                powerIn.push(cnt[h] > 0 ? sumPowerIn[h] / cnt[h] : 0);
+                h2Prod.push(cnt[h]  > 0 ? sumH2Prod[h]  / cnt[h] : 0);
+            }
+            /* Cumulative H2 within the day */
+            var h2Cum = [], acc = 0;
+            for (var h = 0; h < 24; h++) { acc += h2Prod[h]; h2Cum.push(acc); }
+            return { stackE: stackE, plantE: plantE, powerIn: powerIn, h2Cum: h2Cum };
+        }
+
+        /**
+         * Derive chart arrays from a daily series { stackE, plantE, powerIn, h2Cum }.
+         * Cyclomatic complexity: 2   Algorithmic complexity: O(24)
+         */
+        function _buildDatasets(d) {
+            var singleStack = d.stackE.map(function (v) { return v * nTrains / Math.max(nStacks, 1); });
+            var allStacksT  = d.stackE.map(function (v) { return v * nTrains; });
+            var plantT      = d.plantE.map(function (v) { return v * nTrains; });
+            var bopDelta    = plantT.map(function (pt, i) { return Math.max(0, pt - allStacksT[i]); });
+            return { singleStack: singleStack, bopDelta: bopDelta, powerIn: d.powerIn, h2Cum: d.h2Cum };
+        }
+
+        /* Initial data: yearly → annual average day; daily → chart_pp_* directly */
+        {% if has_all %}
+        var _initData = _buildDatasets(_computeDaily(0, 0));
+        var initSingle   = _initData.singleStack;
+        var initBop      = _initData.bopDelta;
+        var initPowerIn  = _initData.powerIn;
+        var initH2Cum    = _initData.h2Cum;
+        var labels = Array.from({length: 24}, function (_, i) { return String(i); });
+        var hasPowerIn   = true;
+        {% else %}
+        var _hours      = {{ output_summary.chart_pp_hours | tojson }};
+        var _stackE     = {{ output_summary.chart_pp_stack_energy | tojson }};
+        var _h2Cum      = {{ output_summary.chart_pp_h2_cumulative | tojson }};
+        var _plantE     = {{ output_summary.get('chart_pp_plant_energy', []) | tojson }};
+        var _powerIn    = {{ output_summary.get('chart_pp_power_input', []) | tojson }};
+        var _singleStack = _stackE.map(function (v) { return v * nTrains / Math.max(nStacks, 1); });
+        var _allStacksT  = _stackE.map(function (v) { return v * nTrains; });
+        var _plantT      = _plantE.length === _hours.length
+            ? _plantE.map(function (v) { return v * nTrains; }) : _allStacksT;
+        var _bopDelta    = _plantT.map(function (pt, i) { return Math.max(0, pt - _allStacksT[i]); });
+        var initSingle   = _singleStack;
+        var initBop      = _bopDelta;
+        var initPowerIn  = _powerIn;
+        var initH2Cum    = _h2Cum;
+        var labels = _hours.map(function (h) { return h.toFixed(0); });
+        var hasPowerIn   = _powerIn.length === _hours.length;
+        {% endif %}
+
+        /* Build initial datasets */
         var datasets = [];
-
-        /* N stack segments — each segment = single_stack_power */
         for (var s = 1; s <= nStacks; s++) {
-            datasets.push({
-                label: 'Stack ' + s,
-                data: singleStack,
-                backgroundColor: CALICAT_THEME.colors.c1,
-                borderWidth: 0,
-                stack: 'power',
-                order: 3
-            });
+            datasets.push({ label: 'Stack ' + s, data: initSingle.slice(),
+                            backgroundColor: CALICAT_THEME.colors.c1,
+                            borderWidth: 0, stack: 'power', order: 3 });
         }
-
-        /* BOP/PSU overhead segment on top (gray) */
-        datasets.push({
-            label: 'BOP Power',
-            data: bopDelta,
-            backgroundColor: CALICAT_THEME.colors.c4,
-            borderWidth: 0,
-            stack: 'power',
-            order: 3
-        });
-
-        /* Secondary line: power generation / input curve */
-        if (powerInput.length === hours.length) {
-            datasets.push({
-                label: 'Power Generation Curve',
-                data: powerInput,
-                type: 'line',
-                borderColor: CALICAT_THEME.colors.c2,
-                fill: false,
-                pointRadius: 0,
-                borderWidth: 1.5,
-                order: 1
-            });
+        datasets.push({ label: 'BOP Power', data: initBop,
+                        backgroundColor: CALICAT_THEME.colors.c4,
+                        borderWidth: 0, stack: 'power', order: 3 });
+        if (hasPowerIn) {
+            datasets.push({ label: 'Power Generation Curve', data: initPowerIn,
+                            type: 'line', borderColor: CALICAT_THEME.colors.c2,
+                            fill: false, pointRadius: 0, borderWidth: 1.5, order: 1 });
         }
+        datasets.push({ label: 'Daily hydrogen production (kg)', data: initH2Cum,
+                        type: 'line', borderColor: CALICAT_THEME.colors.c3,
+                        fill: false, pointRadius: 0, borderWidth: 1.5,
+                        yAxisID: 'yH2', order: 0 });
 
-        /* Dark-gray line: accumulated H2 on right axis */
-        datasets.push({
-            label: 'Daily hydrogen production (kg)',
-            data: h2Cum,
-            type: 'line',
-            borderColor: CALICAT_THEME.colors.c3,
-            fill: false,
-            pointRadius: 0,
-            borderWidth: 1.5,
-            yAxisID: 'yH2',
-            order: 0
-        });
-
-        new Chart(document.getElementById('{{ chart_id }}'), {
+        var chartInst = new Chart(document.getElementById('{{ chart_id }}'), {
             type: 'bar',
             data: { labels: labels, datasets: datasets },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
                 plugins: {
-                    legend: {
-                        display: nStacks < 10,
-                        position: 'top',
-                        labels: { font: { size: CALICAT_THEME.font.size } }
-                    }
+                    legend: { display: nStacks < 10, position: 'top',
+                              labels: { font: { size: CALICAT_THEME.font.size } } }
                 },
                 scales: {
                     x: { title: { display: true, text: 'Hour of the day (h)' },
-                         grid: { display: false },
-                         stacked: true },
+                         grid: { display: false }, stacked: true },
                     y: { position: 'left',
                          title: { display: true, text: 'Electrolyzer Power (kW)' },
-                         beginAtZero: true,
-                         stacked: true },
+                         beginAtZero: true, stacked: true },
                     yH2: { type: 'linear', position: 'right',
-                           title: { display: true, text: 'Accumulated H\u2082 production (kg of H\u2082/day)',
+                           title: { display: true,
+                                    text: 'Accumulated H\u2082 production (kg of H\u2082/day)',
                                     color: CALICAT_THEME.colors.c3 },
                            ticks: { color: CALICAT_THEME.colors.c3 },
                            grid: { drawOnChartArea: false }, beginAtZero: true }
                 }
             }
         });
+
+        {% if has_all %}
+        /**
+         * Selector change handler: recompute daily average and redraw chart.
+         * Cyclomatic complexity: 1   Algorithmic complexity: O(N)
+         */
+        window['updatePPChart_{{ chart_id }}'] = function () {
+            var selMonth = parseInt(document.getElementById('{{ chart_id }}-month').value) || 0;
+            var selDay   = parseInt(document.getElementById('{{ chart_id }}-day').value) || 0;
+            var d = _buildDatasets(_computeDaily(selMonth, selDay));
+            for (var s = 0; s < nStacks; s++) { chartInst.data.datasets[s].data = d.singleStack.slice(); }
+            chartInst.data.datasets[nStacks].data = d.bopDelta;
+            var offset = nStacks + 1;
+            if (hasPowerIn) { chartInst.data.datasets[offset].data = d.powerIn; offset++; }
+            chartInst.data.datasets[offset].data = d.h2Cum;
+            chartInst.update();
+        };
+        {% endif %}
     })();
 </script>
 {% endif %}

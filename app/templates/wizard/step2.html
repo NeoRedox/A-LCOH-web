@@ -53,7 +53,7 @@
         {% if step.status != 'disabled' %}
         <form id="step-form" novalidate>
             <div class="row">
-                <div class="col-md-6 mb-3">
+                <div class="col-md-4 mb-3">
                     <label for="operating_temperature_C" class="form-label">Operating Temperature (°C)</label>
                     <input type="number" class="form-control" id="operating_temperature_C"
                            name="operating_temperature_C"
@@ -64,7 +64,7 @@
                     <div class="form-text">40 – 90 °C</div>
                     <div class="invalid-feedback">Enter a temperature between 40 and 90 °C.</div>
                 </div>
-                <div class="col-md-6 mb-3">
+                <div class="col-md-4 mb-3">
                     <label for="membrane_name" class="form-label">Membrane</label>
                     <select class="form-select" id="membrane_name" name="membrane_name" required
                             {% if step.status == 'locked' and not editing %}disabled{% endif %}>
@@ -76,10 +76,7 @@
                     </select>
                     <div class="invalid-feedback">Select a membrane.</div>
                 </div>
-            </div>
-
-            <div class="row">
-                <div class="col-md-6 mb-3">
+                <div class="col-md-4 mb-3">
                     <label for="catalyst_name" class="form-label">Catalyst</label>
                     <select class="form-select" id="catalyst_name" name="catalyst_name" required
                             {% if step.status == 'locked' and not editing %}disabled{% endif %}>
@@ -91,7 +88,10 @@
                     </select>
                     <div class="invalid-feedback">Select a catalyst.</div>
                 </div>
-                <div class="col-md-6 mb-3">
+            </div>
+
+            <div class="row">
+                <div class="col-md-4 mb-3">
                     <label for="initial_loading_mg_per_cm2" class="form-label">Initial Loading (mg/cm²)</label>
                     <input type="number" class="form-control" id="initial_loading_mg_per_cm2"
                            name="initial_loading_mg_per_cm2"
@@ -102,10 +102,7 @@
                     <div class="form-text">0 – 10 mg/cm²</div>
                     <div class="invalid-feedback">Enter initial loading (0–10 mg/cm²).</div>
                 </div>
-            </div>
-
-            <div class="row">
-                <div class="col-md-6 mb-3">
+                <div class="col-md-4 mb-3">
                     <label for="cathode_pressure_bar" class="form-label">Cathode Pressure (bar)</label>
                     <input type="number" class="form-control" id="cathode_pressure_bar"
                            name="cathode_pressure_bar"
@@ -116,7 +113,7 @@
                     <div class="form-text">1 – 90 bar</div>
                     <div class="invalid-feedback">Enter cathode pressure (1–90 bar).</div>
                 </div>
-                <div class="col-md-6 mb-3">
+                <div class="col-md-4 mb-3">
                     <label for="add_recombination_catalyst" class="form-label">Add Recombination Catalyst</label>
                     <select class="form-select" id="add_recombination_catalyst" name="add_recombination_catalyst" required
                             {% if step.status == 'locked' and not editing %}disabled{% endif %}>

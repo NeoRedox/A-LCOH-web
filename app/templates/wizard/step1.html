@@ -3,8 +3,41 @@
 
 {% block step_content %}
 <div class="card">
-    <div class="card-header">
+    <div class="card-header d-flex justify-content-between align-items-center gap-2">
         <h4 class="mb-0">Step 1: Power Profile</h4>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            {% if step.status not in ('locked', 'disabled') or editing %}
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="btn-save-draft"
+                    hx-post="/scenarios/{{ scenario.id }}/steps/{{ step_number }}/draft"
+                    hx-include="#step-form"
+                    hx-target="#draft-status"
+                    hx-swap="innerHTML">
+                <i class="bi bi-floppy me-1"></i>Save Draft
+            </button>
+            <button type="button" class="btn btn-sm btn-primary" id="btn-run-step"
+                    hx-post="/scenarios/{{ scenario.id }}/steps/{{ step_number }}/run"
+                    hx-include="#step-form"
+                    hx-encoding="multipart/form-data"
+                    hx-target="#step-results"
+                    hx-swap="innerHTML"
+                    hx-disabled-elt="#btn-run-step, #btn-save-draft"
+                    hx-indicator="#run-indicator"
+                    hx-on::after-request="var b=document.getElementById('btn-run-step'); if(b){b.disabled=true; b.innerHTML='<span class=\'spinner-border spinner-border-sm me-1\' role=\'status\'></span>Processing…';}">
+                <i class="bi bi-play-fill me-1"></i>Run Step
+            </button>
+            {% elif step.status == 'locked' and not editing and scenario.status != 'finished' %}
+            <a href="/scenarios/{{ scenario_id }}/steps/{{ step_number }}?edit=1"
+               class="btn btn-sm btn-outline-secondary">
+                <i class="bi bi-pencil-square me-1"></i>Edit
+            </a>
+            {% endif %}
+            {% if editing %}
+            <a href="/scenarios/{{ scenario_id }}/steps/{{ step_number }}"
+               class="btn btn-sm btn-link text-secondary p-0">Cancel</a>
+            {% else %}
+            <a href="/sessions/{{ scenario.session_id }}" class="btn btn-sm btn-link text-secondary p-0">Cancel</a>
+            {% endif %}
+        </div>
     </div>
     <div class="card-body">
         {% if editing %}
@@ -18,44 +51,48 @@
             <input type="hidden" name="scenario_id" value="{{ scenario.id }}">
 
             <div class="mb-3">
-                <label class="form-label fw-bold">Power Profile Type</label>
-                <div class="form-check">
-                    <input class="form-check-input" type="radio" name="used_power_profile"
-                           id="profile_generated" value="Generated" required
-                           {% if draft.get('used_power_profile') == 'Generated' %}checked{% endif %}
-                           onchange="toggleProfileFields()"
-                           {% if step.status == 'locked' and not editing %}disabled{% endif %}>
-                    <label class="form-check-label" for="profile_generated">Generated</label>
-                </div>
-                <div class="form-check">
-                    <input class="form-check-input" type="radio" name="used_power_profile"
-                           id="profile_customized" value="Customized" required
-                           {% if draft.get('used_power_profile') == 'Customized' %}checked{% endif %}
-                           onchange="toggleProfileFields()"
-                           {% if step.status == 'locked' and not editing %}disabled{% endif %}>
-                    <label class="form-check-label" for="profile_customized">Customized</label>
+                <label class="form-label fw-bold d-block">Power profile type</label>
+                <div class="cc-pill-toggle">
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="used_power_profile"
+                               id="profile_generated" value="Generated" required
+                               {% if draft.get('used_power_profile') == 'Generated' %}checked{% endif %}
+                               onchange="toggleProfileFields()"
+                               {% if step.status == 'locked' and not editing %}disabled{% endif %}>
+                        <label class="form-check-label" for="profile_generated">Generated</label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="used_power_profile"
+                               id="profile_customized" value="Customized" required
+                               {% if draft.get('used_power_profile') == 'Customized' %}checked{% endif %}
+                               onchange="toggleProfileFields()"
+                               {% if step.status == 'locked' and not editing %}disabled{% endif %}>
+                        <label class="form-check-label" for="profile_customized">Customized</label>
+                    </div>
                 </div>
                 <div class="invalid-feedback">Select a power profile type.</div>
             </div>
 
             <div id="generated-fields" {% if draft.get('used_power_profile') != 'Generated' %}style="display:none"{% endif %}>
                 <div class="mb-3">
-                    <label class="form-label fw-bold">Profile Sub-type</label>
-                    <div class="form-check">
-                        <input class="form-check-input" type="radio" name="power_profile_type"
-                               id="ppt_pv" value="PV" required
-                               {% if draft.get('power_profile_type') == 'PV' %}checked{% endif %}
-                               onchange="toggleSubType()"
-                               {% if step.status == 'locked' and not editing %}disabled{% endif %}>
-                        <label class="form-check-label" for="ppt_pv">PV</label>
-                    </div>
-                    <div class="form-check">
-                        <input class="form-check-input" type="radio" name="power_profile_type"
-                               id="ppt_constant" value="Constant" required
-                               {% if draft.get('power_profile_type') == 'Constant' %}checked{% endif %}
-                               onchange="toggleSubType()"
-                               {% if step.status == 'locked' and not editing %}disabled{% endif %}>
-                        <label class="form-check-label" for="ppt_constant">Constant</label>
+                    <label class="form-label fw-bold d-block">Profile sub-type</label>
+                    <div class="cc-pill-toggle">
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="power_profile_type"
+                                   id="ppt_pv" value="PV" required
+                                   {% if draft.get('power_profile_type') == 'PV' %}checked{% endif %}
+                                   onchange="toggleSubType()"
+                                   {% if step.status == 'locked' and not editing %}disabled{% endif %}>
+                            <label class="form-check-label" for="ppt_pv">PV</label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="power_profile_type"
+                                   id="ppt_constant" value="Constant" required
+                                   {% if draft.get('power_profile_type') == 'Constant' %}checked{% endif %}
+                                   onchange="toggleSubType()"
+                                   {% if step.status == 'locked' and not editing %}disabled{% endif %}>
+                            <label class="form-check-label" for="ppt_constant">Constant</label>
+                        </div>
                     </div>
                     <div class="invalid-feedback">Select PV or Constant.</div>
                 </div>
@@ -69,6 +106,7 @@
                                placeholder="1000"
                                step="any" min="1" required
                                {% if step.status == 'locked' and not editing %}disabled{% endif %}>
+                        <div class="form-text">≥ 1 kW</div>
                         <div class="invalid-feedback">Enter the plant design capacity in kW.</div>
                     </div>
                     <div class="col-md-4 mb-3" id="capacity-factor-group"
@@ -80,6 +118,7 @@
                                placeholder="0.25"
                                step="any" min="0" max="1"
                                {% if step.status == 'locked' and not editing %}disabled{% endif %}>
+                        <div class="form-text">0 – 1</div>
                         <div class="invalid-feedback">Enter capacity factor (0–1).</div>
                     </div>
                     <div class="col-md-4 mb-3">
@@ -90,6 +129,7 @@
                                placeholder="0.05"
                                step="any" min="0" required
                                {% if step.status == 'locked' and not editing %}disabled{% endif %}>
+                        <div class="form-text">≥ 0 USD/kWh</div>
                         <div class="invalid-feedback">Enter the electricity price (≥ 0).</div>
                     </div>
                 </div>
@@ -112,6 +152,7 @@
                                placeholder="0.05"
                                step="any" min="0"
                                {% if step.status == 'locked' and not editing %}disabled{% endif %}>
+                        <div class="form-text">≥ 0 USD/kWh</div>
                         <div class="invalid-feedback">Enter the electricity price (≥ 0).</div>
                     </div>
                 </div>

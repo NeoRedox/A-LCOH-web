@@ -20,8 +20,8 @@
     var _ccDark = document.documentElement.getAttribute('data-theme') === 'dark';
     const CALICAT_THEME = {
       colors: {
-        c1: '#FD6231',
-        c2: '#FEA183',
+        c1: _ccDark ? '#FF7F56' : '#FD6231',
+        c2: _ccDark ? '#FFB8A0' : '#FEA183',
         c3: _ccDark ? '#D0D0D0' : '#3D3D3D',
         c4: _ccDark ? '#909090' : '#B6B6B6',
         grid: _ccDark ? '#3a3a3a' : '#EDEDED',
@@ -262,10 +262,14 @@ document.addEventListener('DOMContentLoaded', function () {
                     localStorage.setItem('cc-theme', 'dark');
                     icon.className = 'bi bi-sun';
                 }
-                // Re-theme gray chart colors on toggle (oranges c1/c2 are unchanged)
+                // Re-theme all chart colors on toggle
                 var nowDark = !isDark;
+                var prevC1 = CALICAT_THEME.colors.c1;
+                var prevC2 = CALICAT_THEME.colors.c2;
                 var prevC3 = CALICAT_THEME.colors.c3;
                 var prevC4 = CALICAT_THEME.colors.c4;
+                CALICAT_THEME.colors.c1   = nowDark ? '#FF7F56' : '#FD6231';
+                CALICAT_THEME.colors.c2   = nowDark ? '#FFB8A0' : '#FEA183';
                 CALICAT_THEME.colors.c3   = nowDark ? '#D0D0D0' : '#3D3D3D';
                 CALICAT_THEME.colors.c4   = nowDark ? '#909090' : '#B6B6B6';
                 CALICAT_THEME.colors.grid = nowDark ? '#3a3a3a' : '#EDEDED';
@@ -277,8 +281,13 @@ document.addEventListener('DOMContentLoaded', function () {
                 Chart.defaults.scale.ticks.color = CALICAT_THEME.colors.text;
                 Object.values(Chart.instances).forEach(function (chart) {
                     chart.data.datasets.forEach(function (ds) {
+                        if (ds.borderColor === prevC1) ds.borderColor = CALICAT_THEME.colors.c1;
+                        if (ds.borderColor === prevC2) ds.borderColor = CALICAT_THEME.colors.c2;
                         if (ds.borderColor === prevC3) ds.borderColor = CALICAT_THEME.colors.c3;
                         if (ds.borderColor === prevC4) ds.borderColor = CALICAT_THEME.colors.c4;
+                        if (ds.backgroundColor === prevC1) ds.backgroundColor = CALICAT_THEME.colors.c1;
+                        if (ds.backgroundColor === prevC2 || (typeof ds.backgroundColor === 'string' && ds.backgroundColor.startsWith(prevC2)))
+                            ds.backgroundColor = ds.backgroundColor === prevC2 ? CALICAT_THEME.colors.c2 : CALICAT_THEME.colors.c2 + ds.backgroundColor.slice(prevC2.length);
                         if (ds.backgroundColor === prevC3) ds.backgroundColor = CALICAT_THEME.colors.c3;
                         if (ds.backgroundColor === prevC4) ds.backgroundColor = CALICAT_THEME.colors.c4;
                     });

@@ -204,7 +204,7 @@ def generate_power_profile_stacked_chart(
     Gray bar at top = BOP/PSU overhead.  Coral line = input power.
     Dark-gray line = accumulated H₂ on right axis.
 
-    Cyclomatic complexity: 3
+    Cyclomatic complexity: 8
     Algorithmic complexity: O(N × S) where N=hours, S=n_stacks
     """
     hours = s.get("chart_pp_hours", [])

@@ -102,7 +102,7 @@
                 </div>
 
                 <div class="row">
-                    <div class="col-md-4 mb-3">
+                    <div class="col-md-6 mb-3">
                         <label for="plant_design_capacity_kw" class="form-label">Plant Design Capacity (kW)</label>
                         <input type="number" class="form-control" id="plant_design_capacity_kw"
                                name="plant_design_capacity_kw"
@@ -113,18 +113,20 @@
                         <div class="form-text">≥ 1 kW</div>
                         <div class="invalid-feedback">Enter the plant design capacity in kW.</div>
                     </div>
-                    <div class="col-md-4 mb-3" id="capacity-factor-group"
+                    <div class="col-md-6 mb-3" id="capacity-factor-group"
                          {% if draft.get('power_profile_type') == 'Constant' %}style="display:none"{% endif %}>
                         <label for="generated_capacity_factor" class="form-label">Capacity Factor</label>
                         <input type="number" class="form-control" id="generated_capacity_factor"
                                name="generated_capacity_factor"
                                value="{{ draft.get('generated_capacity_factor', '') }}"
                                placeholder="0.25"
-                               step="any" min="0" max="1"
+                               step="any" min="0" max="0.6"
                                {% if step.status == 'locked' and not editing %}disabled{% endif %}>
-                        <div class="form-text">0 – 1</div>
-                        <div class="invalid-feedback">Enter capacity factor (0–1).</div>
+                        <div class="form-text">0 – 0.6 (PV cap)</div>
+                        <div class="invalid-feedback">Enter capacity factor (0–0.6).</div>
                     </div>
+                </div>
+                <div class="row">
                     <div class="col-md-4 mb-3">
                         <label for="electricity_price_usd_kwh" class="form-label">Electricity Price (USD/kWh)</label>
                         <input type="number" class="form-control" id="electricity_price_usd_kwh"
@@ -140,12 +142,14 @@
             </div>
 
             <div id="customized-fields" {% if draft.get('used_power_profile') != 'Customized' %}style="display:none"{% endif %}>
-                <div class="mb-3">
-                    <label for="csv_file" class="form-label fw-bold">Upload CSV Power Profile</label>
-                    <input type="file" class="form-control" id="csv_file" name="csv_file"
-                           accept=".csv"
-                           {% if step.status == 'locked' and not editing %}disabled{% endif %}>
-                    <div class="form-text text-muted">Required columns: <code>hours</code>, <code>Power input (kW)</code>. Accepts daily (24 rows) or yearly (8760 rows) profiles.</div>
+                <div class="row">
+                    <div class="col-md-4 mb-3">
+                        <label for="csv_file" class="form-label fw-bold">Upload CSV Power Profile</label>
+                        <input type="file" class="form-control" id="csv_file" name="csv_file"
+                               accept=".csv"
+                               {% if step.status == 'locked' and not editing %}disabled{% endif %}>
+                        <div class="form-text text-muted">Required columns: <code>hours</code>, <code>Power input (kW)</code>. Accepts daily (24 rows) or yearly (8760 rows) profiles.</div>
+                    </div>
                 </div>
                 <div class="row">
                     <div class="col-md-4 mb-3">

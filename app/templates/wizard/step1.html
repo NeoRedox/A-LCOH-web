@@ -166,6 +166,14 @@
                 </div>
             </div>
 
+            <div id="h2-precalc" class="alert alert-primary mt-3" style="display:none;">
+                <i class="bi bi-calculator me-1"></i>
+                <strong>Estimated H₂ Production:</strong>
+                <span id="h2-precalc-daily">–</span> kg/day ·
+                <span id="h2-precalc-annual">–</span> kg/year
+                <span class="text-muted ms-2" style="font-size:0.85rem;">(rough estimate: 55 kWh/kg assumed)</span>
+            </div>
+
             {% include "components/run_controls.html" %}
         </form>
         <div id="step-results" class="step-results mt-3">
@@ -220,9 +228,41 @@
             if (cfInput.value === '1') cfInput.value = '';
         }
     }
+    /**
+     * Live hydrogen pre-calculation for Generated mode.
+     * Assumes 55 kWh/kg PEM efficiency as order-of-magnitude estimate.
+     * Cyclomatic complexity: 3
+     * Algorithmic complexity: O(1)
+     */
+    function updateH2Precalc() {
+        var cap = parseFloat(document.getElementById('plant_design_capacity_kw').value) || 0;
+        var cf  = parseFloat(document.getElementById('generated_capacity_factor').value);
+        if (isNaN(cf)) {
+            var isConstant = document.getElementById('ppt_constant') && document.getElementById('ppt_constant').checked;
+            cf = isConstant ? 1.0 : 0;
+        }
+        var box = document.getElementById('h2-precalc');
+        if (!document.getElementById('profile_generated').checked || cap <= 0 || cf <= 0) {
+            if (box) box.style.display = 'none';
+            return;
+        }
+        var kwhPerKg = 55;
+        var dailyH2  = (cap * cf * 24) / kwhPerKg;
+        var annualH2 = dailyH2 * 365;
+        document.getElementById('h2-precalc-daily').textContent  = dailyH2.toLocaleString('en-US', {maximumFractionDigits: 1});
+        document.getElementById('h2-precalc-annual').textContent = annualH2.toLocaleString('en-US', {maximumFractionDigits: 0});
+        if (box) box.style.display = '';
+    }
     document.addEventListener('DOMContentLoaded', function() {
         toggleProfileFields();
         toggleSubType();
+        updateH2Precalc();
+        ['plant_design_capacity_kw', 'generated_capacity_factor'].forEach(function(id) {
+            var el = document.getElementById(id);
+            if (el) el.addEventListener('input', updateH2Precalc);
+        });
+        var radios = document.querySelectorAll('input[name="power_profile_type"], input[name="used_power_profile"]');
+        radios.forEach(function(r) { r.addEventListener('change', updateH2Precalc); });
     });
 </script>
 {% endblock %}

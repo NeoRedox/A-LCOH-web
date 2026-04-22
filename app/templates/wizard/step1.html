@@ -5,7 +5,7 @@
 <div class="card">
     <div class="card-header d-flex justify-content-between align-items-center gap-2">
         <h4 class="mb-0">Step 1: Power Profile</h4>
-        <div class="d-flex align-items-center gap-2 flex-wrap">
+        <div class="d-flex align-items-center gap-2 flex-wrap" id="run-controls">
             {% if step.status not in ('locked', 'disabled') or editing %}
             <button type="button" class="btn btn-sm btn-outline-secondary" id="btn-save-draft"
                     hx-post="/scenarios/{{ scenario.id }}/steps/{{ step_number }}/draft"
@@ -22,7 +22,7 @@
                     hx-swap="innerHTML"
                     hx-disabled-elt="#btn-run-step, #btn-save-draft"
                     hx-indicator="#run-indicator"
-                    hx-on::after-request="var b=document.getElementById('btn-run-step'); if(b){b.disabled=true; b.innerHTML='<span class=\'spinner-border spinner-border-sm me-1\' role=\'status\'></span>Processing…';}">
+                    hx-on::after-request="var ok=event.detail.successful; var b=document.getElementById('btn-run-step'); if(b&&ok){b.disabled=true; b.innerHTML='<span class=\'spinner-border spinner-border-sm me-1\' role=\'status\'></span>Processing…';}">
                 <i class="bi bi-play-fill me-1"></i>Run Step
             </button>
             {% elif step.status == 'locked' and not editing and scenario.status != 'finished' %}
@@ -35,7 +35,11 @@
             <a href="/scenarios/{{ scenario_id }}/steps/{{ step_number }}"
                class="btn btn-sm btn-link text-secondary p-0">Cancel</a>
             {% else %}
+            {% if scenario.session_id %}
             <a href="/sessions/{{ scenario.session_id }}" class="btn btn-sm btn-link text-secondary p-0">Cancel</a>
+            {% else %}
+            <a href="/" class="btn btn-sm btn-link text-secondary p-0">Cancel</a>
+            {% endif %}
             {% endif %}
         </div>
     </div>

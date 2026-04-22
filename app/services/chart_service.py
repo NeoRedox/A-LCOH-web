@@ -509,7 +509,7 @@ def generate_lcoh_yearly_stacked_chart(
     br2 = br1 + bar_w
     br3 = br2 + bar_w
 
-    fig = plt.subplots(figsize=(6.5, 3.5))
+    fig, _ax = plt.subplots(figsize=(6.5, 3.5))
     plt.bar(br1, capex, color=_C3, width=bar_w,
             label="CAPEX/H\u2082 production ($/kg)")
     plt.bar(br2, repl, color=_C2, width=bar_w,
@@ -525,8 +525,8 @@ def generate_lcoh_yearly_stacked_chart(
         f"Costs of the electrolyzer plant, LCOH of {lcoh_val:.2f} ($/kg)",
         y=1.008,
     )
-    fig_obj = plt.gcf()
-    return _save(fig_obj, output_dir / "lcoh_yearly_stacked.png")
+
+    return _save(fig, output_dir / "lcoh_yearly_stacked.png")
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -602,7 +602,7 @@ def generate_net_cash_flow_chart(
     br1 = np.arange(len(years))
     bar_w = 0.5
 
-    fig = plt.subplots(figsize=(6.5, 3.5))
+    fig, _ax = plt.subplots(figsize=(6.5, 3.5))
     plt.bar(br1, margin, color=_C1, width=bar_w,
             label="Levelized Margin ($USD)")
 
@@ -615,8 +615,8 @@ def generate_net_cash_flow_chart(
         f"Accumulated Net Actual Value of the project: {nav:.2f} (M$USD)",
         y=1.008,
     )
-    fig_obj = plt.gcf()
-    return _save(fig_obj, output_dir / "net_cash_flow.png")
+
+    return _save(fig, output_dir / "net_cash_flow.png")
 
 
 # ═════════════════════════════════════════════════════════════════════════════

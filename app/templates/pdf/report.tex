@@ -757,36 +757,23 @@ Plant level
 \textit{\color{textgrey}CAPEX step not completed.}
 \BLOCK{endif}
 
-\subsection*{LCOH Year Amortization}
+\newpage
+\section*{LCOH Year Actualisation}
 
 \BLOCK{if step5_summary}
-\begin{codeblock}
-This is the first year Hydrogen production: \VAR{format_number(step5_summary.get('first_year_h2_production_kg', 'N/A'))} (kg/year) \\
-This is the production drop on second year: \VAR{format_number(step5_summary.get('h2_production_yearly_drop_kg', 'N/A'))} (kg/year) \\
-~\\
-\BLOCK{if discount_rate is not none}
-The discount rate used is: \VAR{discount_rate} \\
-\BLOCK{endif}
-The LCOH value for this project is: \VAR{step5_summary.get('lcoh_usd_per_kg', 'N/A')|round(2)} (\$USD/kg) \\
-~\\
-Here are the specific contributions: \\
-\BLOCK{if step5_summary.get('contributions')}
-\BLOCK{for cat, val in step5_summary.contributions.items()}
-\hspace{6mm}Contribution of \VAR{humanize(cat)} to LCOH: \VAR{val|round(2)} (\$USD/kg) \\
-\BLOCK{endfor}
-\BLOCK{endif}
-~\\
-\BLOCK{if hydrogen_price_usd_per_kg is not none}
-This is the hydrogen price: \VAR{hydrogen_price_usd_per_kg} (\$USD/kg) \\
-\BLOCK{endif}
-This is the Net Actual Value: \VAR{step5_summary.get('net_actual_value_musd', 'N/A')} (\$MUSD)
-\end{codeblock}
-\BLOCK{endif}
+\BLOCK{set contrib = step5_summary.get('contributions', {})}
+Once the stack reaches end of lifetime, all the stacks are replaced and
+the plant begins a new cycle with its beginning-of-life efficiency.
+The chosen discount rate for the project evaluation was
+\textbf{\VAR{(discount_rate * 100)|round(1) if discount_rate is not none else 'N/A'}~\%},
+evaluated through a project lifetime of \textbf{25 years}. The levelised
+cost of hydrogen for this project was estimated in
+\textbf{\VAR{step5_summary.get('lcoh_usd_per_kg', 'N/A')|round(2) if step5_summary.get('lcoh_usd_per_kg') is not none else 'N/A'}~(\$USD/kg)}.
 
-%# ============================================================
-%# PAGE 8: LCOH Yearly Stacked + LCOH Contributions
-%# ============================================================
-\newpage
+This is the first year hydrogen production:
+\textbf{\VAR{format_number(step5_summary.get('first_year_h2_production_kg', 'N/A'))}~(kg/year)}.
+The production drop due to degradation on the first year is
+\textbf{\VAR{format_number(step5_summary.get('h2_production_yearly_drop_kg', 'N/A'))}~(kg/year)}.
 
 \BLOCK{if charts.get('lcoh_yearly_stacked')}
 \begin{figure}[H]
@@ -794,6 +781,21 @@ This is the Net Actual Value: \VAR{step5_summary.get('net_actual_value_musd', 'N
 \includegraphics[width=0.9\textwidth]{\VAR{charts.lcoh_yearly_stacked}}
 \caption{Costs of the discounted plant LCOH in \$/kg of H\textsubscript{2}.}
 \end{figure}
+\BLOCK{endif}
+
+The plot above presents different hydrogen costs over the lifetime of the
+plant. The plot below shows the relative contributions to LCOH in
+\$USD/kg.
+\BLOCK{if contrib}
+The contribution of electricity is
+\textbf{\VAR{contrib.get('Electricity', 0)|round(2)}~(\$USD/kg)}, the
+total CAPEX of the project corresponds to
+\textbf{\VAR{contrib.get('Capex', 0)|round(2)}~(\$USD/kg)}, the operation
+and maintenance contribution without including stack replacement has a
+contribution of
+\textbf{\VAR{contrib.get('Operation_and_maintenance', 0)|round(2)}~(\$USD/kg)}.
+Finally, the stack replacement contribution in the overall LCOH is
+\textbf{\VAR{contrib.get('Stack_replacement', 0)|round(2)}~(\$USD/kg)}.
 \BLOCK{endif}
 
 \BLOCK{if charts.get('lcoh_breakdown')}
@@ -804,10 +806,13 @@ This is the Net Actual Value: \VAR{step5_summary.get('net_actual_value_musd', 'N
 \end{figure}
 \BLOCK{endif}
 
-%# ============================================================
-%# PAGE 9: Net Cash Flow + H2 Production Yearly
-%# ============================================================
-\newpage
+\BLOCK{if hydrogen_price_usd_per_kg is not none}
+With a hydrogen selling price of
+\textbf{\VAR{hydrogen_price_usd_per_kg}~(\$USD/kg)}, the Net Actual Value
+was estimated in
+\textbf{\VAR{step5_summary.get('net_actual_value_musd', 'N/A')}~(\$MUSD)},
+taking into consideration technology costs without taxes.
+\BLOCK{endif}
 
 \BLOCK{if charts.get('net_cash_flow')}
 \begin{figure}[H]
@@ -817,12 +822,17 @@ This is the Net Actual Value: \VAR{step5_summary.get('net_actual_value_musd', 'N
 \end{figure}
 \BLOCK{endif}
 
+Finally, the figure below shows the variation in hydrogen production
+that the electrolyser would experience throughout its lifetime due to
+degradation.
+
 \BLOCK{if charts.get('h2_production_yearly')}
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.9\textwidth]{\VAR{charts.h2_production_yearly}}
-\caption{Hydrogen production variables.}
+\caption{Hydrogen production variation over plant lifetime.}
 \end{figure}
+\BLOCK{endif}
 \BLOCK{endif}
 
 %# ============================================================

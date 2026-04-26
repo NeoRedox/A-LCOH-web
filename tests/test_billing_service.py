@@ -1,156 +1,160 @@
-"""Unit tests for billing_service module.
+"""Tests for billing_service use cases.
 
-Behavioral tests using AsyncMock/MagicMock — no real DB or HTTP.
+# Cyclomatic complexity: 1 (module level)
+# Algorithmic complexity: O(1)
 """
 from __future__ import annotations
 
-import inspect
 import uuid
-from unittest.mock import AsyncMock, MagicMock, call
+from datetime import datetime, timedelta, timezone
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from app.services.billing_service import (
-    cancel_subscription,
+    cancel_stripe_subscription,
     create_checkout,
+    get_user_active_subscription,
     get_user_active_tier,
+    get_user_display_subscription,
 )
-from app.services.gateway_client import CheckoutSession
 
 
-# ---------------------------------------------------------------------------
-# Structural tests (preserved)
-# ---------------------------------------------------------------------------
-
-
-def test_billing_service_functions_are_async() -> None:
-    """All billing service functions are async."""
-    assert inspect.iscoroutinefunction(create_checkout)
-    assert inspect.iscoroutinefunction(get_user_active_tier)
-    assert inspect.iscoroutinefunction(cancel_subscription)
-
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
-def _make_db() -> AsyncMock:
-    """Return a minimal AsyncSession mock with async execute/commit/refresh.
+def _make_db_with_result(return_value: object) -> AsyncMock:
+    """Build a mock AsyncSession whose execute() returns a mock with scalar_one_or_none.
 
     # Cyclomatic complexity: 1
     # Algorithmic complexity: O(1)
     """
     db = AsyncMock()
-    db.add = MagicMock()
+    result = MagicMock()
+    result.scalar_one_or_none.return_value = return_value
+    db.execute.return_value = result
     return db
 
 
-# ---------------------------------------------------------------------------
-# get_user_active_tier
-# ---------------------------------------------------------------------------
+def test_get_user_active_tier_returns_tier_when_active() -> None:
+    """get_user_active_tier returns a Tier when an active subscription exists.
+
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    """
+    import asyncio
+
+    mock_tier = MagicMock()
+    db = _make_db_with_result(mock_tier)
+
+    result = asyncio.run(get_user_active_tier(db, uuid.uuid4()))
+
+    assert result is mock_tier
 
 
-async def test_get_user_active_tier_returns_tier_when_active_subscription_exists() -> None:
-    """get_user_active_tier returns the Tier when an active subscription exists."""
-    db = _make_db()
-    expected_tier = MagicMock()
-    # db.execute() → result; result.scalar_one_or_none() → expected_tier
-    mock_result = MagicMock()
-    mock_result.scalar_one_or_none.return_value = expected_tier
-    db.execute.return_value = mock_result
+def test_get_user_active_tier_returns_none_when_no_subscription() -> None:
+    """get_user_active_tier returns None when no active subscription exists.
 
-    tier = await get_user_active_tier(db, uuid.uuid4())
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    """
+    import asyncio
 
-    assert tier is expected_tier
-    db.execute.assert_awaited_once()
+    db = _make_db_with_result(None)
 
+    result = asyncio.run(get_user_active_tier(db, uuid.uuid4()))
 
-async def test_get_user_active_tier_returns_none_when_no_active_subscription() -> None:
-    """get_user_active_tier returns None when no active subscription row exists."""
-    db = _make_db()
-    mock_result = MagicMock()
-    mock_result.scalar_one_or_none.return_value = None
-    db.execute.return_value = mock_result
-
-    tier = await get_user_active_tier(db, uuid.uuid4())
-
-    assert tier is None
+    assert result is None
 
 
-# ---------------------------------------------------------------------------
-# create_checkout
-# ---------------------------------------------------------------------------
+@pytest.mark.asyncio
+async def test_create_checkout_creates_subscription_and_calls_gateway() -> None:
+    """create_checkout creates a pending Subscription and calls gateway.create_checkout_session.
 
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    """
+    sub_id = uuid.uuid4()
+    mock_sub = MagicMock()
+    mock_sub.id = sub_id
+    mock_sub.gateway_ref = None
 
-async def test_create_checkout_commits_twice_and_calls_gateway() -> None:
-    """create_checkout commits once before and once after the gateway call."""
-    db = _make_db()
+    db = AsyncMock()
+    db.refresh = AsyncMock(side_effect=lambda obj: None)
 
-    subscription = MagicMock()
-    subscription.id = uuid.uuid4()
+    mock_user = MagicMock()
+    mock_user.id = uuid.uuid4()
+    mock_tier = MagicMock()
+    mock_tier.id = uuid.uuid4()
+    mock_tier.name = "Pro"
+    mock_tier.price_usd_month = 29.0
 
-    # db.refresh populates the subscription object — no return value needed
-    db.refresh = AsyncMock()
+    mock_checkout = MagicMock()
+    mock_checkout.session_id = "cs_test_123"
+    mock_checkout.checkout_url = "https://checkout.stripe.com/test"
 
-    # We need db.add to produce the subscription on refresh.
-    # Simulate: after add+commit+refresh the subscription has an id.
-    # We pass the subscription object in via tier mock used in Subscription(...)
-    # but since Subscription is constructed inside the function we mock db instead.
-
-    user = MagicMock()
-    user.id = uuid.uuid4()
-
-    tier = MagicMock()
-    tier.id = uuid.uuid4()
-    tier.price_usd_month = 9.99
-    tier.name = "Pro"
-    tier.slug = "pro"
-
-    fake_checkout = CheckoutSession(session_id="sess_abc", checkout_url="https://pay.example.com/abc")
     gateway = AsyncMock()
-    gateway.create_checkout_session = AsyncMock(return_value=fake_checkout)
+    gateway.create_checkout_session = AsyncMock(return_value=mock_checkout)
 
-    # Patch Subscription constructor to return our controlled mock
-    import app.services.billing_service as svc_module
-    with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(svc_module, "Subscription", lambda **kwargs: subscription)
-
-        result_sub, result_checkout = await create_checkout(
+    # Intercept Subscription() constructor to return our mock
+    with __import__("unittest.mock", fromlist=["patch"]).patch(
+        "app.services.billing_service.Subscription", return_value=mock_sub
+    ):
+        subscription, checkout = await create_checkout(
             db=db,
-            user=user,
-            tier=tier,
+            user=mock_user,
+            tier=mock_tier,
             gateway=gateway,
-            webhook_base_url="https://webhook.example.com",
-            app_base_url="https://app.example.com",
+            webhook_base_url="http://app:8000",
+            app_base_url="http://app:6010",
+            mode="payment",
+            price_id="price_test_123",
         )
 
-    # Two commits: one after add, one after gateway_ref assignment
-    assert db.commit.await_count == 2
     gateway.create_checkout_session.assert_awaited_once()
-
     call_kwargs = gateway.create_checkout_session.call_args.kwargs
-    assert call_kwargs["external_ref"] == str(subscription.id)
-    assert call_kwargs["amount_usd"] == float(tier.price_usd_month)
-    assert call_kwargs["webhook_url"] == "https://webhook.example.com/billing/webhook"
-    assert call_kwargs["success_url"].startswith("https://app.example.com/billing/success")
-
-    assert result_checkout is fake_checkout
-    assert subscription.gateway_ref == fake_checkout.session_id
+    assert call_kwargs["mode"] == "payment"
+    assert call_kwargs["price_id"] == "price_test_123"
+    assert mock_sub.gateway_ref == "cs_test_123"
+    assert mock_sub.mode == "onetime"
+    assert db.commit.await_count == 2
 
 
-# ---------------------------------------------------------------------------
-# cancel_subscription
-# ---------------------------------------------------------------------------
+@pytest.mark.asyncio
+async def test_cancel_stripe_subscription_calls_gateway_and_sets_cancelling() -> None:
+    """cancel_stripe_subscription calls gateway.cancel_subscription and sets status to cancelling.
 
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    """
+    db = AsyncMock()
+    mock_sub = MagicMock()
+    mock_sub.stripe_subscription_id = "sub_test_123"
+    mock_sub.status = "active"
 
-async def test_cancel_subscription_sets_status_and_commits() -> None:
-    """cancel_subscription sets status to 'cancelled' and commits exactly once."""
-    db = _make_db()
-    subscription = MagicMock()
-    subscription.status = "active"
+    gateway = AsyncMock()
+    gateway.cancel_subscription = AsyncMock()
 
-    await cancel_subscription(db, subscription)
+    await cancel_stripe_subscription(db, mock_sub, gateway)
 
-    assert subscription.status == "cancelled"
+    gateway.cancel_subscription.assert_awaited_once_with("sub_test_123")
+    assert mock_sub.status == "cancelling"
     db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_cancel_stripe_subscription_without_stripe_id_skips_gateway() -> None:
+    """cancel_stripe_subscription skips gateway call when stripe_subscription_id is None.
+
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    """
+    db = AsyncMock()
+    mock_sub = MagicMock()
+    mock_sub.stripe_subscription_id = None
+    mock_sub.status = "active"
+
+    gateway = AsyncMock()
+    gateway.cancel_subscription = AsyncMock()
+
+    await cancel_stripe_subscription(db, mock_sub, gateway)
+
+    gateway.cancel_subscription.assert_not_awaited()
+    assert mock_sub.status == "cancelling"

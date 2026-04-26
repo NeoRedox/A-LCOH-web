@@ -11,6 +11,7 @@ bcrypt==4.2.*
 celery[redis]==5.4.*
 redis==5.2.*
 httpx==0.28.*
+stripe>=7.0.0
 pandas==2.2.*
 numpy==2.1.*
 scipy==1.14.*

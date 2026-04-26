@@ -65,3 +65,42 @@ def test_render_template_returns_string_with_substituted_vars() -> None:
     assert "Test Scenario" in rendered
     assert "2026-04-26" in rendered
     assert r"\documentclass" in rendered
+
+
+import json
+import uuid
+from unittest.mock import AsyncMock, patch
+
+import pytest
+
+
+@pytest.mark.asyncio
+async def test_load_bop_streams_returns_dict_when_artifact_present() -> None:
+    """_load_bop_streams parses bop_streams.json artifact bytes into a dict."""
+    from app.services.pdf_service import _load_bop_streams
+
+    fake_streams = {"0": [{"Stream": "S-101", "Flow": 0.0}]}
+    fake_artifact = object()
+    fake_bytes = json.dumps(fake_streams).encode("utf-8")
+
+    with patch(
+        "app.services.pdf_service.load_artifact_by_type",
+        new=AsyncMock(return_value=(fake_artifact, fake_bytes)),
+    ):
+        result = await _load_bop_streams(db=AsyncMock(), scenario_id=uuid.uuid4())
+
+    assert result == fake_streams
+
+
+@pytest.mark.asyncio
+async def test_load_bop_streams_returns_none_when_missing() -> None:
+    """_load_bop_streams returns None when artifact is absent."""
+    from app.services.pdf_service import _load_bop_streams
+
+    with patch(
+        "app.services.pdf_service.load_artifact_by_type",
+        new=AsyncMock(return_value=None),
+    ):
+        result = await _load_bop_streams(db=AsyncMock(), scenario_id=uuid.uuid4())
+
+    assert result is None

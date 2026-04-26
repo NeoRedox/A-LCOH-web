@@ -8,6 +8,7 @@ Algorithmic complexity: O(L) where L is the length of the generated LaTeX conten
 """
 from __future__ import annotations
 
+import json
 import logging
 import subprocess
 import tempfile
@@ -35,6 +36,7 @@ from app.services.chart_service import (
     generate_power_profile_stacked_chart,
     generate_voltage_over_time_chart,
 )
+from app.services.artifact_service import load_artifact_by_type
 from app.services.scenario_service import get_scenario
 
 logger = logging.getLogger(__name__)
@@ -117,6 +119,25 @@ def _render_template(template_vars: dict[str, Any]) -> str:
     """
     template = _latex_env.get_template("report.tex")
     return template.render(**template_vars)
+
+
+async def _load_bop_streams(
+    db: AsyncSession,
+    scenario_id: uuid.UUID,
+) -> dict[str, list[dict]] | None:
+    """Load and parse bop_streams.json from the step 3 artifact.
+
+    Returns None when the artifact is missing (older scenarios) so the
+    caller can render a graceful "not available" notice instead.
+
+    Cyclomatic complexity: 2
+    Algorithmic complexity: O(B) where B is the byte length of the artifact
+    """
+    result = await load_artifact_by_type(db, scenario_id, 3, "json")
+    if result is None:
+        return None
+    _artifact, data = result
+    return json.loads(data.decode("utf-8"))
 
 
 async def generate_pdf(

@@ -268,10 +268,6 @@
 \end{center}
 \vspace{4mm}
 
-%# ============================================================
-%# PAGE 1: Intro + Disclosure + Power Profile
-%# ============================================================
-
 \section*{\textcolor{tangelo}{Calicat} Advanced Levelised Cost of Hydrogen Model Report}
 
 This document is a summary of catalyst life and cost impacts using the Calicat levelized cost of hydrogen (LCOH) model. Output is based on user-chosen input variables and operating regime. Included are estimations of the contributions to the overall levelized cost of hydrogen production in four categories for PEM electrolyzers. These calculations are based on laboratory testing results coupled with predictions of the long-term behaviour and degradation of (i)~catalysts and (ii)~membranes under dynamic loading. For reference on the model's assumptions, please refer to the Readme file.
@@ -439,9 +435,6 @@ stream defined in the Plant Flow Diagram.
 \textit{\color{textgrey}BOP stream properties not available for this scenario.}
 \BLOCK{endif}
 
-%# ============================================================
-%# PAGE 2: Electrolysis Cell
-%# ============================================================
 \newpage
 \section*{Electrolysis Cell Specifications}
 
@@ -538,25 +531,6 @@ The plot below presents crossover flux vs.\ current density.
 \textit{\color{textgrey}Cell design step not completed.}
 \BLOCK{endif}
 
-%# ============================================================
-%# PAGE 3: Hydrogen Crossover + Power Profile
-%# ============================================================
-\newpage
-
-\BLOCK{if charts.get('power_profile_stacked')}
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.90\textwidth]{\VAR{charts.power_profile_stacked}}
-\caption{Electrolyzer power profile (kW) --- daily power breakdown and H\textsubscript{2} production.}
-\end{figure}
-\BLOCK{elif charts.get('power_profile')}
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.85\textwidth]{\VAR{charts.power_profile}}
-\caption{Electrolyzer power profile (kW).}
-\end{figure}
-\BLOCK{endif}
-
 \newpage
 \section*{Stack Modelling Results}
 
@@ -595,61 +569,6 @@ degradation of the different stack components over its lifetime.
 \caption{Degradation over stack lifetime.}
 \end{figure}
 \BLOCK{endif}
-\BLOCK{endif}
-
-%# ============================================================
-%# PAGE 5: Voltage Over Time + H2 Production Over Time
-%# ============================================================
-\newpage
-
-\BLOCK{if charts.get('voltage_over_time')}
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.85\textwidth]{\VAR{charts.voltage_over_time}}
-\caption{Voltage and HFR-free cell voltage over time.}
-\end{figure}
-\BLOCK{endif}
-
-\BLOCK{if charts.get('h2_production_time')}
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.85\textwidth]{\VAR{charts.h2_production_time}}
-\caption{Hydrogen production rate over time (mol/h).}
-\end{figure}
-\BLOCK{endif}
-
-%# ============================================================
-%# PAGE 6: Current Density Drop + Membrane/Catalyst Degradation
-%# ============================================================
-\newpage
-
-\BLOCK{if charts.get('current_density_drop')}
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.85\textwidth]{\VAR{charts.current_density_drop}}
-\caption{Current density drop over time (A/cm\textsuperscript{2}).}
-\end{figure}
-\BLOCK{endif}
-
-\BLOCK{if charts.get('membrane_catalyst_deg')}
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.85\textwidth]{\VAR{charts.membrane_catalyst_deg}}
-\caption{Membrane and catalyst degradation.}
-\end{figure}
-\BLOCK{endif}
-
-%# ============================================================
-%# PAGE 7: Membrane/Crossover + Capital Expenses
-%# ============================================================
-\newpage
-
-\BLOCK{if charts.get('membrane_crossover')}
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.85\textwidth]{\VAR{charts.membrane_crossover}}
-\caption{Membrane degradation and hydrogen crossover.}
-\end{figure}
 \BLOCK{endif}
 
 \newpage

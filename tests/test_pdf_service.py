@@ -104,3 +104,51 @@ async def test_load_bop_streams_returns_none_when_missing() -> None:
         result = await _load_bop_streams(db=AsyncMock(), scenario_id=uuid.uuid4())
 
     assert result is None
+
+
+def test_compute_pfd_inputs_derives_capacity_factor_and_yearly_h2() -> None:
+    """_compute_pfd_inputs derives capacity factor, water and H2 per year."""
+    from app.services.pdf_service import _compute_pfd_inputs
+
+    step1_summary = {
+        "max_power_kw": 3482.0,
+        "avg_power_kw": 940.0,
+    }
+    step3_summary = {
+        "daily_h2_production_kg": 427.44,
+    }
+    step3_input = {
+        "n_cells_per_stack": 80,
+        "n_stacks_per_train": 10,
+    }
+    # Hour 11 is peak power in the reference scenario; flow on S-101 = 5372.86 kg/h
+    bop_streams = {
+        str(h): [
+            {"Stream": "S-101", "Flow (kg/h)": 5000.0 if h >= 8 and h <= 17 else 0.0},
+        ]
+        for h in range(24)
+    }
+
+    out = _compute_pfd_inputs(
+        step1_summary, step3_summary, step3_input, bop_streams
+    )
+
+    # Capacity factor = avg / max
+    assert out["capacity_factor"] == pytest.approx(940.0 / 3482.0, rel=1e-3)
+    # Yearly H2 = daily_kg * 365 / 1000 (ton)
+    assert out["yearly_h2_ton"] == pytest.approx(427.44 * 365 / 1000, rel=1e-3)
+    # n_stacks, n_cells passed through
+    assert out["n_stacks"] == 10
+    assert out["n_cells_per_stack"] == 80
+    # Max power passed through
+    assert out["max_power_kw"] == 3482.0
+    # Water consumption: average S-101 flow * 8760 / 1000 (ton/year)
+    avg_flow = sum(
+        s["Flow (kg/h)"] for hour_streams in bop_streams.values()
+        for s in hour_streams if s["Stream"] == "S-101"
+    ) / 24
+    expected_water_ton = avg_flow * 8760 / 1000
+    assert out["yearly_water_ton"] == pytest.approx(expected_water_ton, rel=1e-3)
+    # streams_at_peak is from peak hour (any hour with max flow)
+    assert isinstance(out["streams_at_peak"], list)
+    assert len(out["streams_at_peak"]) > 0

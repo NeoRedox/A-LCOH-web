@@ -140,6 +140,60 @@ async def _load_bop_streams(
     return json.loads(data.decode("utf-8"))
 
 
+def _compute_pfd_inputs(
+    step1_summary: dict[str, Any],
+    step3_summary: dict[str, Any],
+    step3_input: dict[str, Any],
+    bop_streams: dict[str, list[dict]] | None,
+) -> dict[str, Any]:
+    """Derive Plant Flow Diagram inputs from step summaries and BOP streams.
+
+    Returns the keyword args expected by generate_plant_diagram.
+
+    Cyclomatic complexity: 4
+    Algorithmic complexity: O(H*S) where H is hours and S is streams per hour
+    """
+    max_power_kw = float(step1_summary.get("max_power_kw", 0.0))
+    avg_power_kw = float(step1_summary.get("avg_power_kw", 0.0))
+    capacity_factor = round(avg_power_kw / max_power_kw, 2) if max_power_kw else 0.0
+
+    daily_h2_kg = float(step3_summary.get("daily_h2_production_kg", 0.0))
+    yearly_h2_ton = daily_h2_kg * 365.0 / 1000.0
+
+    n_stacks = int(step3_input.get("n_stacks_per_train", 1))
+    n_cells = int(step3_input.get("n_cells_per_stack", 1))
+
+    # Water consumption: average S-101 (DI Water inlet) flow over 24h * 8760 / 1000.
+    yearly_water_ton = 0.0
+    streams_at_peak: list[dict] = []
+    if bop_streams:
+        s101_flows: list[float] = []
+        peak_hour: str | None = None
+        peak_flow = -1.0
+        for hour, streams in bop_streams.items():
+            for s in streams:
+                if s.get("Stream") == "S-101":
+                    flow = float(s.get("Flow (kg/h)", s.get("Flow", 0.0)))
+                    s101_flows.append(flow)
+                    if flow > peak_flow:
+                        peak_flow = flow
+                        peak_hour = hour
+        if s101_flows:
+            yearly_water_ton = (sum(s101_flows) / len(s101_flows)) * 8760.0 / 1000.0
+        if peak_hour is not None:
+            streams_at_peak = bop_streams[peak_hour]
+
+    return {
+        "n_stacks": n_stacks,
+        "n_cells_per_stack": n_cells,
+        "max_power_kw": max_power_kw,
+        "capacity_factor": capacity_factor,
+        "yearly_h2_ton": yearly_h2_ton,
+        "yearly_water_ton": yearly_water_ton,
+        "streams_at_peak": streams_at_peak,
+    }
+
+
 async def generate_pdf(
     db: AsyncSession,
     scenario_id: uuid.UUID,

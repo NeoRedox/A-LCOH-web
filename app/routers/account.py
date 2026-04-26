@@ -17,7 +17,7 @@ from app.db import get_db
 from app.dependencies.auth import get_current_user
 from app.models.subscription import Subscription
 from app.models.user import User
-from app.services.billing_service import cancel_subscription, get_user_active_tier
+from app.services.billing_service import cancel_subscription, get_user_active_subscription, get_user_active_tier, get_user_display_subscription
 
 router = APIRouter(prefix="/account", tags=["account"])
 templates = Jinja2Templates(directory="app/templates")
@@ -34,10 +34,19 @@ async def account_page(
     # Cyclomatic complexity: 1
     # Algorithmic complexity: O(1)
     """
+    from datetime import datetime, timezone
     active_tier = await get_user_active_tier(db, user.id)
+    active_subscription = await get_user_display_subscription(db, user.id)
     return templates.TemplateResponse(
         "account/index.html",
-        {"request": request, "user": user, "active_tier": active_tier},
+        {
+            "request": request,
+            "user": user,
+            "active_tier": active_tier,
+            "active_subscription": active_subscription,
+            "now": datetime.now(tz=timezone.utc),
+            "pw_error": request.query_params.get("pw_error"),
+        },
     )
 
 
@@ -98,12 +107,14 @@ async def change_password(
         current_password.encode("utf-8"), user.password_hash.encode("utf-8")
     ):
         active_tier = await get_user_active_tier(db, user.id)
+        active_subscription = await get_user_active_subscription(db, user.id)
         return templates.TemplateResponse(
             "account/index.html",
             {
                 "request": request,
                 "user": user,
                 "active_tier": active_tier,
+                "active_subscription": active_subscription,
                 "pw_error": "Current password is incorrect.",
             },
             status_code=400,

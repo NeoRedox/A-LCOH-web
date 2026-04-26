@@ -384,15 +384,27 @@ async def generate_pdf(
             if h2_raw is not None:
                 h2_val = f"{float(h2_raw):,.0f}"
 
-        # Extract input parameters for text blocks
+        # Extract input parameters for text blocks.
+        # input_draft values may be stored as strings; coerce to float safely.
         discount_rate: float | None = None
         hydrogen_price: float | None = None
         step5_step = steps_by_number.get(5)
         if step5_step and step5_step.input_draft:
-            discount_rate = step5_step.input_draft.get("discount_rate")
-            hydrogen_price = step5_step.input_draft.get(
+            raw_dr = step5_step.input_draft.get("discount_rate")
+            if raw_dr is not None:
+                try:
+                    discount_rate = float(raw_dr)
+                except (TypeError, ValueError):
+                    discount_rate = None
+            # The key used in the form is selling_price_hydrogen_USD_per_kg
+            raw_hp = step5_step.input_draft.get(
                 "hydrogen_price_usd_per_kg"
-            )
+            ) or step5_step.input_draft.get("selling_price_hydrogen_USD_per_kg")
+            if raw_hp is not None:
+                try:
+                    hydrogen_price = float(raw_hp)
+                except (TypeError, ValueError):
+                    hydrogen_price = None
 
         # Total electrode area from step3 inputs (plant design has cell dims)
         total_electrode_area_cm2: float | None = None

@@ -2,15 +2,17 @@
 
 PaymentGatewayClient is a Protocol — implement it for any provider.
 MockGatewayClient talks to the mock_payments app.
-To swap for Stripe: implement StripeGatewayClient satisfying the same Protocol.
-Change LCOH_GATEWAY_BASE_URL env var to point at Stripe. Zero other changes.
+get_gateway_client() returns StripeGatewayClient when LCOH_STRIPE_SECRET_KEY is set,
+otherwise falls back to MockGatewayClient.
 """
 from __future__ import annotations
 
 import hashlib
 import hmac
-from dataclasses import dataclass
-from typing import Protocol, runtime_checkable
+import json
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any, Optional, Protocol, runtime_checkable
 
 import httpx
 
@@ -25,6 +27,34 @@ class CheckoutSession:
 
     session_id: str
     checkout_url: str
+
+
+@dataclass
+class NormalizedWebhookEvent:
+    """Provider-agnostic webhook event returned by parse_webhook_event.
+
+    session_id: primary DB lookup key.
+      - For checkout.session.completed: the Checkout Session ID (cs_...) — matches
+        initial gateway_ref. The handler updates gateway_ref to sub_... for recurring
+        after activation using stripe_subscription_id.
+      - For invoice.paid, invoice.payment_failed, customer.subscription.deleted:
+        the Subscription ID (sub_...) — matches the updated gateway_ref.
+    stripe_subscription_id: sub_... for recurring checkout.session.completed; None otherwise.
+    stripe_customer_id: cus_... for recurring checkout.session.completed; None otherwise.
+    mode: "payment" or "subscription" — populated for payment.succeeded events.
+    period_end: new current_period_end — populated for subscription.renewed events.
+
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    """
+
+    event_id: str
+    event_type: str
+    session_id: str
+    stripe_subscription_id: Optional[str] = field(default=None)
+    stripe_customer_id: Optional[str] = field(default=None)
+    mode: Optional[str] = field(default=None)
+    period_end: Optional[datetime] = field(default=None)
 
 
 @runtime_checkable
@@ -44,17 +74,24 @@ class PaymentGatewayClient(Protocol):
         success_url: str,
         cancel_url: str,
         metadata: dict[str, str],
+        mode: str,
+        price_id: str,
     ) -> CheckoutSession: ...
 
-    def verify_webhook_signature(
-        self, payload: bytes, signature_header: str
-    ) -> bool: ...
+    def parse_webhook_event(
+        self, raw_body: bytes, headers: dict[str, str]
+    ) -> NormalizedWebhookEvent: ...
+    # Raises ValueError if signature is invalid or missing.
+
+    async def cancel_subscription(
+        self, stripe_subscription_id: str
+    ) -> None: ...
 
 
 class MockGatewayClient:
     """PaymentGatewayClient implementation for the local mock_payments app.
 
-    # Cyclomatic complexity: 2
+    # Cyclomatic complexity: 4
     # Algorithmic complexity: O(1)
     """
 
@@ -71,8 +108,12 @@ class MockGatewayClient:
         success_url: str,
         cancel_url: str,
         metadata: dict[str, str],
+        mode: str,
+        price_id: str,
     ) -> CheckoutSession:
         """POST to mock gateway to create a payment session.
+
+        mode and price_id are forwarded to the mock but ignored by it.
 
         # Cyclomatic complexity: 1
         # Algorithmic complexity: O(1)
@@ -88,6 +129,8 @@ class MockGatewayClient:
                     "success_url": success_url,
                     "cancel_url": cancel_url,
                     "metadata": metadata,
+                    "mode": mode,
+                    "price_id": price_id,
                 },
             )
             resp.raise_for_status()
@@ -97,35 +140,57 @@ class MockGatewayClient:
             checkout_url=data["checkout_url"],
         )
 
-    def verify_webhook_signature(
-        self, payload: bytes, signature_header: str
-    ) -> bool:
-        """Verify HMAC-SHA256 signature from X-Gateway-Signature header.
+    def parse_webhook_event(
+        self, raw_body: bytes, headers: dict[str, str]
+    ) -> NormalizedWebhookEvent:
+        """Verify HMAC-SHA256 from X-Gateway-Signature and parse mock payload.
 
-        Uses hmac.compare_digest to prevent timing attacks.
+        Raises ValueError if signature is missing or invalid.
 
-        # Cyclomatic complexity: 2
-        # Algorithmic complexity: O(N) where N = len(payload)
+        # Cyclomatic complexity: 3
+        # Algorithmic complexity: O(N) where N = len(raw_body)
         """
-        if not signature_header:
-            return False
+        sig_header = headers.get("x-gateway-signature", "")
+        if not sig_header:
+            raise ValueError("Missing X-Gateway-Signature header")
         mac = hmac.new(
-            self._webhook_secret.encode("utf-8"), payload, hashlib.sha256
+            self._webhook_secret.encode("utf-8"), raw_body, hashlib.sha256
         )
         expected = f"sha256={mac.hexdigest()}"
-        return hmac.compare_digest(expected, signature_header)
+        if not hmac.compare_digest(expected, sig_header):
+            raise ValueError("Invalid HMAC signature")
+        payload: dict[str, Any] = json.loads(raw_body)
+        return NormalizedWebhookEvent(
+            event_id=payload["id"],
+            event_type=payload["event"],
+            session_id=payload.get("session_id", ""),
+        )
+
+    async def cancel_subscription(self, stripe_subscription_id: str) -> None:
+        """No-op for mock gateway — cancellations are simulated via webhooks.
+
+        # Cyclomatic complexity: 1
+        # Algorithmic complexity: O(1)
+        """
 
 
-def get_gateway_client() -> MockGatewayClient:
-    """Return a configured gateway client from app settings.
+def get_gateway_client() -> PaymentGatewayClient:
+    """Return a configured gateway client.
 
-    Swap implementation here when integrating a real provider.
+    Returns StripeGatewayClient when LCOH_STRIPE_SECRET_KEY is set,
+    otherwise falls back to MockGatewayClient.
 
-    # Cyclomatic complexity: 1
+    # Cyclomatic complexity: 2
     # Algorithmic complexity: O(1)
     """
     from app.config import get_settings
     s = get_settings()
+    if s.stripe_secret_key:
+        from app.services.stripe_client import StripeGatewayClient
+        return StripeGatewayClient(
+            api_key=s.stripe_secret_key,
+            webhook_secret=s.stripe_webhook_secret,
+        )
     return MockGatewayClient(
         base_url=s.gateway_base_url,
         webhook_secret=s.gateway_webhook_secret,

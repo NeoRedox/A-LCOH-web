@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import shutil
 import subprocess
 import tempfile
 import uuid
@@ -37,6 +38,7 @@ from app.services.chart_service import (
     generate_voltage_over_time_chart,
 )
 from app.services.artifact_service import load_artifact_by_type
+from app.services.plant_diagram_service import generate_plant_diagram
 from app.services.scenario_service import get_scenario
 
 logger = logging.getLogger(__name__)
@@ -231,8 +233,12 @@ async def generate_pdf(
         # Copy logo to temp directory so pdflatex can find it
         logo_src = _TEMPLATE_DIR / "calicat_logo.png"
         if logo_src.exists():
-            import shutil
             shutil.copy2(logo_src, tmppath / "calicat_logo.png")
+
+        for asset_name in ("PEMPFD1.png", "Calicat-PFD.png"):
+            asset_src = _TEMPLATE_DIR / asset_name
+            if asset_src.exists():
+                shutil.copy2(asset_src, tmppath / asset_name)
 
         # --- Generate charts ---
         chart_paths: dict[str, str] = {}
@@ -333,6 +339,29 @@ async def generate_pdf(
                 chart_paths["h2_production_yearly"] = str(p)
             except Exception as exc:
                 logger.warning("Failed to generate H2 yearly chart: %s", exc)
+
+        # Plant Flow Diagram (PFD)
+        step3_step_obj = steps_by_number.get(3)
+        if (step1_summary and step1_summary.output_summary
+                and step3_summary and step3_summary.output_summary
+                and step3_step_obj and step3_step_obj.input_draft):
+            try:
+                bop_streams = await _load_bop_streams(db, scenario_id)
+                pfd_inputs = _compute_pfd_inputs(
+                    step1_summary.output_summary,
+                    step3_summary.output_summary,
+                    step3_step_obj.input_draft,
+                    bop_streams,
+                )
+                pfd_path = generate_plant_diagram(
+                    base_image_path=tmppath / "PEMPFD1.png",
+                    overlay_image_path=tmppath / "Calicat-PFD.png",
+                    output_dir=tmppath,
+                    **pfd_inputs,
+                )
+                chart_paths["plant_diagram"] = str(pfd_path)
+            except Exception as exc:
+                logger.warning("Failed to generate PFD: %s", exc)
 
         # --- Build template vars ---
         lcoh_val = "N/A"

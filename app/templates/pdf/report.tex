@@ -285,42 +285,71 @@ This document is a summary of catalyst life and cost impacts using the Calicat l
 \item PEM electrolyzers are complex instruments with many physical and chemical interfaces and relationships. The model's calculations are based on assumptions that are simplifications to enable facile performance and lifetime conservative estimates. These assumptions, while reasonable, do not represent the most complex description of the phenomenon, nor their multivariable interactions.
 \end{enumerate}
 
-\section*{Power Profile Scenario}
+\newpage
+\section*{Plant Power Profile}
 
-\BLOCK{if step1_summary}
+\BLOCK{if step1_summary and total_electrode_area_cm2}
+This model assumes that all cells behave the same within the described
+operation profile, independently of the number of cells per stack. The
+electrolyzer incoming power is distributed equally across stacks. The
+overall input power of the plant and its distribution towards each stack
+can be observed in the figure below.
+
 \begin{codeblock}
-This is the time interval in hours: \VAR{step1_summary.get('profile_time_interval_h', 'N/A')} \\
-The total time range of hours in the input file: \VAR{step1_summary.get('representative_length_h', 'N/A')} \\
-Max Power: \VAR{format_number(step1_summary.get('max_power_kw', 'N/A'))} (kW) \\
-Data Points: \VAR{step1_summary.get('n_rows', 'N/A')}
+The selected area of electrode is: \VAR{format_number(total_electrode_area_cm2)}~(cm\textsuperscript{2}) \\
+\BLOCK{if step3_summary and step3_summary.get('chart_pp_n_stacks')}
+The number of cells in each stack is: \VAR{step3_summary.get('chart_pp_n_stacks', 'N/A')} \\
+\BLOCK{endif}
+The number of stacks is: \VAR{step3_summary.get('chart_pp_n_stacks', 'N/A') if step3_summary else 'N/A'}
+\end{codeblock}
+\BLOCK{endif}
+
+\BLOCK{if charts.get('power_profile_stacked')}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.90\textwidth]{\VAR{charts.power_profile_stacked}}
+\caption{Power consumption across stacks in the plant.}
+\end{figure}
+\BLOCK{endif}
+
+\BLOCK{if step1_summary and step3_summary}
+The electrolyzer operating profile is fitted from the input data of
+number of stacks and total electrode active area within the plant. The
+overall energy consumption, electricity cost, and electrolyzer initial
+efficiency are summarised below. Values represent beginning-of-life
+efficiency; stack degradation will affect these production metrics, and
+its effects are addressed in the final LCOH calculation.
+
+\begin{codeblock}
+- The average power density of the cell is: \VAR{format_number(step1_summary.get('max_power_kw', 0) / total_electrode_area_cm2 if total_electrode_area_cm2 else 'N/A')}~(kW/cm\textsuperscript{2}) \\
+- The average energy consumption per kg of H\textsubscript{2} of the stack is: \VAR{step3_summary.get('avg_energy_per_kg_h2_kwh', 'N/A')}~(kWh/kg) \\
+- The max power capacity of the plant is: \VAR{format_number(step1_summary.get('max_power_kw', 'N/A'))}~(kW) \\
+- The average plant power is: \VAR{format_number(step1_summary.get('avg_power_kw', 'N/A'))}~(kW)
 \end{codeblock}
 
-\BLOCK{if step1_summary.get('table_operation_data')}
-\begin{table}[H]
-\centering
-\small
-\setlength{\tabcolsep}{8pt}
-\renewcommand{\arraystretch}{1.3}
-\arrayrulecolor{midgrey}
-\begin{tabular}{rrrr}
-\toprule
-\rowcolor{night}
-\theadtext{Operation time (h)} &
-\theadtext{Time of day (h)} &
-\theadtext{Power input (kW)} &
-\theadtext{Electricity price (\$USD/kWh)} \\
-\midrule
-\BLOCK{for row in step1_summary.table_operation_data}
-\rowcolor{\BLOCK{if loop.index is odd}lightgrey\BLOCK{else}white\BLOCK{endif}}
-\VAR{row.hour|int} & \VAR{row.time_of_day|int} & \VAR{"%.2f"|format(row.power_kw)} & \VAR{"%.4f"|format(row.price)} \\
-\BLOCK{endfor}
-\bottomrule
-\end{tabular}
-\caption{Power profile representative day (first 24 hours).}
-\end{table}
+\begin{codeblock}
+- The daily Hydrogen production without degradation is: \VAR{format_number(step3_summary.get('daily_h2_production_kg', 'N/A'))}~(kg H\textsubscript{2}/day) \\
+- The daily electrolyzer energy consumption without degradation is: \VAR{format_number(step3_summary.get('daily_energy_consumption_kwh', 'N/A'))}~(kWh/day) \\
+- The daily electricity costs without degradation is: \VAR{format_number(step3_summary.get('daily_electricity_cost_usd', 'N/A'))}~(\$USD/day)
+\end{codeblock}
+
+\begin{codeblock}
+- The yearly Hydrogen production without degradation is: \VAR{format_number(step3_summary.get('daily_h2_production_kg', 0) * 365)}~(kg H\textsubscript{2}/year) \\
+- The yearly electrolyzer energy consumption without degradation is: \VAR{format_number(step3_summary.get('daily_energy_consumption_kwh', 0) * 365)}~(kWh/year) \\
+- The yearly electricity costs without degradation is: \VAR{format_number(step3_summary.get('daily_electricity_cost_usd', 0) * 365)}~(\$USD/year) \\
+%# TODO 2026-04-26 - yearly water consumption is derivable from BOP streams
+%#   in the PFD pipeline. Once exposed in step3_summary, replace the
+%#   placeholder below with the live value. For now show em-dash.
+- The yearly water consumption without degradation is: ---~(ton/year)
+\end{codeblock}
 \BLOCK{endif}
-\BLOCK{else}
-\textit{\color{textgrey}Step not completed.}
+
+\BLOCK{if charts.get('plant_diagram')}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\VAR{charts.plant_diagram}}
+\caption{Plant Flow Diagram (PFD) annotated with live scenario values.}
+\end{figure}
 \BLOCK{endif}
 
 %# ============================================================

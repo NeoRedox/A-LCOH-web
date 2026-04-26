@@ -1,90 +1,191 @@
 {% extends "layouts/base.html" %}
 
-{% block title %}Upgrade Plan — Calicat{% endblock %}
+{% block title %}Elegir plan — Calicat{% endblock %}
 
 {% block breadcrumb %}
 <li><span class="separator">/</span></li>
 <li><a href="/billing">Billing</a></li>
 <li><span class="separator">/</span></li>
-<li><span class="current">Upgrade</span></li>
+<li><span class="current">Elegir plan</span></li>
 {% endblock %}
 
 {% block content %}
 <div class="row justify-content-center">
-    <div class="col-md-10">
-        {% if request.query_params.get('error') == 'scenario_limit' %}
-        <div class="alert alert-warning d-flex align-items-center gap-3 mb-4">
-            <i class="bi bi-exclamation-triangle-fill fs-5 flex-shrink-0"></i>
-            <div>
-                <strong>Scenario limit reached</strong> — your current plan allows up to
-                {{ request.query_params.get('limit') }} scenario{{ 's' if request.query_params.get('limit') != '1' else '' }}.
-                Upgrade to create more.
-            </div>
-        </div>
-        {% endif %}
-        <h2 class="mb-4">Choose a Plan</h2>
+  <div class="col-md-11">
 
-        <div class="row row-cols-1 row-cols-md-3 g-4 mb-4">
-            {% for tier in tiers %}
-            <div class="col">
-                <div class="card h-100 shadow-sm {% if active_tier and active_tier.id == tier.id %}border-success border-2{% endif %}">
-                    <div class="card-header d-flex justify-content-between align-items-center">
-                        <h5 class="mb-0">{{ tier.name }}</h5>
-                        {% if active_tier and active_tier.id == tier.id %}
-                        <span class="badge bg-success">Current</span>
-                        {% endif %}
-                    </div>
-                    <div class="card-body">
-                        <p class="card-text fs-4 fw-bold mb-3">
-                            {% if tier.price_usd_month == 0 %}
-                                Free
-                            {% else %}
-                                ${{ "%.0f"|format(tier.price_usd_month) }}<span class="fs-6 fw-normal text-muted">/mo</span>
-                            {% endif %}
-                        </p>
-                        <ul class="list-unstyled">
-                            <li class="mb-1">
-                                <i class="bi bi-check-circle-fill text-success me-2"></i>
-                                {% if tier.max_scenarios is none %}
-                                    Unlimited scenarios
-                                {% else %}
-                                    Up to {{ tier.max_scenarios }} scenario{% if tier.max_scenarios != 1 %}s{% endif %}
-                                {% endif %}
-                            </li>
-                            <li class="mb-1">
-                                <i class="bi bi-check-circle-fill text-success me-2"></i>
-                                {% if tier.max_runs_month is none %}
-                                    Unlimited runs/month
-                                {% else %}
-                                    {{ tier.max_runs_month }} run{% if tier.max_runs_month != 1 %}s{% endif %}/month
-                                {% endif %}
-                            </li>
-                        </ul>
-                    </div>
-                    <div class="card-footer bg-transparent">
-                        {% if tier.price_usd_month == 0 %}
-                            <button class="btn btn-outline-secondary w-100" disabled>Free / Default</button>
-                        {% elif active_tier and active_tier.id == tier.id %}
-                            <button class="btn btn-success w-100" disabled>Current Plan</button>
-                        {% elif active_tier and tier.rank < active_tier.rank %}
-                            <button class="btn btn-outline-secondary w-100" disabled>Lower plan</button>
-                        {% else %}
-                            <form method="post" action="{{ request.url_for('billing_upgrade_post') }}">
-                                <input type="hidden" name="tier_slug" value="{{ tier.slug }}">
-                                <button type="submit" class="btn btn-primary w-100">
-                                    Upgrade to {{ tier.name }}
-                                </button>
-                            </form>
-                        {% endif %}
-                    </div>
-                </div>
-            </div>
-            {% endfor %}
-        </div>
-
-        <a href="{{ request.url_for('billing_index') }}" class="btn btn-outline-secondary">
-            <i class="bi bi-arrow-left me-1"></i> Back to Billing
-        </a>
+    {% if request.query_params.get('error') == 'scenario_limit' %}
+    <div class="alert alert-warning d-flex align-items-center gap-3 mb-4">
+      <i class="bi bi-exclamation-triangle-fill fs-5 flex-shrink-0"></i>
+      <div>
+        <strong>Límite de escenarios alcanzado</strong> — tu plan actual permite hasta
+        {{ request.query_params.get('limit') }} escenario{{ 's' if request.query_params.get('limit') != '1' else '' }}.
+        Actualiza para crear más.
+      </div>
     </div>
+    {% endif %}
+
+    {% if request.query_params.get('error') %}
+    <div class="alert alert-danger mb-4">
+      Error al procesar el pago. Por favor intenta nuevamente.
+    </div>
+    {% endif %}
+
+    <h2 class="mb-2">Elegir plan</h2>
+
+    <!-- Mode toggle -->
+    <div class="d-flex align-items-center gap-3 mb-4">
+      <div class="btn-group" role="group" aria-label="Modo de pago">
+        <input type="radio" class="btn-check" name="mode_select" id="mode-onetime" value="payment" checked>
+        <label class="btn btn-outline-primary" for="mode-onetime">Pago único</label>
+        <input type="radio" class="btn-check" name="mode_select" id="mode-recurring" value="subscription">
+        <label class="btn btn-outline-primary" for="mode-recurring">Suscripción automática</label>
+      </div>
+      <small class="text-muted">
+        <span id="mode-hint-onetime">Acceso por 30 días, sin renovación automática.</span>
+        <span id="mode-hint-recurring" class="d-none">Se renueva mensualmente. Cancela en cualquier momento.</span>
+      </small>
+    </div>
+
+    <!-- Tier grid -->
+    <div class="row row-cols-1 row-cols-md-4 g-4 mb-4">
+      {% for tier in tiers %}
+      <div class="col">
+        <div class="card h-100 shadow-sm {% if active_tier and active_tier.id == tier.id %}border-success border-2{% endif %}"
+             data-has-onetime="{{ 'true' if tier.stripe_price_id_onetime or tier.price_usd_month == 0 else 'false' }}"
+             data-has-recurring="{{ 'true' if tier.stripe_price_id_recurring else 'false' }}">
+          <div class="card-header d-flex justify-content-between align-items-center">
+            <h5 class="mb-0">{{ tier.name }}</h5>
+            {% if active_tier and active_tier.id == tier.id %}
+            <span class="badge bg-success">Actual</span>
+            {% endif %}
+          </div>
+          <div class="card-body">
+            <p class="card-text fs-4 fw-bold mb-3">
+              {% if tier.price_usd_month == 0 %}
+                <span class="price-display">Gratis</span>
+              {% else %}
+                <span class="price-display price-onetime">
+                  ${{ "%.0f"|format(tier.price_usd_month) }}<span class="fs-6 fw-normal text-muted">/único</span>
+                </span>
+                <span class="price-display price-recurring d-none">
+                  ${{ "%.0f"|format(tier.price_usd_month) }}<span class="fs-6 fw-normal text-muted">/mes</span>
+                </span>
+              {% endif %}
+            </p>
+            <ul class="list-unstyled">
+              <li class="mb-1">
+                <i class="bi bi-check-circle-fill text-success me-2"></i>
+                {% if tier.max_scenarios is none %}Escenarios ilimitados{% else %}Hasta {{ tier.max_scenarios }} escenario{% if tier.max_scenarios != 1 %}s{% endif %}{% endif %}
+              </li>
+              <li class="mb-1">
+                <i class="bi bi-check-circle-fill text-success me-2"></i>
+                {% if tier.max_runs_month is none %}Corridas ilimitadas{% else %}{{ tier.max_runs_month }} corrida{% if tier.max_runs_month != 1 %}s{% endif %}/mes{% endif %}
+              </li>
+            </ul>
+          </div>
+          <div class="card-footer bg-transparent">
+            {% if tier.price_usd_month == 0 %}
+              <button class="btn btn-outline-secondary w-100" disabled>Free / Predeterminado</button>
+            {% elif active_tier and active_tier.id == tier.id %}
+              <button class="btn btn-success w-100" disabled>Plan actual</button>
+            {% elif active_tier and tier.rank < active_tier.rank %}
+              <button class="btn btn-outline-secondary w-100 tier-cta-btn"
+                      data-tier-slug="{{ tier.slug }}"
+                      data-tier-name="{{ tier.name }}"
+                      onclick="openConfirmModal(this)">
+                Bajar plan
+              </button>
+            {% else %}
+              <button class="btn btn-warning text-white w-100 tier-cta-btn"
+                      data-tier-slug="{{ tier.slug }}"
+                      data-tier-name="{{ tier.name }}"
+                      onclick="openConfirmModal(this)">
+                Actualizar a {{ tier.name }}
+              </button>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+    <p class="text-center">
+      <a href="{{ request.url_for('account_page') }}" class="text-muted">← Volver a mi cuenta</a>
+    </p>
+
+  </div>
 </div>
+
+<!-- Shared hidden upgrade form (submitted via JS from modal) -->
+<form id="upgrade-form" method="post" action="{{ request.url_for('billing_upgrade_post') }}">
+  <input type="hidden" id="form-tier-slug" name="tier_slug" value="">
+  <input type="hidden" id="form-mode" name="mode" value="payment">
+</form>
+
+<!-- Confirmation modal -->
+<div class="modal fade" id="confirm-modal" tabindex="-1" aria-labelledby="confirm-modal-label" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="confirm-modal-label">Confirmar cambio de plan</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        ¿Deseas continuar con el cambio al plan <strong id="modal-tier-name"></strong>?
+        <p class="text-muted small mt-2" id="modal-mode-hint"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-warning text-white" id="modal-confirm-btn">Confirmar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const modeOnetime = document.getElementById('mode-onetime');
+  const modeRecurring = document.getElementById('mode-recurring');
+
+  function applyMode() {
+    const isRecurring = modeRecurring.checked;
+    document.querySelectorAll('.price-onetime').forEach(e => e.classList.toggle('d-none', isRecurring));
+    document.querySelectorAll('.price-recurring').forEach(e => e.classList.toggle('d-none', !isRecurring));
+    document.getElementById('mode-hint-onetime').classList.toggle('d-none', isRecurring);
+    document.getElementById('mode-hint-recurring').classList.toggle('d-none', !isRecurring);
+
+    // Disable CTA for tiers that don't support the selected mode
+    document.querySelectorAll('.card[data-has-onetime]').forEach(function (card) {
+      const hasMode = isRecurring
+        ? card.dataset.hasRecurring === 'true'
+        : card.dataset.hasOnetime === 'true';
+      const btn = card.querySelector('.tier-cta-btn');
+      if (btn) btn.disabled = !hasMode;
+    });
+  }
+
+  modeOnetime.addEventListener('change', applyMode);
+  modeRecurring.addEventListener('change', applyMode);
+  applyMode();
+
+  window.openConfirmModal = function (btn) {
+    const tierSlug = btn.dataset.tierSlug;
+    const tierName = btn.dataset.tierName;
+    const isRecurring = modeRecurring.checked;
+
+    document.getElementById('modal-tier-name').textContent = tierName;
+    document.getElementById('modal-mode-hint').textContent = isRecurring
+      ? 'Suscripción automática mensual. Cancela en cualquier momento.'
+      : 'Pago único. Acceso por 30 días.';
+    document.getElementById('form-tier-slug').value = tierSlug;
+    document.getElementById('form-mode').value = isRecurring ? 'subscription' : 'payment';
+
+    document.getElementById('modal-confirm-btn').onclick = function () {
+      document.getElementById('upgrade-form').submit();
+    };
+
+    new bootstrap.Modal(document.getElementById('confirm-modal')).show();
+  };
+})();
+</script>
 {% endblock %}

@@ -1,25 +1,70 @@
 {% extends "layouts/base.html" %}
 
-{% block title %}Payment Successful — LCOH Platform{% endblock %}
+{% block title %}Procesando pago — Calicat{% endblock %}
+
+{% block breadcrumb %}
+<li><span class="separator">/</span></li>
+<li><span class="current">Activación</span></li>
+{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center">
-    <div class="col-md-6 text-center">
-        <div class="card shadow-sm mt-4">
-            <div class="card-body py-5">
-                <i class="bi bi-check-circle-fill text-success" style="font-size: 4rem;"></i>
-                <h2 class="mt-3 mb-3">Payment Successful!</h2>
-                <p class="text-muted mb-2">
-                    Your subscription is being activated.
-                </p>
-                <p class="text-muted mb-4">
-                    This may take a few seconds. Refresh your account page shortly.
-                </p>
-                <a href="{{ request.url_for('billing_index') }}" class="btn btn-primary">
-                    <i class="bi bi-arrow-left me-1"></i> Go to Billing
-                </a>
-            </div>
+  <div class="col-md-6 text-center py-5">
+    <div id="activation-status" class="py-4">
+      <div class="d-flex justify-content-center align-items-center gap-3 mb-3">
+        <div class="spinner-border text-primary" role="status">
+          <span class="visually-hidden">Cargando...</span>
         </div>
+        <span class="fs-5">Activando tu cuenta...</span>
+      </div>
+      <p class="text-muted small">Estamos confirmando tu pago con Stripe. Esto tarda solo unos segundos.</p>
     </div>
+  </div>
 </div>
+
+{% if subscription_id %}
+<script>
+(function () {
+  var attempts = 0;
+  var maxAttempts = 15;
+  var ref = {{ subscription_id | tojson }};
+  var el = document.getElementById('activation-status');
+
+  function poll() {
+    attempts++;
+    fetch('/billing/activation-status?ref=' + encodeURIComponent(ref))
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (data.active) {
+          var d = '';
+          if (data.expires_at) {
+            d = new Date(data.expires_at).toLocaleDateString('es-CL', {
+              year: 'numeric', month: 'long', day: 'numeric'
+            });
+          }
+          el.innerHTML =
+            '<div class="text-success mb-3"><i class="bi bi-check-circle-fill" style="font-size:3rem"></i></div>' +
+            '<h4 class="text-success">¡Cuenta activada!</h4>' +
+            '<p class="text-muted">Plan <strong>' + data.tier_name + '</strong>' +
+            (d ? ' activo hasta <strong>' + d + '</strong>' : '') + '.</p>' +
+            '<a href="/dashboard" class="btn btn-primary mt-2">Ir al dashboard</a>';
+          return;
+        }
+        if (attempts < maxAttempts) {
+          setTimeout(poll, 2000);
+        } else {
+          el.innerHTML =
+            '<p class="text-muted">El pago fue recibido. Tu cuenta se activará en segundos.</p>' +
+            '<a href="" class="btn btn-outline-primary" onclick="location.reload(); return false;">Recargar página</a>';
+        }
+      })
+      .catch(function () {
+        if (attempts < maxAttempts) { setTimeout(poll, 2000); }
+      });
+  }
+
+  setTimeout(poll, 2000);
+})();
+</script>
+{% endif %}
 {% endblock %}

@@ -107,6 +107,18 @@ def _format_number(value: Any) -> str:
     return _latex_escape(str(value))
 
 
+def _render_template(template_vars: dict[str, Any]) -> str:
+    """Render the report.tex Jinja2 template with the given variables.
+
+    Pure function: no I/O, no side effects. Used by generate_pdf and by tests.
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(L) where L is the length of the rendered output
+    """
+    template = _latex_env.get_template("report.tex")
+    return template.render(**template_vars)
+
+
 async def generate_pdf(
     db: AsyncSession,
     scenario_id: uuid.UUID,
@@ -313,8 +325,7 @@ async def generate_pdf(
             template_vars[key] = step.output_summary if step else None
 
         # --- Render LaTeX ---
-        template = _latex_env.get_template("report.tex")
-        rendered_tex = template.render(**template_vars)
+        rendered_tex = _render_template(template_vars)
 
         tex_path = tmppath / "report.tex"
         tex_path.write_text(rendered_tex, encoding="utf-8")

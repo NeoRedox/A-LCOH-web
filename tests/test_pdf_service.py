@@ -30,3 +30,38 @@ def test_latex_escape_function() -> None:
     assert _latex_escape("{braces}") == r"\{braces\}"
     assert _latex_escape("tilde~") == r"tilde\textasciitilde{}"
     assert _latex_escape("caret^") == r"caret\textasciicircum{}"
+
+
+def test_render_template_returns_string_with_substituted_vars() -> None:
+    """_render_template should substitute Jinja vars and return raw LaTeX string."""
+    from app.services.pdf_service import _render_template
+
+    template_vars = {
+        "scenario_name": "Test Scenario",
+        "session_name": "Test Session",
+        "method_version": "1.0.0",
+        "report_date": "2026-04-26",
+        "final_lcoh": "5.00",
+        "final_capex": "3,133,800",
+        "final_h2_production": "156,016",
+        "final_efficiency": "46.71",
+        "charts": {},
+        "humanize": lambda k: k.replace("_", " ").title(),
+        "format_number": lambda v: str(v),
+        "discount_rate": 0.08,
+        "hydrogen_price_usd_per_kg": 15.0,
+        "total_electrode_area_cm2": 1000.0,
+        "step1_summary": None,
+        "step2_summary": None,
+        "step3_summary": None,
+        "step4_summary": None,
+        "step5_summary": None,
+        "step6_summary": None,
+    }
+
+    rendered = _render_template(template_vars)
+
+    assert isinstance(rendered, str)
+    assert "Test Scenario" in rendered
+    assert "2026-04-26" in rendered
+    assert r"\documentclass" in rendered

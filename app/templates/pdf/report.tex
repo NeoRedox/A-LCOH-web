@@ -1,107 +1,316 @@
 \documentclass[11pt,a4paper]{article}
+
+% ---------- Encoding ----------
+\usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
+
+% ---------- Fonts ----------
+\usepackage[scaled]{helvet}
+\renewcommand\familydefault{\sfdefault}
+\usepackage{microtype}
+
+% ---------- Layout ----------
 \usepackage[
     a4paper,
-    left=14mm, right=14mm,
-    top=27mm,
-    bottom=16mm,
-    headheight=14mm,
-    headsep=3mm,
-    footskip=6mm
+    left=18mm, right=18mm,
+    top=36mm,
+    bottom=20mm,
+    headheight=22mm,
+    headsep=14mm,
+    footskip=10mm
 ]{geometry}
+
+% ---------- Core packages ----------
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{longtable}
 \usepackage{xcolor}
-\usepackage{hyperref}
+\usepackage[hidelinks]{hyperref}
 \usepackage{fancyhdr}
 \usepackage{float}
 \usepackage{tcolorbox}
 \usepackage{tikz}
 \usepackage{eso-pic}
+\usepackage{array}
+\usepackage{colortbl}
+\usepackage{tabularx}
+\usepackage{setspace}
+\usepackage{enumitem}
+\usepackage{parskip}
+\usepackage{titlesec}
+\usetikzlibrary{calc}
 
-\definecolor{lcohblue}{RGB}{13,110,253}
-\definecolor{lcohgray}{RGB}{108,117,125}
-\definecolor{calicatred}{RGB}{220,53,69}
+% ============================================================
+% BRAND PALETTE
+% ============================================================
+% Primary
+\definecolor{tangelo}{RGB}{253,98,49}           % #FD6231
+\definecolor{night}{RGB}{13,13,13}              % #0D0D0D
+\definecolor{schoolink}{RGB}{50,59,66}          % #323B42
+% Secondary
+\definecolor{cambridge}{RGB}{104,166,145}       % #68A691
+\definecolor{cerulean}{RGB}{8,124,167}          % #087CA7
+% Utility
+\definecolor{lightgrey}{RGB}{246,246,246}
+\definecolor{midgrey}{RGB}{220,222,224}
+\definecolor{textgrey}{RGB}{100,110,118}
+% Tangelo tints
+\definecolor{tangelo100}{RGB}{255,237,229}
+\definecolor{tangelo200}{RGB}{254,207,186}
 
-%# Monospace text block style (matches original "Source Code" presentation)
+% ============================================================
+% SECTION STYLING
+% ============================================================
+\titleformat{\section}[block]
+  {\large\bfseries\color{schoolink}\filcenter}
+  {}
+  {0pt}
+  {}
+  [\vspace{2pt}\noindent\hfil\textcolor{tangelo}{\rule{45mm}{2pt}}\hfil\vspace{3pt}]
+
+\titleformat{\subsection}[block]
+  {\normalsize\bfseries\color{schoolink}}
+  {}
+  {0pt}
+  {}
+  [\vspace{1pt}\textcolor{midgrey}{\hrule height 0.5pt}\vspace{2pt}]
+
+\titlespacing*{\section}{0pt}{10pt}{5pt}
+\titlespacing*{\subsection}{0pt}{7pt}{3pt}
+
+% ============================================================
+% CODE BLOCK
+% ============================================================
+\tcbuselibrary{skins, breakable}
+
 \newtcolorbox{codeblock}{
-    colback=gray!4,
-    colframe=gray!30,
-    boxrule=0.3pt,
-    left=4mm, right=4mm, top=2mm, bottom=2mm,
+    enhanced,
+    breakable,
+    colback=lightgrey,
+    colframe=midgrey,
+    coltext=night,
+    boxrule=0.4pt,
+    arc=3pt,
+    left=7mm, right=6mm, top=4mm, bottom=4mm,
     fontupper=\small\ttfamily,
-    before skip=4mm,
-    after skip=4mm
+    before skip=5mm,
+    after skip=5mm,
+    borderline west={3pt}{0pt}{tangelo}
 }
 
-%# Visible margin frame on every page: thin border at 8mm from each edge
-\AddToShipoutPictureBG{%
-    \begin{tikzpicture}[remember picture, overlay]
-        \draw[black, line width=0.4pt]
-            ([xshift=8mm, yshift=-8mm]current page.north west)
-            rectangle
-            ([xshift=-8mm, yshift=8mm]current page.south east);
-    \end{tikzpicture}%
+% ============================================================
+% FIGURE CAPTIONS
+% ============================================================
+\usepackage[
+    labelfont={bf,color=schoolink},
+    textfont={small,color=textgrey},
+    labelsep=period,
+    justification=centering
+]{caption}
+
+% ============================================================
+% HYPERLINK COLOURS
+% ============================================================
+\hypersetup{
+    colorlinks=true,
+    linkcolor=tangelo,
+    urlcolor=cerulean,
+    citecolor=cerulean
 }
 
+% ============================================================
+% HEADER / FOOTER
+% ============================================================
 \pagestyle{fancy}
 \fancyhf{}
-\fancyhead[C]{\includegraphics[width=32mm]{calicat_logo.png}}
-\fancyfoot[C]{\small\thepage}
+
+\fancyhead[L]{%
+    \raisebox{-2mm}{\includegraphics[height=12mm]{calicat_logo.png}}%
+}
+\fancyhead[R]{%
+    \raisebox{-2mm}{\footnotesize\color{textgrey}\textit{LCOH Model Report}}%
+}
+\fancyfoot[C]{%
+    \footnotesize\color{textgrey}\thepage%
+}
+\fancyfoot[L]{%
+    \textcolor{midgrey}{\rule{0.28\textwidth}{0.4pt}}
+}
+\fancyfoot[R]{%
+    \textcolor{midgrey}{\rule{0.28\textwidth}{0.4pt}}
+}
+
 \renewcommand{\headrulewidth}{0pt}
 \renewcommand{\footrulewidth}{0pt}
 
-\begin{document}
-\thispagestyle{fancy}
+% Thin Tangelo rule just below the header on every page
+\AddToShipoutPictureFG{%
+    \begin{tikzpicture}[remember picture, overlay]
+        \fill[tangelo]
+            ([xshift=0mm, yshift=-33mm]current page.north west)
+            rectangle
+            ([xshift=0mm, yshift=-35.5mm]current page.north east);
+    \end{tikzpicture}%
+}
 
+% ============================================================
+% COVER PAGE
+% ============================================================
+\newcommand{\calicatcover}{%
+    \thispagestyle{empty}
+    \begin{tikzpicture}[remember picture, overlay]
+        \fill[white] (current page.south west) rectangle (current page.north east);
+
+        % Tangelo top band
+        \fill[tangelo]
+            (current page.north west)
+            rectangle
+            ([yshift=-18mm]current page.north east);
+
+        % School Ink bottom band
+        \fill[schoolink]
+            (current page.south west)
+            rectangle
+            ([yshift=90mm]current page.south east);
+
+        % Dot-grid brand pattern in bottom band
+        \foreach \x in {0.3,0.8,...,22} {
+            \foreach \y in {0.3,0.8,...,8.5} {
+                \pgfmathsetmacro{\sz}{max(0.3, 0.7 - 0.05*\x - 0.03*\y)}
+                \fill[tangelo, opacity=0.18]
+                    ([xshift=\x cm, yshift=\y cm]current page.south west)
+                    circle (\sz pt);
+            }
+        }
+
+        % Large Tangelo circle — brand Element 01
+        \fill[tangelo]
+            ([xshift=155mm, yshift=112mm]current page.south west)
+            circle (24mm);
+        % Small outline circle
+        \draw[tangelo!40, line width=1.5pt]
+            ([xshift=175mm, yshift=140mm]current page.south west)
+            circle (8mm);
+    \end{tikzpicture}
+
+    \vspace*{3mm}
+    \begin{flushleft}
+        \hspace{18mm}\includegraphics[height=10mm]{calicat_logo.png}
+    \end{flushleft}
+
+    \vspace{22mm}
+
+    \begin{flushleft}
+        \hspace{18mm}%
+        \begin{minipage}{0.62\textwidth}
+            {\fontsize{11}{14}\selectfont\color{textgrey}\textit{California Catalysts}}\\[4mm]
+            \begin{spacing}{1.0}
+            {\fontsize{36}{40}\selectfont\bfseries\color{schoolink}
+                Scenario\\Report}
+            \end{spacing}
+            \vspace{5mm}
+            {\fontsize{13}{17}\selectfont\color{tangelo}\bfseries
+                LCOH Advanced Modelling Platform}\\[3mm]
+            {\normalsize\color{textgrey}
+                Levelised Cost of Hydrogen --- PEM Electrolyser Analysis}
+        \end{minipage}
+    \end{flushleft}
+
+    \vfill
+
+    \begin{flushleft}
+        \hspace{18mm}%
+        \begin{minipage}{0.60\textwidth}
+            {\small\color{white!70!schoolink}
+                \textit{Generated automatically by the Calicat LCOH Web Platform.
+                Results are based on user-selected input parameters and should be
+                verified by qualified engineers before use in investment decisions.}
+            }
+        \end{minipage}
+    \end{flushleft}
+
+    \vspace{14mm}
+    \newpage
+    \thispagestyle{fancy}
+}
+
+% ============================================================
+% TABLE HELPERS
+% ============================================================
+\newcommand{\tableheadstyle}{\rowcolor{night}}
+\newcommand{\theadtext}[1]{\textbf{\textcolor{white}{#1}}}
+
+% ============================================================
+% DISCLOSURE LIST
+% ============================================================
+\setlist[enumerate]{
+    label=\alph*),
+    leftmargin=8mm,
+    itemsep=3pt,
+    topsep=4pt
+}
+
+% ============================================================
+% DOCUMENT
+% ============================================================
+\begin{document}
+\setstretch{1.18}
+
+% ---- COVER ----
+\calicatcover
+
+% ---- REPORT TITLE ----
 \begin{center}
-{\Large\textbf{Scenario Report}}
+    {\large\bfseries\color{schoolink} Scenario Report}\\[3mm]
+    {\normalsize\color{textgrey} \VAR{scenario_name} --- \VAR{session_name}}\\[2mm]
+    \textcolor{tangelo}{\rule{50mm}{2pt}}
 \end{center}
 \vspace{4mm}
 
 %# ============================================================
-%# PAGE 1: Title, Disclaimer, Power Profile Scenario
+%# PAGE 1: Intro + Disclosure + Power Profile
 %# ============================================================
 
-\section*{\textcolor{calicatred}{Calicat} Advanced Levelised Cost of Hydrogen Model Report}
+\section*{\textcolor{tangelo}{Calicat} Advanced Levelised Cost of Hydrogen Model Report}
 
-This document is a summary of catalyst life and cost impacts using Calicat levelized cost of hydrogen (LCOH) model. Output is based on user-chosen input variables and operating regime. Included are estimations of the contributions to the overall levelized cost of hydrogen production in four categories for PEM electrolyzers. These calculations are based on laboratory testing results coupled with predictions of the long-term behavior and degradation of i) catalysts and ii) membranes under dynamic loading. For reference on the model's assumptions, please refer to the Readme file.
+This document is a summary of catalyst life and cost impacts using the Calicat levelized cost of hydrogen (LCOH) model. Output is based on user-chosen input variables and operating regime. Included are estimations of the contributions to the overall levelized cost of hydrogen production in four categories for PEM electrolyzers. These calculations are based on laboratory testing results coupled with predictions of the long-term behaviour and degradation of (i)~catalysts and (ii)~membranes under dynamic loading. For reference on the model's assumptions, please refer to the Readme file.
 
 \subsection*{Disclosure}
 
 \begin{enumerate}
-\renewcommand{\labelenumi}{\alph{enumi})}
 \item Calicat cannot guarantee that the performance metrics, efficiency, and lifetime estimated here will match any project or experimental setup in the field with these chosen attributes and materials.
 \item Calicat utilizes best-available input variables to project lifetime, performance, and failure mechanism and we cannot guarantee these inputs will match any experimental setup or project in the field.
-\item Calicat does not consider gross or operator error in our estimates for performance and lifetime, improper operation can lead to immediate device failure or diminished lifetime. Calicat does not consider stochastic equipment or parts failure in our lifetime assessment.
-\item PEM electrolyzers are complex instruments with many physical and chemical interfaces and relationships. The model's calculations are based on assumptions that are simplifications to enable facile performance and lifetime conservative estimates. These assumptions while reasonable, do not represent the most complex description of the phenomenon, nor their multivariable interactions.
+\item Calicat does not consider gross or operator error in our estimates for performance and lifetime; improper operation can lead to immediate device failure or diminished lifetime. Calicat does not consider stochastic equipment or parts failure in our lifetime assessment.
+\item PEM electrolyzers are complex instruments with many physical and chemical interfaces and relationships. The model's calculations are based on assumptions that are simplifications to enable facile performance and lifetime conservative estimates. These assumptions, while reasonable, do not represent the most complex description of the phenomenon, nor their multivariable interactions.
 \end{enumerate}
-
-%# ============================================================
-%# Power Profile Scenario
-%# ============================================================
 
 \section*{Power Profile Scenario}
 
 \BLOCK{if step1_summary}
 \begin{codeblock}
-This is the time interval in hours:  \VAR{step1_summary.get('profile_time_interval_h', 'N/A')} \\
-The total time range of hours in the input file:  \VAR{step1_summary.get('representative_length_h', 'N/A')} \\
-Max Power:  \VAR{format_number(step1_summary.get('max_power_kw', 'N/A'))}  (kW) \\
-Data Points:  \VAR{step1_summary.get('n_rows', 'N/A')}
+This is the time interval in hours: \VAR{step1_summary.get('profile_time_interval_h', 'N/A')} \\
+The total time range of hours in the input file: \VAR{step1_summary.get('representative_length_h', 'N/A')} \\
+Max Power: \VAR{format_number(step1_summary.get('max_power_kw', 'N/A'))} (kW) \\
+Data Points: \VAR{step1_summary.get('n_rows', 'N/A')}
 \end{codeblock}
 
-%# Power profile data table (first 24h — matches original reference report)
 \BLOCK{if step1_summary.get('table_operation_data')}
 \begin{table}[H]
 \centering
 \small
+\setlength{\tabcolsep}{8pt}
+\renewcommand{\arraystretch}{1.3}
+\arrayrulecolor{midgrey}
 \begin{tabular}{rrrr}
 \toprule
-\textbf{Operation time (h)} & \textbf{Time of the day (h)} & \textbf{Power input (kW)} & \textbf{Price of electricity (\$USD/kWh)} \\
+\rowcolor{night}
+\theadtext{Operation time (h)} &
+\theadtext{Time of day (h)} &
+\theadtext{Power input (kW)} &
+\theadtext{Electricity price (\$USD/kWh)} \\
 \midrule
 \BLOCK{for row in step1_summary.table_operation_data}
+\rowcolor{\BLOCK{if loop.index is odd}lightgrey\BLOCK{else}white\BLOCK{endif}}
 \VAR{row.hour|int} & \VAR{row.time_of_day|int} & \VAR{"%.2f"|format(row.power_kw)} & \VAR{"%.4f"|format(row.price)} \\
 \BLOCK{endfor}
 \bottomrule
@@ -110,28 +319,35 @@ Data Points:  \VAR{step1_summary.get('n_rows', 'N/A')}
 \end{table}
 \BLOCK{endif}
 \BLOCK{else}
-\textit{Step not completed.}
+\textit{\color{textgrey}Step not completed.}
 \BLOCK{endif}
 
 %# ============================================================
 %# PAGE 2: Electrolysis Cell
 %# ============================================================
-
 \newpage
 
 \section*{Electrolysis Cell}
 
 \BLOCK{if step2_summary}
-%# Catalyst table — horizontal layout matching original (1 row x N cols)
 \BLOCK{if step2_summary.get('catalyst')}
 \begin{table}[H]
 \centering
 \footnotesize
+\setlength{\tabcolsep}{6pt}
+\renewcommand{\arraystretch}{1.35}
+\arrayrulecolor{midgrey}
 \begin{tabular}{lccccc}
 \toprule
-\textbf{Catalyst} & \textbf{Exchange current} & \textbf{HFR growth} & \textbf{Initial Loading} & \textbf{Peak dissolution} & \textbf{Contact R} \\
- & \textbf{at 298K (A/cm\textsuperscript{2})} & \textbf{(ohm$\cdot$cm\textsuperscript{4}/Ah)} & \textbf{(mg/cm\textsuperscript{2})} & \textbf{(ug/h/cm\textsuperscript{2})} & \textbf{(ohm$\cdot$cm\textsuperscript{2})} \\
+\rowcolor{night}
+\theadtext{Catalyst} &
+\theadtext{Exchange current at 298\,K (A/cm\textsuperscript{2})} &
+\theadtext{HFR growth ($\Omega\cdot$cm\textsuperscript{4}/Ah)} &
+\theadtext{Initial Loading (mg/cm\textsuperscript{2})} &
+\theadtext{Peak dissolution ($\mu$g/h/cm\textsuperscript{2})} &
+\theadtext{Contact R ($\Omega\cdot$cm\textsuperscript{2})} \\
 \midrule
+\rowcolor{lightgrey}
 \VAR{step2_summary.get('catalyst_name', 'N/A')}
 & \VAR{format_number(step2_summary.catalyst.get('I0_anode_standard_t0', 'N/A'))}
 & \VAR{format_number(step2_summary.catalyst.get('HFR_growth_const', 'N/A'))}
@@ -149,48 +365,46 @@ Data Points:  \VAR{step1_summary.get('n_rows', 'N/A')}
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.85\textwidth]{\VAR{charts.polarization}}
-\caption{Polarization curve of Electrolysis cell.}
+\caption{Polarization curve of electrolysis cell.}
 \end{figure}
 \BLOCK{endif}
 
-%# Plant design text block — matches original style
 \BLOCK{if total_electrode_area_cm2}
 \begin{codeblock}
-This is your total electrode area:  \VAR{format_number(total_electrode_area_cm2)}  (cm\textsuperscript{2})
+This is your total electrode area: \VAR{format_number(total_electrode_area_cm2)} (cm\textsuperscript{2})
 \end{codeblock}
 \BLOCK{endif}
 
 \BLOCK{if step3_summary}
 \begin{codeblock}
 \BLOCK{if step1_summary}
-The average plant power is:  \VAR{format_number(step1_summary.get('avg_power_kw', 'N/A'))}  (kW) \\
+The average plant power is: \VAR{format_number(step1_summary.get('avg_power_kw', 'N/A'))} (kW) \\
 \BLOCK{endif}
-The average energy consumption per kg of H\textsubscript{2}:  \VAR{step3_summary.get('avg_energy_per_kg_h2_kwh', 'N/A')}  (kWh/kg) \\
-Average yearly production:  \VAR{format_number(step3_summary.get('BOL_yearly_hydrogen_production', 'N/A'))}  (kg of H\textsubscript{2}/year)
+The average energy consumption per kg of H\textsubscript{2}: \VAR{step3_summary.get('avg_energy_per_kg_h2_kwh', 'N/A')} (kWh/kg) \\
+Average yearly production: \VAR{format_number(step3_summary.get('BOL_yearly_hydrogen_production', 'N/A'))} (kg of H\textsubscript{2}/year)
 \end{codeblock}
 
 \begin{codeblock}
-The daily Hydrogen production is  \VAR{format_number(step3_summary.get('daily_h2_production_kg', 'N/A'))}  (kg H\textsubscript{2}/day) \\
-The daily electricity expenses is  \VAR{format_number(step3_summary.get('daily_electricity_cost_usd', 'N/A'))}  (\$USD/day) \\
-Theoretical yearly expenses without degradation:  \VAR{format_number(step3_summary.get('daily_electricity_cost_usd', 0) * 365)}  \$USD/year \\
-Theoretical yearly production without degradation:  \VAR{format_number(step3_summary.get('daily_h2_production_kg', 0) * 365)}  kg/year
+The daily Hydrogen production is \VAR{format_number(step3_summary.get('daily_h2_production_kg', 'N/A'))} (kg H\textsubscript{2}/day) \\
+The daily electricity expenses is \VAR{format_number(step3_summary.get('daily_electricity_cost_usd', 'N/A'))} (\$USD/day) \\
+Theoretical yearly expenses without degradation: \VAR{format_number(step3_summary.get('daily_electricity_cost_usd', 0) * 365)} \$USD/year \\
+Theoretical yearly production without degradation: \VAR{format_number(step3_summary.get('daily_h2_production_kg', 0) * 365)} kg/year
 \end{codeblock}
 \BLOCK{endif}
 \BLOCK{else}
-\textit{Cell design step not completed.}
+\textit{\color{textgrey}Cell design step not completed.}
 \BLOCK{endif}
 
 %# ============================================================
 %# PAGE 3: Hydrogen Crossover + Power Profile
 %# ============================================================
-
 \newpage
 
 \BLOCK{if charts.get('crossover')}
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.85\textwidth]{\VAR{charts.crossover}}
-\caption{Hydrogen Crossover.}
+\caption{Hydrogen crossover.}
 \end{figure}
 \BLOCK{endif}
 
@@ -198,7 +412,7 @@ Theoretical yearly production without degradation:  \VAR{format_number(step3_sum
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.90\textwidth]{\VAR{charts.power_profile_stacked}}
-\caption{Electrolyzer power profile (kW) --- Daily power breakdown and H\textsubscript{2} production.}
+\caption{Electrolyzer power profile (kW) --- daily power breakdown and H\textsubscript{2} production.}
 \end{figure}
 \BLOCK{elif charts.get('power_profile')}
 \begin{figure}[H]
@@ -209,44 +423,42 @@ Theoretical yearly production without degradation:  \VAR{format_number(step3_sum
 \BLOCK{endif}
 
 %# ============================================================
-%# PAGE 4: EOL Summary + Stack Modeling Results
+%# PAGE 4: EOL Summary + Stack Modelling Results
 %# ============================================================
-
 \newpage
 
 \BLOCK{if step5_summary and step1_summary and step3_summary}
 \begin{codeblock}
-Average plant power consumption:  \VAR{format_number(step1_summary.get('avg_power_kw', 0))}  kW \\
-BOL yearly hydrogen production without degradation:  \VAR{format_number(step3_summary.get('BOL_yearly_hydrogen_production', 0))}  kg/year
+Average plant power consumption: \VAR{format_number(step1_summary.get('avg_power_kw', 0))} kW \\
+BOL yearly hydrogen production without degradation: \VAR{format_number(step3_summary.get('BOL_yearly_hydrogen_production', 0))} kg/year
 \end{codeblock}
 \BLOCK{endif}
 
 \BLOCK{if step5_summary}
 \begin{codeblock}
 End of lifetime due to efficiency degradation \\
-Hours processed:  \VAR{step5_summary.get('eol_hours', 'N/A')} \\
-Lifetime of the stack:  \VAR{step5_summary.get('eol_lifetime_years', 'N/A')}  years \\
-The remaining membrane thickness is:  \VAR{step5_summary.get('eol_membrane_thickness_um', 'N/A')}  (um) \\
-The remaining loading is:  \VAR{step5_summary.get('eol_remaining_loading', 'N/A')} \\
-The final HFR of the cell is:  \VAR{step5_summary.get('eol_final_hfr', 'N/A')}
+Hours processed: \VAR{step5_summary.get('eol_hours', 'N/A')} \\
+Lifetime of the stack: \VAR{step5_summary.get('eol_lifetime_years', 'N/A')} years \\
+The remaining membrane thickness is: \VAR{step5_summary.get('eol_membrane_thickness_um', 'N/A')} (\textmu m) \\
+The remaining loading is: \VAR{step5_summary.get('eol_remaining_loading', 'N/A')} \\
+The final HFR of the cell is: \VAR{step5_summary.get('eol_final_hfr', 'N/A')}
 \end{codeblock}
 
-\subsection*{Stack Modeling Results}
+\subsection*{Stack Modelling Results}
 
-Once the Model hits end of lifetime, the sheet is saved for internal purposes. The csv can be of different weights according to the hours modeled.
+Once the model hits end of lifetime, the sheet is saved for internal purposes. The CSV can be of different weights according to the hours modelled.
 \BLOCK{endif}
 
 %# ============================================================
 %# PAGE 5: Voltage Over Time + H2 Production Over Time
 %# ============================================================
-
 \newpage
 
 \BLOCK{if charts.get('voltage_over_time')}
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.85\textwidth]{\VAR{charts.voltage_over_time}}
-\caption{Voltage and HFR free cell voltage over time.}
+\caption{Voltage and HFR-free cell voltage over time.}
 \end{figure}
 \BLOCK{endif}
 
@@ -261,7 +473,6 @@ Once the Model hits end of lifetime, the sheet is saved for internal purposes. T
 %# ============================================================
 %# PAGE 6: Current Density Drop + Membrane/Catalyst Degradation
 %# ============================================================
-
 \newpage
 
 \BLOCK{if charts.get('current_density_drop')}
@@ -276,21 +487,20 @@ Once the Model hits end of lifetime, the sheet is saved for internal purposes. T
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.85\textwidth]{\VAR{charts.membrane_catalyst_deg}}
-\caption{Membrane and Catalyst degradation.}
+\caption{Membrane and catalyst degradation.}
 \end{figure}
 \BLOCK{endif}
 
 %# ============================================================
-%# PAGE 7: Membrane/Crossover + Capital Expenses + LCOH Summary
+%# PAGE 7: Membrane/Crossover + Capital Expenses
 %# ============================================================
-
 \newpage
 
 \BLOCK{if charts.get('membrane_crossover')}
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.85\textwidth]{\VAR{charts.membrane_crossover}}
-\caption{Membrane degradation and Hydrogen crossover.}
+\caption{Membrane degradation and hydrogen crossover.}
 \end{figure}
 \BLOCK{endif}
 
@@ -300,31 +510,31 @@ Once the Model hits end of lifetime, the sheet is saved for internal purposes. T
 \begin{codeblock}
 \BLOCK{if step4_summary.get('MEA_upfront_costs')}
 \BLOCK{set mea_up = step4_summary.MEA_upfront_costs}
-Catalyst cost per electrode area:  \VAR{format_number(mea_up.get('MEA_upfront_cost_per_cm2', 'N/A'))}  (\$USD/cm\textsuperscript{2}) \\
-First year MEA investment:  \VAR{format_number(mea_up.get('MEA_upfront_cost_in_plant', 'N/A'))}  (\$USD) \\
+Catalyst cost per electrode area: \VAR{format_number(mea_up.get('MEA_upfront_cost_per_cm2', 'N/A'))} (\$USD/cm\textsuperscript{2}) \\
+First year MEA investment: \VAR{format_number(mea_up.get('MEA_upfront_cost_in_plant', 'N/A'))} (\$USD) \\
 \BLOCK{endif}
 \BLOCK{if step4_summary.get('MEA_replacement_costs')}
 \BLOCK{set mea_repl = step4_summary.MEA_replacement_costs}
-Stack replacement cost per cm\textsuperscript{2}:  \VAR{format_number(mea_repl.get('MEA_replacement_cost_per_cm2', 'N/A'))}  (\$USD/cm\textsuperscript{2}) \\
+Stack replacement cost per cm\textsuperscript{2}: \VAR{format_number(mea_repl.get('MEA_replacement_cost_per_cm2', 'N/A'))} (\$USD/cm\textsuperscript{2}) \\
 \BLOCK{endif}
 \BLOCK{if step4_summary.get('Stack_cost_reference')}
 \BLOCK{set stack = step4_summary.Stack_cost_reference}
-Complete stack cost:  \VAR{format_number(stack.get('complete_stack_cost', 'N/A'))}  (\$USD) \\
-Complete stack cost per kW:  \VAR{format_number(stack.get('complete_stack_cost_per_kW', 'N/A'))}  (\$USD/kW) \\
+Complete stack cost: \VAR{format_number(stack.get('complete_stack_cost', 'N/A'))} (\$USD) \\
+Complete stack cost per kW: \VAR{format_number(stack.get('complete_stack_cost_per_kW', 'N/A'))} (\$USD/kW) \\
 \BLOCK{endif}
 \BLOCK{if step4_summary.get('BOP_cost_reference')}
 \BLOCK{set bop = step4_summary.BOP_cost_reference}
-Balance of Plant cost:  \VAR{format_number(bop.get('Plant_system_cost', 'N/A'))}  (\$USD) \\
+Balance of Plant cost: \VAR{format_number(bop.get('Plant_system_cost', 'N/A'))} (\$USD) \\
 \BLOCK{endif}
 \BLOCK{if step4_summary.get('Plant_installed_cost')}
 \BLOCK{set pic = step4_summary.Plant_installed_cost}
-Plant capacity:  \VAR{format_number(pic.get('Plant_capacity_kW', 'N/A'))}  (kW) \\
-Electrolyzer total CAPEX:  \VAR{format_number(pic.get('Electrolyzer_total_capex', 'N/A'))}  (\$USD) \\
-Installed CAPEX per kW:  \VAR{format_number(pic.get('Installed_Electrolyzer_CAPEX_cost_kW', 'N/A'))}  (\$USD/kW) \\
+Plant capacity: \VAR{format_number(pic.get('Plant_capacity_kW', 'N/A'))} (kW) \\
+Electrolyzer total CAPEX: \VAR{format_number(pic.get('Electrolyzer_total_capex', 'N/A'))} (\$USD) \\
+Installed CAPEX per kW: \VAR{format_number(pic.get('Installed_Electrolyzer_CAPEX_cost_kW', 'N/A'))} (\$USD/kW) \\
 \BLOCK{endif}
 \BLOCK{if step4_summary.get('Operation_and_maintenance_cost')}
 \BLOCK{set om = step4_summary.Operation_and_maintenance_cost}
-O\&M cost per year:  \VAR{format_number(om.get('Operation_and_maintenance_cost_USD_per_year', 'N/A'))}  (\$USD/year)
+O\&M cost per year: \VAR{format_number(om.get('Operation_and_maintenance_cost_USD_per_year', 'N/A'))} (\$USD/year)
 \BLOCK{endif}
 \end{codeblock}
 
@@ -337,39 +547,38 @@ O\&M cost per year:  \VAR{format_number(om.get('Operation_and_maintenance_cost_U
 \BLOCK{endif}
 
 \BLOCK{else}
-\textit{CAPEX step not completed.}
+\textit{\color{textgrey}CAPEX step not completed.}
 \BLOCK{endif}
 
 \subsection*{LCOH Year Amortization}
 
 \BLOCK{if step5_summary}
 \begin{codeblock}
-This is the first year Hydrogen production:  \VAR{format_number(step5_summary.get('first_year_h2_production_kg', 'N/A'))}  (kg/year) \\
-This is the production drop on second year:  \VAR{format_number(step5_summary.get('h2_production_yearly_drop_kg', 'N/A'))}  (kg/year) \\
+This is the first year Hydrogen production: \VAR{format_number(step5_summary.get('first_year_h2_production_kg', 'N/A'))} (kg/year) \\
+This is the production drop on second year: \VAR{format_number(step5_summary.get('h2_production_yearly_drop_kg', 'N/A'))} (kg/year) \\
 ~\\
 \BLOCK{if discount_rate is not none}
-The discount rate used is:  \VAR{discount_rate} \\
+The discount rate used is: \VAR{discount_rate} \\
 \BLOCK{endif}
-The LCOH value for this project is:  \VAR{step5_summary.get('lcoh_usd_per_kg', 'N/A')|round(2)}  (\$USD/kg) \\
+The LCOH value for this project is: \VAR{step5_summary.get('lcoh_usd_per_kg', 'N/A')|round(2)} (\$USD/kg) \\
 ~\\
 Here are the specific contributions: \\
 \BLOCK{if step5_summary.get('contributions')}
 \BLOCK{for cat, val in step5_summary.contributions.items()}
-\hspace{4mm}Contribution of \VAR{humanize(cat)} to LCOH:  \VAR{val|round(2)}  (\$USD/kg) \\
+\hspace{6mm}Contribution of \VAR{humanize(cat)} to LCOH: \VAR{val|round(2)} (\$USD/kg) \\
 \BLOCK{endfor}
 \BLOCK{endif}
 ~\\
 \BLOCK{if hydrogen_price_usd_per_kg is not none}
-This is the hydrogen price:  \VAR{hydrogen_price_usd_per_kg}  (\$USD/kg) \\
+This is the hydrogen price: \VAR{hydrogen_price_usd_per_kg} (\$USD/kg) \\
 \BLOCK{endif}
-This is the Net Actual Value:  \VAR{step5_summary.get('net_actual_value_musd', 'N/A')}  (\$MUSD)
+This is the Net Actual Value: \VAR{step5_summary.get('net_actual_value_musd', 'N/A')} (\$MUSD)
 \end{codeblock}
 \BLOCK{endif}
 
 %# ============================================================
-%# PAGE 8: LCOH Yearly Stacked + LCOH Contributions Bar
+%# PAGE 8: LCOH Yearly Stacked + LCOH Contributions
 %# ============================================================
-
 \newpage
 
 \BLOCK{if charts.get('lcoh_yearly_stacked')}
@@ -391,14 +600,13 @@ This is the Net Actual Value:  \VAR{step5_summary.get('net_actual_value_musd', '
 %# ============================================================
 %# PAGE 9: Net Cash Flow + H2 Production Yearly
 %# ============================================================
-
 \newpage
 
 \BLOCK{if charts.get('net_cash_flow')}
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.9\textwidth]{\VAR{charts.net_cash_flow}}
-\caption{Accumulated Net Cash Flow for the project's total lifetime.}
+\caption{Accumulated net cash flow for the project's total lifetime.}
 \end{figure}
 \BLOCK{endif}
 
@@ -406,15 +614,18 @@ This is the Net Actual Value:  \VAR{step5_summary.get('net_actual_value_musd', '
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.9\textwidth]{\VAR{charts.h2_production_yearly}}
-\caption{Hydrogen Production Variables.}
+\caption{Hydrogen production variables.}
 \end{figure}
 \BLOCK{endif}
 
 %# ============================================================
+% LEGAL FOOTER NOTE
+%# ============================================================
 \vfill
-\small
-\noindent\textit{This report was generated automatically by the LCOH Web Platform on \VAR{report_date}.
-Results are based on the input parameters provided and the scientific model version \VAR{method_version|default('1.0.0', true)}.
+\noindent\textcolor{midgrey}{\rule{\textwidth}{0.5pt}}\\[4pt]
+\footnotesize\color{textgrey}
+\textit{This report was generated automatically by the Calicat LCOH Web Platform on \VAR{report_date}.
+Results are based on the input parameters provided and scientific model version~\VAR{method_version|default('1.0.0', true)}.
 Values should be verified by qualified engineers before use in investment decisions.}
 
 \end{document}

@@ -352,6 +352,93 @@ its effects are addressed in the final LCOH calculation.
 \end{figure}
 \BLOCK{endif}
 
+\newpage
+\section*{Balance of Plant Modeling}
+
+The Balance of Plant (BOP) energy and mass balances over the
+representative day are presented in the tables below. Power consumption
+covers pumps, the main cooler, and compression stages; stream properties
+list the pressure, temperature, density and enthalpy of each numbered
+stream defined in the Plant Flow Diagram.
+
+\BLOCK{if step3_summary and step3_summary.get('chart_pp_pump_power')}
+\needspace{60mm}
+\begin{table}[H]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{6pt}
+\renewcommand{\arraystretch}{1.25}
+\arrayrulecolor{midgrey}
+\begin{tabular}{rrrrrr}
+\toprule
+\rowcolor{night}
+\theadtext{Hour} &
+\theadtext{Pump (kW)} &
+\theadtext{Cooler (kW)} &
+\theadtext{Compression (kW)} &
+\theadtext{Comp. cooling (kW)} &
+\theadtext{BOP total (kW)} \\
+\midrule
+\BLOCK{for i in range(24)}
+\rowcolor{\BLOCK{if loop.index is odd}lightgrey\BLOCK{else}white\BLOCK{endif}}
+\VAR{i}
+& \VAR{"%.3f"|format(step3_summary.chart_pp_pump_power[i])}
+& \VAR{"%.3f"|format(step3_summary.chart_pp_cooler_power[i])}
+& \VAR{"%.3f"|format(step3_summary.chart_pp_compression_power[i])}
+& 0.000
+& \VAR{"%.3f"|format(
+    step3_summary.chart_pp_pump_power[i]
+    + step3_summary.chart_pp_cooler_power[i]
+    + step3_summary.chart_pp_compression_power[i])}
+\\
+\BLOCK{endfor}
+\bottomrule
+\end{tabular}
+\caption{BOP power consumption (representative day).}
+\end{table}
+\BLOCK{endif}
+
+\BLOCK{if bop_streams}
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.15}
+\arrayrulecolor{midgrey}
+\begin{longtable}{rllrrrrrr}
+\toprule
+\rowcolor{night}
+\theadtext{Hour} & \theadtext{Stream} & \theadtext{Components} &
+\theadtext{Flow (kg/h)} & \theadtext{P (bar)} & \theadtext{T (\textdegree C)} &
+\theadtext{Density (kg/m\textsuperscript{3})} & \theadtext{Cp (kJ/kg\,K)} &
+\theadtext{H (kJ/kg)} \\
+\midrule
+\endfirsthead
+\rowcolor{night}
+\theadtext{Hour} & \theadtext{Stream} & \theadtext{Components} &
+\theadtext{Flow (kg/h)} & \theadtext{P (bar)} & \theadtext{T (\textdegree C)} &
+\theadtext{Density (kg/m\textsuperscript{3})} & \theadtext{Cp (kJ/kg\,K)} &
+\theadtext{H (kJ/kg)} \\
+\midrule
+\endhead
+\BLOCK{for hour, streams in bop_streams.items()}
+\BLOCK{for s in streams}
+\VAR{hour} & \VAR{s.get('Stream', '')} & \VAR{s.get('Components', '')|replace(',', ', ')}
+& \VAR{"%.2f"|format(s.get('Flow (kg/h)', 0)|float)}
+& \VAR{"%.1f"|format(s.get('Pressure (bar)', 0)|float)}
+& \VAR{"%.0f"|format(s.get('Temperature (C)', 0)|float)}
+& \VAR{"%.1f"|format(s.get('Density (kg/m3)', 0)|float)}
+& \VAR{"%.2f"|format(s.get('Heat capacity (kJ/kg*K)', 0)|float)}
+& \VAR{"%.2f"|format(s.get('Enthalpy (kJ/kg)', 0)|float)} \\
+\BLOCK{endfor}
+\BLOCK{endfor}
+\bottomrule
+\caption{BOP stream properties (24-hour profile, all streams).}
+\end{longtable}
+\end{center}
+\BLOCK{else}
+\textit{\color{textgrey}BOP stream properties not available for this scenario.}
+\BLOCK{endif}
+
 %# ============================================================
 %# PAGE 2: Electrolysis Cell
 %# ============================================================

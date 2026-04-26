@@ -421,12 +421,16 @@ async def generate_pdf(
             "discount_rate": discount_rate,
             "hydrogen_price_usd_per_kg": hydrogen_price,
             "total_electrode_area_cm2": total_electrode_area_cm2,
+            "bop_streams": None,  # placeholder; filled below
         }
 
         for step_num in range(1, 7):
             step = steps_by_number.get(step_num)
             key = f"step{step_num}_summary"
             template_vars[key] = step.output_summary if step else None
+
+        # Load BOP streams for the template (separate call from PFD wiring above)
+        template_vars["bop_streams"] = await _load_bop_streams(db, scenario_id)
 
         # --- Render LaTeX ---
         rendered_tex = _render_template(template_vars)

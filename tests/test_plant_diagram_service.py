@@ -58,3 +58,32 @@ def test_generate_plant_diagram_creates_png_file(
     assert out.exists()
     assert out.suffix == ".png"
     assert out.stat().st_size > 1000   # non-empty PNG header at minimum
+
+
+def test_pfd_image_differs_from_base_after_annotation(
+    tmp_path: Path,
+    base_image_path: Path,
+    overlay_image_path: Path,
+    sample_streams: list[dict],
+) -> None:
+    """Annotated PFD must differ from the raw base image (text was drawn)."""
+    from app.services.plant_diagram_service import generate_plant_diagram
+
+    out = generate_plant_diagram(
+        base_image_path=base_image_path,
+        overlay_image_path=overlay_image_path,
+        n_stacks=10,
+        n_cells_per_stack=80,
+        max_power_kw=3482.0,
+        capacity_factor=0.27,
+        yearly_h2_ton=156.0,
+        yearly_water_ton=1430.7,
+        streams_at_peak=sample_streams,
+        output_dir=tmp_path,
+    )
+
+    base_bytes = base_image_path.read_bytes()
+    out_bytes = out.read_bytes()
+    assert out_bytes != base_bytes, (
+        "PFD output should differ from base image after annotation"
+    )

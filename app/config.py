@@ -118,6 +118,15 @@ class Settings:
             "LCOH_EMAIL_FROM", "noreply@calicat.io"
         )
     )
+    stripe_secret_key: str = field(
+        default_factory=lambda: os.environ.get("LCOH_STRIPE_SECRET_KEY", "")
+    )
+    stripe_webhook_secret: str = field(
+        default_factory=lambda: os.environ.get("LCOH_STRIPE_WEBHOOK_SECRET", "")
+    )
+    stripe_publishable_key: str = field(
+        default_factory=lambda: os.environ.get("LCOH_STRIPE_PUBLISHABLE_KEY", "")
+    )
     worker_concurrency: int = field(
         default_factory=lambda: int(
             os.environ.get("LCOH_WORKER_CONCURRENCY", "8")

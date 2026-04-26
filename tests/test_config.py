@@ -42,3 +42,39 @@ def test_settings_defaults_when_env_missing(monkeypatch):
     assert s.max_cases_per_scenario == 1000
     assert s.max_cases_per_session == 3000
     assert s.warn_cases_threshold == 500
+
+
+def test_stripe_secret_key_defaults_empty() -> None:
+    """LCOH_STRIPE_SECRET_KEY defaults to empty string.
+
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    """
+    import os
+    os.environ.pop("LCOH_STRIPE_SECRET_KEY", None)
+    from app.config import get_settings
+    assert get_settings().stripe_secret_key == ""
+
+
+def test_stripe_webhook_secret_defaults_empty() -> None:
+    """LCOH_STRIPE_WEBHOOK_SECRET defaults to empty string.
+
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    """
+    import os
+    os.environ.pop("LCOH_STRIPE_WEBHOOK_SECRET", None)
+    from app.config import get_settings
+    assert get_settings().stripe_webhook_secret == ""
+
+
+def test_stripe_publishable_key_defaults_empty() -> None:
+    """LCOH_STRIPE_PUBLISHABLE_KEY defaults to empty string.
+
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    """
+    import os
+    os.environ.pop("LCOH_STRIPE_PUBLISHABLE_KEY", None)
+    from app.config import get_settings
+    assert get_settings().stripe_publishable_key == ""

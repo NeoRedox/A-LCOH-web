@@ -557,31 +557,44 @@ The plot below presents crossover flux vs.\ current density.
 \end{figure}
 \BLOCK{endif}
 
-%# ============================================================
-%# PAGE 4: EOL Summary + Stack Modelling Results
-%# ============================================================
 \newpage
-
-\BLOCK{if step5_summary and step1_summary and step3_summary}
-\begin{codeblock}
-Average plant power consumption: \VAR{format_number(step1_summary.get('avg_power_kw', 0))} kW \\
-BOL yearly hydrogen production without degradation: \VAR{format_number(step3_summary.get('BOL_yearly_hydrogen_production', 0))} kg/year
-\end{codeblock}
-\BLOCK{endif}
+\section*{Stack Modelling Results}
 
 \BLOCK{if step5_summary}
+The model has two mechanisms of end of lifetime (EOL): (a) efficiency
+degradation, when the current density has a relevant drop; and (b) unsafe
+operation, where the membrane thinning has reached a configured percentage.
+Based on your input data the EOL is reached, with a stack lifetime
+estimated in
+\textbf{\VAR{step5_summary.get('eol_hours', 'N/A')}~hours
+or \VAR{step5_summary.get('eol_lifetime_years', 'N/A')}~years}.
+The EOL considers the contribution of contact-resistance growth and
+catalyst deactivation due to power variation. The figure below tracks the
+degradation of the different stack components over its lifetime.
+
 \begin{codeblock}
-End of lifetime due to efficiency degradation \\
-Hours processed: \VAR{step5_summary.get('eol_hours', 'N/A')} \\
-Lifetime of the stack: \VAR{step5_summary.get('eol_lifetime_years', 'N/A')} years \\
-The remaining membrane thickness is: \VAR{step5_summary.get('eol_membrane_thickness_um', 'N/A')} (\textmu m) \\
-The remaining loading is: \VAR{step5_summary.get('eol_remaining_loading', 'N/A')} \\
-The final HFR of the cell is: \VAR{step5_summary.get('eol_final_hfr', 'N/A')}
+%# TODO 2026-04-26 - n_shutdowns is not yet exposed by the engine.
+%#   Inputs: count of transitions in step5 model log where Current
+%#           density (A/cm2) goes from >0 to <=0.
+%#   Output: integer count for "Number of shutdowns" KPI.
+%#   When implemented in _extract_step5, replace the em-dash below
+%#   with: \VAR{step5_summary.get('n_shutdowns', '---')}.
+- Number of shutdowns: --- \\
+- The capacity factor of the plant is: \VAR{format_number(
+    (step1_summary.get('avg_power_kw', 0) / step1_summary.get('max_power_kw', 1))
+    if step1_summary and step1_summary.get('max_power_kw') else 'N/A')} \\
+- The remaining membrane thickness is: \VAR{step5_summary.get('eol_membrane_thickness_um', 'N/A')}~(\textmu m) \\
+- The remaining loading is: \VAR{step5_summary.get('eol_remaining_loading', 'N/A')}~(mg/cm\textsuperscript{2}) \\
+- The final HFR of the cell is: \VAR{step5_summary.get('eol_final_hfr', 'N/A')}~($\Omega\cdot$cm\textsuperscript{2})
 \end{codeblock}
 
-\subsection*{Stack Modelling Results}
-
-Once the model hits end of lifetime, the sheet is saved for internal purposes. The CSV can be of different weights according to the hours modelled.
+\BLOCK{if charts.get('membrane_catalyst_deg')}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{\VAR{charts.membrane_catalyst_deg}}
+\caption{Degradation over stack lifetime.}
+\end{figure}
+\BLOCK{endif}
 \BLOCK{endif}
 
 %# ============================================================

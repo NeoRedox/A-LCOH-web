@@ -38,6 +38,7 @@
 \usepackage{enumitem}
 \usepackage{parskip}
 \usepackage{titlesec}
+\usepackage{needspace}
 \usetikzlibrary{calc}
 
 % ============================================================
@@ -326,11 +327,26 @@ Data Points: \VAR{step1_summary.get('n_rows', 'N/A')}
 %# PAGE 2: Electrolysis Cell
 %# ============================================================
 \newpage
-
-\section*{Electrolysis Cell}
+\section*{Electrolysis Cell Specifications}
 
 \BLOCK{if step2_summary}
+The modeled scenario has a cell technology composed of
+\textbf{\VAR{step2_summary.get('catalyst_name', 'N/A')}} as oxygen evolution
+reaction catalyst, with an initial loading of catalyst active material of
+\textbf{\VAR{format_number(step2_summary.get('catalyst_loading_mg_per_cm2', 'N/A'))}~(mg/cm\textsuperscript{2})}.
+The selected membrane is \textbf{\VAR{step2_summary.get('membrane_name', 'N/A')}},
+\BLOCK{if step2_summary.get('operating_temperature_K')}
+with an operation temperature of
+\textbf{\VAR{format_number(step2_summary.get('operating_temperature_K', 273) - 273.15)}~(\textdegree C)}.
+\BLOCK{endif}
+The cell settings that characterise the performance and efficiency of the
+cell can be observed in the table below. The model assumes that the
+resistance of the cell is very similar to the high frequency resistance
+(HFR), and that it can be estimated as the sum of the membrane and contact
+resistance.
+
 \BLOCK{if step2_summary.get('catalyst')}
+\needspace{40mm}
 \begin{table}[H]
 \centering
 \footnotesize
@@ -361,36 +377,47 @@ Data Points: \VAR{step1_summary.get('n_rows', 'N/A')}
 \end{table}
 \BLOCK{endif}
 
+The model addresses the voltage contribution of thermodynamics, kinetics
+and ohmic losses within the cell. The kinetic overpotential of each
+electrode is modelled with the Tafel equation, and the ohmic losses are
+the sum of its contributions (membrane resistivity as a function of
+temperature, and a beginning-of-life fixed contact resistance). Both
+forms of resistance are considered constant even if the current density
+is varied over the hours of the day.
+
 \BLOCK{if charts.get('polarization')}
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.85\textwidth]{\VAR{charts.polarization}}
-\caption{Polarization curve of electrolysis cell.}
+\caption{Polarization curve of the electrolysis cell.}
 \end{figure}
 \BLOCK{endif}
 
-\BLOCK{if total_electrode_area_cm2}
-\begin{codeblock}
-This is your total electrode area: \VAR{format_number(total_electrode_area_cm2)} (cm\textsuperscript{2})
-\end{codeblock}
+\BLOCK{if step2_summary.get('membrane')}
+\BLOCK{set memb = step2_summary.membrane}
+The \VAR{step2_summary.get('membrane_name', 'membrane')} has an initial
+thickness of
+\textbf{\VAR{format_number(memb.get('initial_thickness_cm', 'N/A'))}~(cm)},
+that leads to a resistance contribution of
+\textbf{\VAR{format_number((memb.get('initial_thickness_cm', 0) / memb.get('Conductivity', 1)) if memb.get('Conductivity') else 'N/A')}~($\Omega\cdot$cm\textsuperscript{2})}
+from the membrane. Improved energy efficiency due to the use of a thinner
+membrane is counterbalanced by increasing the crossover flux of
+H\textsubscript{2} towards the cathode, which is a net production loss.
+This production loss is also affected by operating pressure at the cathode
+and operating temperature; in this case, the modelled operating pressure
+is
+\textbf{\VAR{format_number(step2_summary.get('cathode_pressure_bar', 'N/A'))}~(bar)}.
+The plot below presents crossover flux vs.\ current density.
 \BLOCK{endif}
 
-\BLOCK{if step3_summary}
-\begin{codeblock}
-\BLOCK{if step1_summary}
-The average plant power is: \VAR{format_number(step1_summary.get('avg_power_kw', 'N/A'))} (kW) \\
+\BLOCK{if charts.get('crossover')}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{\VAR{charts.crossover}}
+\caption{Hydrogen crossover rate as measured in the anode.}
+\end{figure}
 \BLOCK{endif}
-The average energy consumption per kg of H\textsubscript{2}: \VAR{step3_summary.get('avg_energy_per_kg_h2_kwh', 'N/A')} (kWh/kg) \\
-Average yearly production: \VAR{format_number(step3_summary.get('BOL_yearly_hydrogen_production', 'N/A'))} (kg of H\textsubscript{2}/year)
-\end{codeblock}
 
-\begin{codeblock}
-The daily Hydrogen production is \VAR{format_number(step3_summary.get('daily_h2_production_kg', 'N/A'))} (kg H\textsubscript{2}/day) \\
-The daily electricity expenses is \VAR{format_number(step3_summary.get('daily_electricity_cost_usd', 'N/A'))} (\$USD/day) \\
-Theoretical yearly expenses without degradation: \VAR{format_number(step3_summary.get('daily_electricity_cost_usd', 0) * 365)} \$USD/year \\
-Theoretical yearly production without degradation: \VAR{format_number(step3_summary.get('daily_h2_production_kg', 0) * 365)} kg/year
-\end{codeblock}
-\BLOCK{endif}
 \BLOCK{else}
 \textit{\color{textgrey}Cell design step not completed.}
 \BLOCK{endif}
@@ -399,14 +426,6 @@ Theoretical yearly production without degradation: \VAR{format_number(step3_summ
 %# PAGE 3: Hydrogen Crossover + Power Profile
 %# ============================================================
 \newpage
-
-\BLOCK{if charts.get('crossover')}
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.85\textwidth]{\VAR{charts.crossover}}
-\caption{Hydrogen crossover.}
-\end{figure}
-\BLOCK{endif}
 
 \BLOCK{if charts.get('power_profile_stacked')}
 \begin{figure}[H]

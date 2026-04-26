@@ -32,3 +32,9 @@ class Tier(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     is_active: Mapped[bool] = mapped_column(
         Boolean, server_default="true", nullable=False
     )
+    stripe_price_id_onetime: Mapped[Optional[str]] = mapped_column(
+        Text, nullable=True
+    )
+    stripe_price_id_recurring: Mapped[Optional[str]] = mapped_column(
+        Text, nullable=True
+    )

@@ -44,6 +44,15 @@ class Subscription(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     current_period_end: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    mode: Mapped[Optional[str]] = mapped_column(
+        Text, nullable=True
+    )  # "onetime" | "recurring"
+    stripe_customer_id: Mapped[Optional[str]] = mapped_column(
+        Text, nullable=True
+    )
+    stripe_subscription_id: Mapped[Optional[str]] = mapped_column(
+        Text, unique=True, nullable=True
+    )
 
     user: Mapped["User"] = relationship(back_populates="subscriptions")
     tier: Mapped["Tier"] = relationship()

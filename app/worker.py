@@ -44,6 +44,10 @@ celery_app.conf.update(
             "task": "recompute_avg_case_seconds",
             "schedule": crontab(hour="*", minute="0"),  # every hour on the hour
         },
+        "send-expiry-reminders-daily": {
+            "task": "send_expiry_reminders",
+            "schedule": crontab(hour="9", minute="0"),
+        },
     },
 )
 

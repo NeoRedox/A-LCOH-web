@@ -157,7 +157,7 @@ def _compute_pfd_inputs(
     """
     max_power_kw = float(step1_summary.get("max_power_kw", 0.0))
     avg_power_kw = float(step1_summary.get("avg_power_kw", 0.0))
-    capacity_factor = round(avg_power_kw / max_power_kw, 2) if max_power_kw else 0.0
+    capacity_factor = round(avg_power_kw / max_power_kw, 3) if max_power_kw else 0.0
 
     daily_h2_kg = float(step3_summary.get("daily_h2_production_kg", 0.0))
     yearly_h2_ton = daily_h2_kg * 365.0 / 1000.0

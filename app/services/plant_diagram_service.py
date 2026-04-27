@@ -158,7 +158,7 @@ def generate_plant_diagram(
     # Water consumption (left side)
     draw.text(
         _WATER_XY,
-        f"■ Average water \n consumption: \n {yearly_water_ton:,.1f} Ton/year",
+        f"■ Average water \n consumption: \n {yearly_water_ton:,.3f} Ton/year",
         fill="black",
         font=label_font,
     )
@@ -167,7 +167,7 @@ def generate_plant_diagram(
     max_power_mw = max_power_kw / 1000.0
     draw.text(
         _POWER_XY,
-        f"■ Peak Power input \n generation: \n {max_power_mw:,.1f} MW \n Capacity factor : {capacity_factor}",
+        f"■ Peak Power input \n generation: \n {max_power_mw:,.3f} MW \n Capacity factor : {capacity_factor:.3f}",
         fill="black",
         font=label_font,
     )
@@ -175,7 +175,7 @@ def generate_plant_diagram(
     # H2 generation (top-right)
     draw.text(
         _H2_XY,
-        f"■ Average Hydrogen \n generation: \n {yearly_h2_ton:,.1f} Ton/year",
+        f"■ Average Hydrogen \n generation: \n {yearly_h2_ton:,.3f} Ton/year",
         fill="black",
         font=label_font,
     )

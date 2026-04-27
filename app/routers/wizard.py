@@ -934,7 +934,11 @@ async def get_plant_diagram(
         )
         png_bytes = out_path.read_bytes()
 
-    return Response(content=png_bytes, media_type="image/png")
+    return Response(
+        content=png_bytes,
+        media_type="image/png",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.get("/scenarios/{scenario_id}/pdf")

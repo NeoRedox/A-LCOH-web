@@ -11,6 +11,7 @@ Cyclomatic complexity:
     _resolve_font = 2
     _draw_table = 3
     _draw_text_with_bg = 1
+    _prepare_streams_table = 2
 Algorithmic complexity:
     generate_plant_diagram = O(P) where P is the pixel count of the base image
     _draw_table = O(R*C) where R, C are rows and columns
@@ -41,7 +42,6 @@ _NCELLS_XY = (975, 905)
 _TABLE_XY = (1155, 625)
 _LOGO_XY = (1420, 60)
 
-_TABLE_COL_WIDTHS = [68, 80, 60, 75, 70, 70]
 _TABLE_ROW_HEIGHT = 35
 
 _BORDER_MARGIN = 18
@@ -54,6 +54,46 @@ _FONT_CANDIDATES = [
     "/usr/share/fonts/dejavu/DejaVuSans.ttf",
     "DejaVuSans.ttf",
 ]
+
+# Maps artifact column names → (short display label, pixel width, decimal places or None).
+# Only columns listed here appear in the PFD table; order determines left-to-right sequence.
+_STREAM_COL_SPEC: list[tuple[str, str, int, int | None]] = [
+    ("Stream",                 "Stream",     55, None),
+    ("Components",             "Comp.",       58, None),
+    ("Phase",                  "Ph.",         30, None),
+    ("Flow (kg/h)",            "Flow\nkg/h",  70, 3),
+    ("Pressure (bar)",         "P\nbar",      48, 3),
+    ("Temperature (C)",        "T\n°C",       42, 1),
+]
+
+# Pre-computed col widths list for _draw_table (derived from _STREAM_COL_SPEC above).
+_TABLE_COL_WIDTHS = [w for _, _, w, _ in _STREAM_COL_SPEC]
+
+
+def _prepare_streams_table(streams: list[dict]) -> list[dict]:
+    """Rename column keys to short display labels and format numeric cells.
+
+    Skips columns not listed in _STREAM_COL_SPEC. Converts float values to
+    the specified decimal precision. Unknown column values are rendered as-is.
+
+    Cyclomatic complexity: 2
+    Algorithmic complexity: O(R*C) where R is rows and C is columns
+    """
+    result: list[dict] = []
+    for row in streams:
+        new_row: dict[str, str] = {}
+        for src_key, label, _width, decimals in _STREAM_COL_SPEC:
+            val = row.get(src_key, "")
+            if decimals is not None and val != "":
+                try:
+                    val = f"{float(val):.{decimals}f}"
+                except (ValueError, TypeError):
+                    val = str(val)
+            else:
+                val = str(val)
+            new_row[label] = val
+        result.append(new_row)
+    return result
 
 
 def _resolve_font(size: int) -> ImageFont.ImageFont:
@@ -113,7 +153,7 @@ def _draw_table(
     x = x0
     for col, w in zip(columns, col_widths):
         draw.rectangle([x, y0, x + w, y0 + row_height], outline="black", fill="lightgrey")
-        draw.text((x + 4, y0 + 8), col, fill="black", font=font)
+        draw.text((x + 4, y0 + 4), col, fill="black", font=font)
         x += w
 
     # Data rows
@@ -195,11 +235,11 @@ def generate_plant_diagram(
         font=copyright_font,
     )
 
-    # Streams table at top-right
+    # Streams table: rename columns and format numeric values before drawing
     _draw_table(
         draw=draw,
         top_left=_TABLE_XY,
-        table_data=streams_at_peak,
+        table_data=_prepare_streams_table(streams_at_peak),
         col_widths=_TABLE_COL_WIDTHS,
         row_height=_TABLE_ROW_HEIGHT,
         font=table_font,

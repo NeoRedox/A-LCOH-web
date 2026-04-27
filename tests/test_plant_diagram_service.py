@@ -20,16 +20,20 @@ def overlay_image_path() -> Path:
 
 @pytest.fixture
 def sample_streams() -> list[dict]:
-    """Minimal streams table (4 rows) for testing."""
+    """Minimal streams table (4 rows) using real artifact column names."""
     return [
         {"Stream": "S-101", "Components": "H2O", "Phase": "L",
-         "Flow": "0.00", "Pressure": "1.0", "Temperature": "20"},
+         "Flow (kg/h)": 0.0, "Pressure (bar)": 1, "Temperature (C)": 20,
+         "Density (kg/m3)": 1000, "Heat capacity (kJ/kg*K)": 4.184, "Enthalpy (kJ/kg)": 83.68},
         {"Stream": "S-102", "Components": "H2O", "Phase": "L",
-         "Flow": "5372.86", "Pressure": "1.5", "Temperature": "80"},
+         "Flow (kg/h)": 5372.86, "Pressure (bar)": 1.5, "Temperature (C)": 80,
+         "Density (kg/m3)": 971.8, "Heat capacity (kJ/kg*K)": 4.196, "Enthalpy (kJ/kg)": 334.91},
         {"Stream": "S-110", "Components": "H2", "Phase": "G",
-         "Flow": "17.81", "Pressure": "30.0", "Temperature": "80"},
+         "Flow (kg/h)": 17.81, "Pressure (bar)": 30.0, "Temperature (C)": 80,
+         "Density (kg/m3)": 2.34, "Heat capacity (kJ/kg*K)": 14.32, "Enthalpy (kJ/kg)": 4132.5},
         {"Stream": "S-111", "Components": "O2", "Phase": "G",
-         "Flow": "141.45", "Pressure": "1.5", "Temperature": "80"},
+         "Flow (kg/h)": 141.45, "Pressure (bar)": 1.5, "Temperature (C)": 80,
+         "Density (kg/m3)": 1.21, "Heat capacity (kJ/kg*K)": 0.921, "Enthalpy (kJ/kg)": 56.3},
     ]
 
 

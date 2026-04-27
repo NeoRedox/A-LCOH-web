@@ -876,6 +876,67 @@ async def step_status(
     }
 
 
+@router.get("/scenarios/{scenario_id}/plant-diagram.png")
+async def get_plant_diagram(
+    scenario_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    """Generate and return the Plant Flow Diagram PNG for a scenario.
+
+    Requires step 1, step 3 output_summary, step 3 input_draft, and the
+    bop_streams artifact to all be present. Returns 404 otherwise so the
+    UI image element fails silently instead of showing a broken icon.
+
+    # Cyclomatic complexity: 4
+    # Algorithmic complexity: O(P) where P is the pixel count of the base image
+    """
+    import tempfile
+    from pathlib import Path
+
+    from app.services.artifact_service import load_artifact_by_type
+    from app.services.pdf_service import _compute_pfd_inputs, _load_bop_streams
+    from app.services.plant_diagram_service import generate_plant_diagram
+
+    scenario = await get_scenario(db, scenario_id)
+    if scenario is None or scenario.user_id != user.id:
+        return Response(status_code=404)
+
+    steps = {s.step_number: s for s in scenario.steps}
+    step1 = steps.get(1)
+    step3 = steps.get(3)
+
+    if (
+        not step1 or not step1.output_summary
+        or not step3 or not step3.output_summary
+        or not step3.input_draft
+    ):
+        return Response(status_code=404)
+
+    bop_streams = await _load_bop_streams(db, scenario_id)
+    if bop_streams is None:
+        return Response(status_code=404)
+
+    pfd_inputs = _compute_pfd_inputs(
+        step1.output_summary,
+        step3.output_summary,
+        step3.input_draft,
+        bop_streams,
+    )
+
+    _template_dir = Path(__file__).resolve().parent.parent / "templates" / "pdf"
+    with tempfile.TemporaryDirectory() as tmpdir:
+        out_path = generate_plant_diagram(
+            base_image_path=_template_dir / "PEMPFD1.png",
+            overlay_image_path=_template_dir / "Calicat-PFD.png",
+            output_dir=Path(tmpdir),
+            **pfd_inputs,
+        )
+        png_bytes = out_path.read_bytes()
+
+    return Response(content=png_bytes, media_type="image/png")
+
+
 @router.get("/scenarios/{scenario_id}/pdf")
 async def download_pdf(
     request: Request,

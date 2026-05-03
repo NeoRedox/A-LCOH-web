@@ -37,6 +37,26 @@ import pandas as pd
 
 # -- Public API ---------------------------------------------------------------
 
+def _sanitize_floats(obj: Any) -> Any:
+    """Recursively replace non-finite floats with None for JSONB compatibility.
+
+    Python's float('inf'), float('-inf'), and float('nan') serialize as the
+    tokens Infinity, -Infinity, and NaN — not valid JSON. PostgreSQL JSONB
+    rejects them. This function replaces them with None (SQL NULL) so the
+    summary can be stored safely.
+
+    Cyclomatic complexity: 5
+    Algorithmic complexity: O(N) where N is the total number of values in obj
+    """
+    if isinstance(obj, float):
+        return None if not np.isfinite(obj) else obj
+    if isinstance(obj, dict):
+        return {k: _sanitize_floats(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_sanitize_floats(v) for v in obj]
+    return obj
+
+
 def extract_step_output(
     step_number: int,
     raw_results: dict[str, Any],
@@ -60,7 +80,7 @@ def extract_step_output(
     ValueError
         If *step_number* has no registered extractor.
     Cyclomatic complexity: 2
-    Algorithmic complexity: O(1)
+    Algorithmic complexity: O(N) where N is the total number of values in the summary
     """
     extractor = _EXTRACTORS.get(step_number)
     if extractor is None:
@@ -68,7 +88,8 @@ def extract_step_output(
             f"No extractor for step {step_number}. "
             f"Valid steps: {sorted(_EXTRACTORS)}"
         )
-    return extractor(raw_results)
+    summary, artifacts = extractor(raw_results)
+    return _sanitize_floats(summary), artifacts
 
 
 # -- Helpers ------------------------------------------------------------------
@@ -297,6 +318,19 @@ def _extract_step3(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes
     chart_plant_energy = [float(v) for v in df["Plant energy consumption (kWh)"]]
     chart_power_input = [float(v) for v in df["Plant power input (kW)"]]
 
+    # Full-resolution arrays for the power profile stacked chart month/day selector.
+    # Stored un-downsampled so the JS can compute daily averages at any granularity.
+    # Only populated for yearly profiles; daily profiles use chart_pp_* directly.
+    chart_all_pp_stack_energy: list[float] = []
+    chart_all_pp_plant_energy: list[float] = []
+    chart_all_pp_power_input: list[float] = []
+    chart_all_pp_h2_production: list[float] = []
+    if _is_yearly:
+        chart_all_pp_stack_energy = chart_stack_energy          # same source, no copy needed
+        chart_all_pp_plant_energy = chart_plant_energy
+        chart_all_pp_power_input = chart_power_input
+        chart_all_pp_h2_production = chart_h2_production        # per-hour (not cumulative)
+
     # Extract n_stacks and n_trains from the plant_operation_obj
     plant_op = raw.get("plant_operation_obj")
     n_stacks: int = 1
@@ -331,6 +365,22 @@ def _extract_step3(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes
         else 0.0
     )
 
+    # Additional daily arrays for the hourly tables around the power chart.
+    # chart_daily_power_input: plant power (kW) per hour for the top table.
+    # chart_daily_stack_energy_per_kg: stack kWh / kg H2 for the bottom table;
+    #   zero for hours where no H2 is produced (division guard).
+    chart_daily_power_input = [float(v) for v in daily_df["Plant power input (kW)"]]
+    _daily_se = [float(v) for v in daily_df["Stacks energy consumption per train (kWh)"]]
+    _daily_h2h = [float(v) for v in daily_df["Plant H2 generation (kg H2)"]]
+    chart_daily_stack_energy_per_kg = [
+        round(se / (h2 * n_trains), 2) if h2 > 0 else 0.0
+        for se, h2 in zip(_daily_se, _daily_h2h)
+    ]
+
+    # BOL yearly approximations (daily × 365) for the accumulated-metrics table.
+    bol_yearly_energy_kwh = round(daily_energy_kwh * 365, 0)
+    bol_yearly_cost_usd = round(daily_electricity_cost_usd * 365, 2)
+
     summary: dict[str, Any] = {
         "accumulated_data": raw.get("accumulated_data", {}),
         "BOL_yearly_hydrogen_production": raw["BOL_yearly_hydrogen_production"],
@@ -340,6 +390,11 @@ def _extract_step3(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes
         "daily_energy_consumption_kwh": round(daily_energy_kwh, 2),
         "daily_electricity_cost_usd": round(daily_electricity_cost_usd, 2),
         "avg_energy_per_kg_h2_kwh": avg_energy_per_kg_h2,
+        # Hourly tables (top/bottom) around the power profile chart
+        "chart_daily_power_input": chart_daily_power_input,
+        "chart_daily_stack_energy_per_kg": chart_daily_stack_energy_per_kg,
+        "bol_yearly_energy_kwh": bol_yearly_energy_kwh,
+        "bol_yearly_cost_usd": bol_yearly_cost_usd,
         # Daily operation chart (Chart 3): first-day data (always present)
         "chart_daily_tod": chart_daily_tod,
         "chart_daily_current_density": chart_daily_current_density,
@@ -363,6 +418,11 @@ def _extract_step3(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes
         "chart_pp_power_input": _downsample(chart_power_input, _PP_MAX_POINTS),
         "chart_pp_n_stacks": n_stacks,
         "chart_pp_n_trains": n_trains,
+        # Full-resolution arrays for month/day selector (yearly only; empty list = daily profile)
+        "chart_all_pp_stack_energy": chart_all_pp_stack_energy,
+        "chart_all_pp_plant_energy": chart_all_pp_plant_energy,
+        "chart_all_pp_power_input": chart_all_pp_power_input,
+        "chart_all_pp_h2_production": chart_all_pp_h2_production,
     }
 
     bop_bytes = json.dumps(bop_by_hour, ensure_ascii=False).encode("utf-8")
@@ -395,6 +455,8 @@ def _extract_step4(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes
     summary["Electrolyzer_total_CAPEX_USD"] = float(installed.get("Electrolyzer_total_capex", 0))
     summary["Installed_CAPEX_per_kW_USD"] = float(installed.get("Installed_Electrolyzer_CAPEX_cost_kW", 0))
     summary["Plant_capacity_kW"] = float(installed.get("Plant_capacity_kW", 0))
+    summary["Extra_cost_USD"] = float(installed.get("Extra_cost_USD", 0))
+    summary["Extra_cost_per_kW_USD"] = float(installed.get("Extra_cost_per_kW", 0))
 
     # Table 2: MEA upfront (per cm², kW, stack, plant)
     summary["MEA_upfront_per_cm2"] = float(mea_up.get("MEA_upfront_cost_per_cm2", 0))

@@ -116,10 +116,14 @@ def run(
         "Stack cost library", "Balance of Stack.csv"
     )
     bos_df = pd.read_csv(bos_path)
+    # The CSV column "Cost per electrode area on stack (USD/cm2)" yields per-cell cost
+    # when multiplied by area_of_electrode. Rows 0,1,2,5,6 (End plates, Current collector,
+    # Frame and seals, Stack labor) are per-stack inherently — one per stack regardless of
+    # n_cells. Rows 3 (Bipolar plates) and 4 (Gaskets) are per-cell — they scale linearly
+    # with n_cells_per_stack. This matches reference modules/stage_4_capex.py:90-93.
     bos_df["Cost per stack (USD)"] = (
-        bos_df["Cost per electrode area on stack (USD/cm2)"] * area_of_electrode * n_cells_per_stack
+        bos_df["Cost per electrode area on stack (USD/cm2)"] * area_of_electrode
     )
-    # Rows 3 and 4 have per-cell multiplier
     bos_df.loc[bos_df.index[3], "Cost per stack (USD)"] *= n_cells_per_stack
     bos_df.loc[bos_df.index[4], "Cost per stack (USD)"] *= n_cells_per_stack
     bos_df = bos_df.round(2)
@@ -219,6 +223,8 @@ def run(
             "complete_stack_cost": complete_stack_cost,
         },
         "BOP_cost_reference": {
+            "bopcost_USD": float(bopcost),
+            "balance_of_stacks_USD": float(cost_of_balance_of_stacks),
             "system_cost_kW": system_cost_kw,
             "Plant_capacity_kW": plant_max_capacity_input_kw,
             "Plant_system_cost": system_cost_kw * plant_max_capacity_input_kw,
@@ -290,6 +296,16 @@ def apply_overrides(
             "Installed_Electrolyzer_CAPEX_cost_kW": installed_capex_override,
             "Plant_capacity_kW": plant_kw,
             "Electrolyzer_total_capex": round(installed_capex_override * plant_kw, 0),
+        }
+
+    extra_cost_override: float | None = overrides.get("extra_cost_usd")
+    if extra_cost_override is not None and extra_cost_override > 0:
+        installed = result.get("Plant_installed_cost", s4_result["Plant_installed_cost"])
+        plant_kw = installed.get("Plant_capacity_kW", 1.0)
+        result["Plant_installed_cost"] = {
+            **installed,
+            "Extra_cost_USD": extra_cost_override,
+            "Extra_cost_per_kW": round(extra_cost_override / plant_kw, 1) if plant_kw else 0.0,
         }
 
     return result

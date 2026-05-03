@@ -20,27 +20,39 @@ def _generate_pv_profile(
     p_max_kw: float,
     capacity_factor: float,
 ) -> pd.DataFrame:
-    """Generate a synthetic PV daily power profile using a sine curve.
+    """Generate a synthetic PV daily power profile using a Gaussian curve confined to daylight hours.
 
-    Finds exponent n such that sin(pi*t)^n has the requested capacity factor.
+    Uses a Gaussian centered at solar noon, confined between sunrise (t=0.25, ~6am)
+    and sunset (t=0.8, ~7:20pm). Finds sigma such that the mean of the daily profile
+    equals the requested capacity factor. Generates at high resolution (2400 points/day)
+    and downsamples to 24 hourly values with energy-consistent rescaling.
 
     Cyclomatic complexity: 2
-    Algorithmic complexity: O(1) — fixed 24-hour profile
+    Algorithmic complexity: O(N) where N is the high-resolution point count
     """
-    t = np.linspace(0, 1, 24, endpoint=False)
+    hires_points = 2400
+    t_sunrise = 0.25
+    t_sunset = 0.8
 
-    def profile(n: float) -> np.ndarray:
-        return np.sin(np.pi * t).clip(0) ** n
+    t = np.linspace(0, 1, hires_points, endpoint=False)
+    daylight = (t >= t_sunrise) & (t <= t_sunset)
 
-    def cf_error(n: float) -> float:
-        return float(profile(n).mean()) - capacity_factor
+    def profile(sigma: float) -> np.ndarray:
+        y = np.zeros_like(t)
+        x = (t[daylight] - t_sunrise) / (t_sunset - t_sunrise)
+        y[daylight] = np.exp(-0.5 * ((x - 0.5) / sigma) ** 2)
+        return y
 
-    try:
-        n_opt = brentq(cf_error, 0.1, 10.0)
-    except ValueError:
-        n_opt = 1.0
+    def cf_error(sigma: float) -> float:
+        return float(profile(sigma).mean()) - capacity_factor
 
-    power = profile(n_opt) * p_max_kw
+    sigma_opt = brentq(cf_error, 0.01, 1.0)
+
+    power_highres = profile(sigma_opt)
+    power_highres = power_highres / power_highres.max() * p_max_kw
+
+    power = power_highres.reshape(24, -1).mean(axis=1)
+    power *= p_max_kw / power.max()
 
     return pd.DataFrame({
         "Time of the day (h)": np.arange(24),
@@ -70,20 +82,28 @@ def run(
     Returns
     -------
     dict with keys: representative_length_h, profile_time_interval_h,
-    max_power_kw, operation_data (list of tuples).
+    max_power_kw, operation_data (list of tuples), capacity_factor,
+    order_of_magnitud_prod_tonperyear.
     """
     representative_length_h: int | None = None
 
     if inputs["used_power_profile"] == "Generated":
+        if "electricity_price_usd_kwh" not in inputs:
+            raise ValueError(
+                "Generated profile requires 'electricity_price_usd_kwh' in inputs. "
+                "Empty/missing values are rejected to avoid silent zero-cost results."
+            )
+
         operation_df = pd.DataFrame(
             columns=["Time of the day (h)", "Operation time (h)", "Power input (kW)"]
         )
         representative_length_h = 24
+        capacity_factor = float(inputs["generated_capacity_factor"])
 
         if inputs["power_profile_type"] == "PV":
             operation_df = _generate_pv_profile(
                 inputs["plant_design_capacity_kw"],
-                inputs["generated_capacity_factor"],
+                capacity_factor,
             ).copy()
         elif inputs["power_profile_type"] == "Constant":
             operation_df["Time of the day (h)"] = np.arange(24)
@@ -91,7 +111,7 @@ def run(
             operation_df["Power input (kW)"] = inputs["plant_design_capacity_kw"]
 
         time_interval_h = 1
-        operation_df["Price of electricity ($USD/kWh)"] = inputs.get("electricity_price_usd_kwh", 0.0)
+        operation_df["Price of electricity ($USD/kWh)"] = float(inputs["electricity_price_usd_kwh"])
         operation_df["month"] = -1
 
     elif inputs["used_power_profile"] == "Customized":
@@ -159,22 +179,46 @@ def run(
 
             power_profile_byh_df["month"] = power_profile_byh_df["day_index"].apply(day_to_month)
 
+            # Soften both Power and Price by (month, hour-of-day) average so they
+            # live at the same temporal scale — otherwise stage 5 simulates a
+            # smoothed power against a raw price, producing inconsistent costs.
+            # If the CSV does not include the price column, it gets added later
+            # (lines below) as a constant scalar from the manual input.
+            agg_cols: list[str] = ["Power input (kW)"]
+            _price_col_csv = "Price of electricity ($USD/kWh)"
+            if _price_col_csv in power_profile_byh_df.columns:
+                agg_cols.append(_price_col_csv)
+
             monthly_avg = power_profile_byh_df.groupby(
                 ["month", "hour"], as_index=False
-            )["Power input (kW)"].mean()
+            )[agg_cols].mean()
 
             power_profile_byh_df = power_profile_byh_df.merge(
                 monthly_avg, on=["month", "hour"], suffixes=("", "_avg")
             )
+            cols_to_drop: list[str] = ["Power input (kW)_avg", "day_index", "hour"]
             power_profile_byh_df["Power input (kW)"] = power_profile_byh_df["Power input (kW)_avg"]
-            power_profile_byh_df = power_profile_byh_df.drop(
-                columns=["Power input (kW)_avg", "day_index", "hour"]
-            )
+            if _price_col_csv in agg_cols:
+                power_profile_byh_df[_price_col_csv] = (
+                    power_profile_byh_df[_price_col_csv + "_avg"]
+                )
+                cols_to_drop.append(_price_col_csv + "_avg")
+            power_profile_byh_df = power_profile_byh_df.drop(columns=cols_to_drop)
 
         operation_df = power_profile_byh_df.copy()
-        operation_df["Price of electricity ($USD/kWh)"] = inputs.get(
-            "electricity_price_usd_kwh", 0.0
-        )
+        _price_col = "Price of electricity ($USD/kWh)"
+        if _price_col not in operation_df.columns:
+            if "electricity_price_usd_kwh" not in inputs:
+                raise ValueError(
+                    f"Customized CSV does not contain a '{_price_col}' column AND "
+                    f"no 'electricity_price_usd_kwh' was provided as fallback. "
+                    f"Either include the price column in the CSV or set the manual price input."
+                )
+            operation_df[_price_col] = float(inputs["electricity_price_usd_kwh"])
+
+        total_energy_kwh = float(operation_df["Power input (kW)"].sum())
+        max_possible_energy_kwh = float(operation_df["Power input (kW)"].max()) * representative_length_h
+        capacity_factor = total_energy_kwh / max_possible_energy_kwh
     else:
         raise ValueError(f"Unknown power profile type: {inputs['used_power_profile']}")
 
@@ -194,9 +238,17 @@ def run(
 
     plant_max_capacity_kw = float(operation_df["Power input (kW)"].max())
 
+    # Order-of-magnitude yearly H2 production estimate (ton/year).
+    # Uses 55 kWh/kg H2 as standard plant efficiency.
+    order_of_magnitud_prod_tonperyear = (
+        plant_max_capacity_kw * capacity_factor * 24 * 365 / 55
+    )
+
     return {
         "representative_length_h": representative_length_h,
         "profile_time_interval_h": time_interval_h,
         "max_power_kw": plant_max_capacity_kw,
         "operation_data": operation_data,
+        "capacity_factor": capacity_factor,
+        "order_of_magnitud_prod_tonperyear": order_of_magnitud_prod_tonperyear,
     }

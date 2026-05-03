@@ -48,6 +48,9 @@ async def save_artifact(
 ) -> Artifact:
     """Save artifact bytes to volume and create DB record.
 
+    Deactivates any existing current artifact of the same type for this step
+    before inserting the new one, preventing duplicate current rows.
+
     Cyclomatic complexity: 1
     Algorithmic complexity: O(B) where B is the number of artifact bytes
 
@@ -64,6 +67,17 @@ async def save_artifact(
     Returns:
         The created Artifact model instance (flushed, not yet committed).
     """
+    # Deactivate previous current artifacts of this type for the same step
+    await db.execute(
+        update(Artifact)
+        .where(
+            Artifact.step_id == step_id,
+            Artifact.artifact_type == artifact_type,
+            Artifact.is_current == True,  # noqa: E712
+        )
+        .values(is_current=False)
+    )
+
     # Write to filesystem
     artifact_dir: Path = _artifact_dir(scenario_id, step_number)
     artifact_dir.mkdir(parents=True, exist_ok=True)
@@ -150,11 +164,16 @@ async def load_artifact_by_type(
     if step is None:
         return None
 
-    stmt = select(Artifact).where(
-        Artifact.scenario_id == scenario_id,
-        Artifact.step_id == step.id,
-        Artifact.artifact_type == artifact_type,
-        Artifact.is_current == True,  # noqa: E712
+    stmt = (
+        select(Artifact)
+        .where(
+            Artifact.scenario_id == scenario_id,
+            Artifact.step_id == step.id,
+            Artifact.artifact_type == artifact_type,
+            Artifact.is_current == True,  # noqa: E712
+        )
+        .order_by(Artifact.created_at.desc())
+        .limit(1)
     )
     result = await db.execute(stmt)
     artifact: Artifact | None = result.scalar_one_or_none()

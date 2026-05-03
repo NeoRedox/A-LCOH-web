@@ -79,6 +79,7 @@ def _timeout_fsm_state_runs(db: SASession, now: datetime) -> None:
 
     settings = get_settings()
     STATE_TIMEOUTS: dict[str, int] = {
+        "created":    settings.opt_timeout_created_s,
         "validating": settings.opt_timeout_validating_s,
         "meshing":    settings.opt_timeout_meshing_s,
         "executing":  settings.opt_timeout_executing_s,

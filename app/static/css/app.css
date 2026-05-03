@@ -856,9 +856,28 @@ h1, h2, h3, h4, h5, h6 {
 /* --- Step Results --- */
 .step-results { min-height: 200px; min-width: 0; overflow: hidden; }
 
+/* Bootstrap 5.3.3 doesn't ship a min-w-0 utility; provide our own so flex
+   children (e.g. .flex-grow-1.min-width-0 in wizard/layout.html) can shrink
+   below their content width. Without this, wide tables push the step content
+   past the viewport and break .table-responsive horizontal scroll. */
+.min-width-0 { min-width: 0; }
+
 /* --- Chart Canvas --- */
 .card-body canvas { width: 100% !important; max-width: 100%; height: 450px !important; }
 .card-body { overflow: hidden; }
+
+/* All chart canvases keep a 200px floor so charts stay readable on narrow
+   viewports. The chart-card body switches to horizontal scroll so the canvas
+   pans instead of being clipped when the parent gets smaller than 200px. */
+.chart-card .card-body canvas { min-width: 200px; }
+.chart-card .card-body { overflow-x: auto; overflow-y: hidden; }
+
+/* First card-body of each wizard step — subtle inner border that adapts to theme */
+.card-principal {
+  border: 1px solid var(--cc-border);
+  border-radius: var(--cc-radius-sm);
+  background: none !important;
+}
 
 @media (max-width: 991px) {
   .card-body canvas { height: 300px !important; }

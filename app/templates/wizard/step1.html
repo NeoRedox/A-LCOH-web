@@ -2,10 +2,18 @@
 {# charts imported via step_results_full.html #}
 
 {% block step_content %}
-<div class="card">
+<div class="card card-principal">
     <div class="card-header d-flex justify-content-between align-items-center gap-2">
         <h4 class="mb-0">Step 1: Power Profile</h4>
         <div class="d-flex align-items-center gap-2 flex-wrap" id="run-controls">
+            {% if editing %}
+            <a href="/scenarios/{{ scenario_id }}/steps/{{ step_number }}"
+               class="btn btn-sm btn-outline-secondary">Cancel</a>
+            {% elif scenario.session_id %}
+            <a href="/sessions/{{ scenario.session_id }}" class="btn btn-sm btn-outline-secondary">Cancel</a>
+            {% else %}
+            <a href="/" class="btn btn-sm btn-outline-secondary">Cancel</a>
+            {% endif %}
             {% if step.status not in ('locked', 'disabled') or editing %}
             <button type="button" class="btn btn-sm btn-outline-secondary" id="btn-save-draft"
                     hx-post="/scenarios/{{ scenario.id }}/steps/{{ step_number }}/draft"
@@ -15,14 +23,7 @@
                 <i class="bi bi-floppy me-1"></i>Save Draft
             </button>
             <button type="button" class="btn btn-sm btn-primary" id="btn-run-step"
-                    hx-post="/scenarios/{{ scenario.id }}/steps/{{ step_number }}/run"
-                    hx-include="#step-form"
-                    hx-encoding="multipart/form-data"
-                    hx-target="#step-results"
-                    hx-swap="innerHTML"
-                    hx-disabled-elt="#btn-run-step, #btn-save-draft"
-                    hx-indicator="#run-indicator"
-                    hx-on::after-request="var ok=event.detail.successful; var b=document.getElementById('btn-run-step'); if(b&&ok){b.disabled=true; b.innerHTML='<span class=\'spinner-border spinner-border-sm me-1\' role=\'status\'></span>Processing…';}">
+                    data-run-url="/scenarios/{{ scenario.id }}/steps/{{ step_number }}/run">
                 <i class="bi bi-play-fill me-1"></i>Run Step
             </button>
             {% elif step.status == 'locked' and not editing and scenario.status != 'finished' %}
@@ -30,16 +31,6 @@
                class="btn btn-sm btn-outline-secondary">
                 <i class="bi bi-pencil-square me-1"></i>Edit
             </a>
-            {% endif %}
-            {% if editing %}
-            <a href="/scenarios/{{ scenario_id }}/steps/{{ step_number }}"
-               class="btn btn-sm btn-link text-secondary p-0">Cancel</a>
-            {% else %}
-            {% if scenario.session_id %}
-            <a href="/sessions/{{ scenario.session_id }}" class="btn btn-sm btn-link text-secondary p-0">Cancel</a>
-            {% else %}
-            <a href="/" class="btn btn-sm btn-link text-secondary p-0">Cancel</a>
-            {% endif %}
             {% endif %}
         </div>
     </div>
@@ -60,7 +51,7 @@
                     <div class="form-check">
                         <input class="form-check-input" type="radio" name="used_power_profile"
                                id="profile_generated" value="Generated" required
-                               {% if draft.get('used_power_profile') == 'Generated' %}checked{% endif %}
+                               {% if draft.get('used_power_profile', 'Generated') == 'Generated' %}checked{% endif %}
                                onchange="toggleProfileFields()"
                                {% if step.status == 'locked' and not editing %}disabled{% endif %}>
                         <label class="form-check-label" for="profile_generated">Generated</label>
@@ -77,14 +68,14 @@
                 <div class="invalid-feedback">Select a power profile type.</div>
             </div>
 
-            <div id="generated-fields" {% if draft.get('used_power_profile') != 'Generated' %}style="display:none"{% endif %}>
+            <div id="generated-fields" {% if draft.get('used_power_profile', 'Generated') != 'Generated' %}style="display:none"{% endif %}>
                 <div class="mb-3">
                     <label class="form-label fw-bold d-block">Profile sub-type</label>
                     <div class="cc-pill-toggle">
                         <div class="form-check">
                             <input class="form-check-input" type="radio" name="power_profile_type"
                                    id="ppt_pv" value="PV" required
-                                   {% if draft.get('power_profile_type') == 'PV' %}checked{% endif %}
+                                   {% if draft.get('power_profile_type', 'PV') == 'PV' %}checked{% endif %}
                                    onchange="toggleSubType()"
                                    {% if step.status == 'locked' and not editing %}disabled{% endif %}>
                             <label class="form-check-label" for="ppt_pv">PV</label>
@@ -114,16 +105,16 @@
                         <div class="invalid-feedback">Enter the plant design capacity in kW.</div>
                     </div>
                     <div class="col-md-6 mb-3" id="capacity-factor-group"
-                         {% if draft.get('power_profile_type') == 'Constant' %}style="display:none"{% endif %}>
+                         {% if draft.get('power_profile_type', 'PV') == 'Constant' %}style="display:none"{% endif %}>
                         <label for="generated_capacity_factor" class="form-label">Capacity Factor</label>
                         <input type="number" class="form-control" id="generated_capacity_factor"
                                name="generated_capacity_factor"
                                value="{{ draft.get('generated_capacity_factor', '') }}"
                                placeholder="0.25"
-                               step="any" min="0" max="0.6"
+                               step="any" min="0.05" max="0.5"
                                {% if step.status == 'locked' and not editing %}disabled{% endif %}>
-                        <div class="form-text">0 – 0.6 (PV cap)</div>
-                        <div class="invalid-feedback">Enter capacity factor (0–0.6).</div>
+                        <div class="form-text">0.05 – 0.5</div>
+                        <div class="invalid-feedback">Enter capacity factor (0.05–0.5).</div>
                     </div>
                 </div>
                 <div class="row">
@@ -148,20 +139,22 @@
                         <input type="file" class="form-control" id="csv_file" name="csv_file"
                                accept=".csv"
                                {% if step.status == 'locked' and not editing %}disabled{% endif %}>
-                        <div class="form-text text-muted">Required columns: <code>hours</code>, <code>Power input (kW)</code>. Accepts daily (24 rows) or yearly (8760 rows) profiles.</div>
+                        <div id="csv-file-feedback" class="form-text text-muted">Required: <code>hours</code>, <code>Power input (kW)</code>. Optional: <code>Price of electricity ($USD/kWh)</code>. Daily (24 rows) or yearly (8760 rows).</div>
                     </div>
                 </div>
                 <div class="row">
                     <div class="col-md-4 mb-3">
-                        <label for="electricity_price_usd_kwh_custom" class="form-label">Electricity Price (USD/kWh)</label>
+                        <label for="electricity_price_usd_kwh_custom" class="form-label">
+                            Electricity Price (USD/kWh)
+                            <span class="text-muted fw-normal">(optional)</span>
+                        </label>
                         <input type="number" class="form-control" id="electricity_price_usd_kwh_custom"
                                name="electricity_price_usd_kwh"
                                value="{{ draft.get('electricity_price_usd_kwh', '') }}"
                                placeholder="0.05"
                                step="any" min="0"
                                {% if step.status == 'locked' and not editing %}disabled{% endif %}>
-                        <div class="form-text">≥ 0 USD/kWh</div>
-                        <div class="invalid-feedback">Enter the electricity price (≥ 0).</div>
+                        <div class="form-text">Used if the CSV does not include a <code>Price of electricity ($USD/kWh)</code> column. Defaults to 0.</div>
                     </div>
                 </div>
             </div>
@@ -253,6 +246,96 @@
         document.getElementById('h2-precalc-annual').textContent = annualH2.toLocaleString('en-US', {maximumFractionDigits: 0});
         if (box) box.style.display = '';
     }
+    /**
+     * Submit step 1 via fetch+FormData, bypassing HTMX.
+     * HTMX 1.9.x does not reliably include file inputs when the trigger
+     * element is outside the form and hx-include references it — the
+     * multipart serialisation silently drops the File object.
+     * Using fetch+FormData directly is the reliable path for file uploads.
+     *
+     * Cyclomatic complexity: 4
+     * Algorithmic complexity: O(1)
+     */
+    function submitStep1() {
+        var btn = document.getElementById('btn-run-step');
+        var saveDraft = document.getElementById('btn-save-draft');
+        var indicator = document.getElementById('run-indicator');
+        var results = document.getElementById('step-results');
+        var url = btn ? btn.getAttribute('data-run-url') : null;
+        if (!url) return;
+
+        // Disable controls and show indicator
+        if (btn) { btn.disabled = true; }
+        if (saveDraft) { saveDraft.disabled = true; }
+        if (indicator) { indicator.style.display = ''; }
+
+        var formData = new FormData(document.getElementById('step-form'));
+
+        fetch(url, {
+            method: 'POST',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            body: formData
+        })
+        .then(function(resp) {
+            if (resp.ok) {
+                return resp.text().then(function(html) {
+                    if (results) {
+                        results.innerHTML = html;
+                        htmx.process(results);
+                    }
+                    if (btn) {
+                        btn.disabled = true;
+                        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status"></span>Processing…';
+                    }
+                });
+            } else {
+                return resp.text().then(function(html) {
+                    if (results) { results.innerHTML = html; htmx.process(results); }
+                    if (btn) { btn.disabled = false; }
+                    if (saveDraft) { saveDraft.disabled = false; }
+                });
+            }
+        })
+        .catch(function() {
+            if (results) {
+                results.innerHTML = '<div class="alert alert-danger"><i class="bi bi-x-circle-fill me-1"></i>Error de red al iniciar el paso.</div>';
+            }
+            if (btn) { btn.disabled = false; }
+            if (saveDraft) { saveDraft.disabled = false; }
+        })
+        .finally(function() {
+            if (indicator) { indicator.style.display = 'none'; }
+        });
+    }
+
+    /**
+     * Update file-selection feedback and enable/disable Run Step when
+     * the CSV file input changes.  Without this handler the button stays
+     * enabled regardless of file selection state, and HTMX multipart
+     * serialisation may send an empty file to the server.
+     *
+     * Cyclomatic complexity: 3
+     * Algorithmic complexity: O(1)
+     */
+    function onCsvFileChange() {
+        var input = document.getElementById('csv_file');
+        var feedback = document.getElementById('csv-file-feedback');
+        var runBtn = document.getElementById('btn-run-step');
+        if (!input) return;
+        var hasFile = input.files && input.files.length > 0;
+        if (feedback) {
+            feedback.textContent = hasFile
+                ? '✓ ' + input.files[0].name + ' (' + (input.files[0].size / 1024).toFixed(1) + ' KB)'
+                : 'Required columns: hours, Power input (kW). Accepts daily (24 rows) or yearly (8760 rows) profiles.';
+            feedback.className = hasFile ? 'form-text text-success fw-semibold' : 'form-text text-muted';
+        }
+        if (runBtn) {
+            var customized = document.getElementById('profile_customized') &&
+                             document.getElementById('profile_customized').checked;
+            runBtn.disabled = customized && !hasFile;
+        }
+    }
+
     document.addEventListener('DOMContentLoaded', function() {
         toggleProfileFields();
         toggleSubType();
@@ -263,6 +346,18 @@
         });
         var radios = document.querySelectorAll('input[name="power_profile_type"], input[name="used_power_profile"]');
         radios.forEach(function(r) { r.addEventListener('change', updateH2Precalc); });
+        var csvInput = document.getElementById('csv_file');
+        if (csvInput) csvInput.addEventListener('change', onCsvFileChange);
+        // When switching between Generated/Customized, re-evaluate Run Step gate
+        var profileRadios = document.querySelectorAll('input[name="used_power_profile"]');
+        profileRadios.forEach(function(r) {
+            r.addEventListener('change', onCsvFileChange);
+        });
+        // Apply initial state (e.g. draft had Customized selected but no file yet)
+        onCsvFileChange();
+        // Wire Run Step button — bypasses HTMX to ensure file input is included
+        var runBtn = document.getElementById('btn-run-step');
+        if (runBtn) runBtn.addEventListener('click', submitStep1);
     });
 </script>
 {% endblock %}

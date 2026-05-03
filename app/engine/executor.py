@@ -148,9 +148,13 @@ class StepExecutor:
         *,
         csv_bytes: bytes | None = None,
     ) -> None:
-        """Check that all required form fields are present for each step up to target.
+        """Check that all required form fields are present AND non-empty for each step.
 
-        Cyclomatic complexity: 6
+        Empty/whitespace-only string values are rejected here because cast_step_inputs
+        strips them later, which would then silently fall through to engine defaults.
+        See Bug 1B in test_stage1_price_validation.py.
+
+        Cyclomatic complexity: 8
         Algorithmic complexity: O(S * F) where S is steps, F is fields per step
         """
         for step_num in range(1, target_step + 1):
@@ -170,10 +174,15 @@ class StepExecutor:
                     )
 
             missing_fields = required - set(step_inputs.keys())
-            if missing_fields:
-                field_names = ", ".join(sorted(missing_fields))
+            empty_fields = {
+                k for k in required & set(step_inputs.keys())
+                if isinstance(step_inputs[k], str) and not step_inputs[k].strip()
+            }
+            invalid = missing_fields | empty_fields
+            if invalid:
+                field_names = ", ".join(sorted(invalid))
                 raise ValueError(
-                    f"Step {step_num}: missing required fields: {field_names}. "
+                    f"Step {step_num}: missing or empty required fields: {field_names}. "
                     f"Please fill in all fields before running."
                 )
 

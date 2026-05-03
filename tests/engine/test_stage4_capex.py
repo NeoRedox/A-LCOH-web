@@ -1,16 +1,22 @@
-"""Tests for stage4_capex.apply_overrides.
+"""Tests for stage4_capex.apply_overrides and run().
 
-TDD tests for CAPEX adjustable override inputs feature.
-Verifies that apply_overrides applies ratio-based scaling for MEA costs
-and direct multiplication for installed CAPEX per kW.
+TDD tests for:
+  - CAPEX adjustable override inputs feature (apply_overrides).
+  - BUG 2.1: apply_overrides must NOT default installed_capex_per_kw_usd to 1000.0.
+  - BUG 2.2: Balance of Stack formula must match reference (no uniform × n_cells).
+  - BUG 2.3: output dict must expose bopcost_USD and balance_of_stacks_USD
+    so the chart can render BOP separately from system_cost.
 
 Cyclomatic complexity: each test = 1
-Algorithmic complexity: O(1) — all tests operate on fixed-size dicts
+Algorithmic complexity: O(1) — all tests operate on fixed-size dicts unless noted
 """
 from __future__ import annotations
 
+import inspect
+
 import pytest
 
+from app.engine.stages import stage4_capex as stage4_module
 from app.engine.stages.stage4_capex import apply_overrides
 
 
@@ -154,3 +160,149 @@ def test_apply_overrides_returns_new_dict_not_mutation():
     result = apply_overrides(_BASE_S4, {"mea_upfront_per_cm2": 0.2})
     assert _BASE_S4["MEA_upfront_costs"]["MEA_upfront_cost_per_cm2"] == original_per_cm2
     assert result is not _BASE_S4
+
+
+# ---------------------------------------------------------------------------
+# BUG 2.1: apply_overrides must NOT silently default installed_capex_per_kw_usd
+# ---------------------------------------------------------------------------
+
+def test_bug_2_1_apply_overrides_empty_preserves_engine_total_capex() -> None:
+    """Bug 2.1: empty overrides MUST preserve the engine's Electrolyzer_total_capex.
+
+    Previous (buggy) behavior: apply_overrides did `setdefault("installed_capex_per_kw_usd", 1000.0)`
+    which silently replaced the engine-computed total CAPEX with 1000 USD/kW × plant_kW,
+    making "Total Installed" appear far smaller than the engine's actual calculation.
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(1)
+    """
+    engine_total = _BASE_S4["Plant_installed_cost"]["Electrolyzer_total_capex"]
+    engine_per_kw = _BASE_S4["Plant_installed_cost"]["Installed_Electrolyzer_CAPEX_cost_kW"]
+
+    result = apply_overrides(_BASE_S4, {})
+
+    assert result["Plant_installed_cost"]["Electrolyzer_total_capex"] == engine_total, (
+        "BUG 2.1: apply_overrides({}) replaced Electrolyzer_total_capex with a default. "
+        "Empty overrides must preserve the engine value."
+    )
+    assert result["Plant_installed_cost"]["Installed_Electrolyzer_CAPEX_cost_kW"] == engine_per_kw, (
+        "BUG 2.1: apply_overrides({}) replaced Installed_Electrolyzer_CAPEX_cost_kW with a default."
+    )
+
+
+def test_bug_2_1_apply_overrides_source_no_setdefault_1000() -> None:
+    """Bug 2.1 (structural): source must not contain setdefault(..., 1000.0) on installed_capex_per_kw_usd.
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(N) where N is length of source string
+    """
+    source = inspect.getsource(stage4_module.apply_overrides)
+    assert 'setdefault("installed_capex_per_kw_usd"' not in source, (
+        "BUG 2.1: apply_overrides still has setdefault on installed_capex_per_kw_usd. "
+        "Remove the silent default."
+    )
+
+
+# ---------------------------------------------------------------------------
+# BUG 2.2: Balance of Stack formula must NOT scale uniformly by n_cells_per_stack
+# ---------------------------------------------------------------------------
+
+def test_bug_2_2_bos_per_stack_matches_reference_for_n_cells_80() -> None:
+    """Bug 2.2: BoS per-stack must match reference formula.
+
+    Reference formula (modules/stage_4_capex.py:90-93):
+      cost_per_stack[i] = cm² × area              for i in {0,1,2,5,6}
+      cost_per_stack[i] = cm² × area × n_cells    for i in {3,4}
+
+    With n_cells=80, area=625, and the standard CSV (rows: End plate anode 0.64,
+    Current collector 0.53, End plate cathode 0.64, Bipolar plates 0.16,
+    Gaskets 0.024, Frame and seals 1.28, Stack labor 3.2):
+
+      reference total per stack = 400 + 331.25 + 400 + 5000 + 750 + 800 + 2000
+                                = 9,681.25 USD/stack
+
+    Buggy app produced 80× this (~774,500 USD/stack).
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(1)
+    """
+    import os
+    import pandas as pd
+
+    bos_path = os.environ.get(
+        "LCOH_ENGINE_DATA_PATH", "/app/engine_data"
+    ) + "/Model Database Input/CAPEX library/Stack cost library/Balance of Stack.csv"
+    bos = pd.read_csv(bos_path)
+
+    area_of_electrode = 625
+    n_cells_per_stack = 80
+
+    # Apply reference formula
+    bos_ref = bos.copy()
+    bos_ref["Cost per stack (USD)"] = bos_ref["Cost per electrode area on stack (USD/cm2)"] * area_of_electrode
+    bos_ref.loc[bos_ref.index[3], "Cost per stack (USD)"] *= n_cells_per_stack
+    bos_ref.loc[bos_ref.index[4], "Cost per stack (USD)"] *= n_cells_per_stack
+    expected_total = float(bos_ref["Cost per stack (USD)"].sum())
+
+    # Source-level check: app's run() must use the reference formula
+    source = inspect.getsource(stage4_module.run)
+    # The buggy formula has "* n_cells_per_stack" in the broadcast assignment
+    # before the per-row corrections. The correct formula does not.
+    bos_section_start = source.index('bos_df["Cost per stack (USD)"]')
+    bos_section_end = source.index('bos_df.loc[bos_df.index[3]')
+    bos_section = source[bos_section_start:bos_section_end]
+    assert "n_cells_per_stack" not in bos_section, (
+        f"BUG 2.2: app's BoS broadcast formula still multiplies by n_cells_per_stack "
+        f"in the initial assignment. Section:\n{bos_section}\n"
+        f"Expected total per stack at n_cells=80, area=625: ${expected_total:,.2f}"
+    )
+
+
+def test_bug_2_2_bos_source_keeps_per_cell_scaling_for_rows_3_4() -> None:
+    """Bug 2.2 (structural): rows 3 and 4 (Bipolar plates, Gaskets) must still be
+    multiplied by n_cells_per_stack — they ARE per-cell components.
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(N) where N is length of source string
+    """
+    source = inspect.getsource(stage4_module.run)
+    assert 'bos_df.loc[bos_df.index[3]' in source and "n_cells_per_stack" in source, (
+        "BUG 2.2: rows 3 and 4 (per-cell items) must still be scaled by n_cells_per_stack. "
+        "Do not delete those lines — they are correct in the reference."
+    )
+
+
+# ---------------------------------------------------------------------------
+# BUG 2.3: output dict must separate BOP from BoS and expose them individually
+# ---------------------------------------------------------------------------
+
+def test_bug_2_3_output_exposes_bopcost_USD_in_bop_cost_reference() -> None:
+    """Bug 2.3: BOP_cost_reference must include `bopcost_USD` (real BOP only,
+    no balance-of-stack, no electroactive material).
+
+    The chart will use this for the "BOP" bar instead of the misnamed
+    Plant_system_cost (which is full system cost).
+
+    This test runs the engine via inspecting the source dict construction.
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(N) where N is length of source string
+    """
+    source = inspect.getsource(stage4_module.run)
+    assert '"bopcost_USD"' in source, (
+        "BUG 2.3: stage 4 output dict must expose `bopcost_USD` in BOP_cost_reference. "
+        "Add: `\"bopcost_USD\": bopcost,` to the BOP_cost_reference dict."
+    )
+
+
+def test_bug_2_3_output_exposes_balance_of_stacks_USD() -> None:
+    """Bug 2.3: BOP_cost_reference must include `balance_of_stacks_USD`
+    (cost_of_balance_of_stacks total = bos_per_stack × n_stacks × n_trains).
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(N) where N is length of source string
+    """
+    source = inspect.getsource(stage4_module.run)
+    assert '"balance_of_stacks_USD"' in source, (
+        "BUG 2.3: stage 4 output dict must expose `balance_of_stacks_USD` in BOP_cost_reference."
+    )

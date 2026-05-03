@@ -67,6 +67,15 @@ function toggleChartExpand(btn) {
                        value="{{ d4.get('installed_capex_per_kw_usd', '') }}"
                        placeholder="{{ '{:,.0f}'.format(s4.get('Installed_CAPEX_per_kW_USD', 0)) }}">
             </div>
+            <div class="col-md-4">
+                <label class="form-label small">Extra project costs ($USD) <span class="text-muted">(land, civil works…)</span></label>
+                <input type="number" step="any" min="0"
+                       form="step-form"
+                       name="extra_cost_usd"
+                       class="form-control form-control-sm"
+                       value="{{ d4.get('extra_cost_usd', '') }}"
+                       placeholder="0">
+            </div>
         </div>
     </div>
 </div>
@@ -87,10 +96,163 @@ function toggleChartExpand(btn) {
     </div>
 
     {% elif step_number == 3 %}
-    <div class="cc-chart-grid">
-        {{ charts.daily_operation_chart(step.output_summary) }}
-        {{ charts.power_profile_stacked_chart(step.output_summary) }}
-    </div>
+    {% set s3 = step.output_summary %}
+    {% set snap = step.input_snapshot or {} %}
+    {% set has_yearly = s3.get('chart_all_pp_stack_energy') %}
+
+    {# ── Electrolyzer Power Profile card (with surrounding tables) ───── #}
+    <div class="card mt-3 chart-card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span>Electrolyzer Power Profile (kW)</span>
+            <div class="d-flex align-items-center gap-2">
+                {% if has_yearly %}
+                <select id="powerProfileStackedChart-month" class="form-select form-select-sm" style="width:auto;"
+                        onchange="updatePPChart_powerProfileStackedChart()">
+                    <option value="">Annual average</option>
+                    {% for m in range(1, 13) %}<option value="{{ m }}">Month {{ m }}</option>{% endfor %}
+                </select>
+                <input type="number" id="powerProfileStackedChart-day" class="form-control form-control-sm"
+                       style="width:90px;" placeholder="Day (1–365)" min="1" max="365"
+                       oninput="updatePPChart_powerProfileStackedChart()">
+                {% endif %}
+                <button class="btn btn-sm btn-link p-0 text-muted chart-maximize-btn"
+                        onclick="toggleChartExpand(this)" title="Expand"><i class="bi bi-fullscreen"></i></button>
+            </div>
+        </div>
+        <div class="card-body">
+
+            {# ── TOP TABLE ─────────────────────────────────────────── #}
+            <div class="table-responsive mb-2">
+                <table class="table table-hover mb-0 cc-step-table">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-4 text-nowrap">Time of the day (h)</th>
+                            {% for h in s3.chart_daily_tod %}<th class="text-center">{{ h | int }}</th>{% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td class="ps-4 fw-semibold">Price of electricity ($USD/kWh)</td>
+                            {% for v in s3.chart_daily_price %}
+                            <td class="text-center">{{ "%.2f" | format(v) }}</td>
+                            {% endfor %}
+                        </tr>
+                        <tr>
+                            <td class="ps-4 fw-semibold">Electrolyzer Plant Power (kW)</td>
+                            {% for v in s3.get('chart_daily_power_input', []) %}
+                            <td class="text-center">{{ "{:,.0f}".format(v) }}</td>
+                            {% endfor %}
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            {# ── MIDDLE ROW: Stack Sizing | canvas | Accumulated Metrics
+               Layout breakpoints (smooth instead of single-jump at lg):
+                 ≥xxl (1400px): three columns inline — Stack | Chart | Accum
+                 md…<xxl   : two rows — [Stack | Accum] on top, Chart full-width below
+                 <md       : everything stacked full-width
+               order-*-N classes reorder Chart/Accum so Chart stays last
+               (full-width) when wrapping, and middle when inline. #}
+            <div class="row g-2 align-items-center mb-2">
+
+                {# LEFT: Stack Sizing #}
+                <div class="col-12 col-md-auto col-xxl-2 order-md-1 order-xxl-1">
+                    <div class="table-responsive">
+                        <table class="table table-hover mb-0 cc-step-table">
+                            <thead class="table-light">
+                                <tr><th class="ps-4 pe-4 text-nowrap" colspan="2">Stack Sizing</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td class="ps-4 text-nowrap">Electrode Area (cm²)</td>
+                                    <td class="text-end pe-4">{{ "{:,.0f}".format(snap.get('electrode_area_cm2', 0) | float) }}</td>
+                                </tr>
+                                <tr>
+                                    <td class="ps-4 text-nowrap">Nº Stacks</td>
+                                    <td class="text-end pe-4">{{ s3.chart_pp_n_stacks }}</td>
+                                </tr>
+                                <tr>
+                                    <td class="ps-4 text-nowrap">Nº Trains</td>
+                                    <td class="text-end pe-4">{{ s3.get('chart_pp_n_trains', snap.get('n_trains', '')) }}</td>
+                                </tr>
+                                <tr>
+                                    <td class="ps-4 text-nowrap">Nº Cells/Stack</td>
+                                    <td class="text-end pe-4">{{ snap.get('n_cells_per_stack', '') }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                {# CENTER: canvas — full-width row of its own at md…<xxl, middle col at xxl+ #}
+                <div class="col-12 col-xxl order-md-3 order-xxl-2">
+                    {{ charts.power_profile_stacked_chart(step.output_summary, inner_only=True) }}
+                </div>
+
+                {# RIGHT: Accumulated Metrics — sits next to Stack at md…<xxl, right col at xxl+ #}
+                <div class="col-12 col-md-auto col-xxl-3 order-md-2 order-xxl-3">
+                    <div class="table-responsive">
+                        <table class="table table-hover mb-0 cc-step-table">
+                            <thead class="table-light">
+                                <tr>
+                                    <th class="ps-4 text-nowrap">Accumulated metrics</th>
+                                    <th class="text-center text-nowrap">Daily</th>
+                                    <th class="text-end pe-4 text-nowrap">Yearly w/o degr.</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td class="ps-4 text-nowrap">H<sub>2</sub> prod. (kg)</td>
+                                    <td class="text-center">{{ "{:,.0f}".format(s3.daily_h2_production_kg) }}</td>
+                                    <td class="text-end pe-4">{{ "{:,.0f}".format(s3.BOL_yearly_hydrogen_production) }}</td>
+                                </tr>
+                                <tr>
+                                    <td class="ps-4 text-nowrap">Energy cons. (kWh)</td>
+                                    <td class="text-center">{{ "{:,.0f}".format(s3.daily_energy_consumption_kwh) }}</td>
+                                    <td class="text-end pe-4">{{ "{:,.0f}".format(s3.get('bol_yearly_energy_kwh', 0) | float) }}</td>
+                                </tr>
+                                <tr>
+                                    <td class="ps-4 text-nowrap">Elec. cost ($USD)</td>
+                                    <td class="text-center">{{ "{:,.2f}".format(s3.daily_electricity_cost_usd) }}</td>
+                                    <td class="text-end pe-4">{{ "{:,.0f}".format(s3.get('bol_yearly_cost_usd', 0) | float) }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            {# ── BOTTOM TABLE ──────────────────────────────────────── #}
+            <div class="table-responsive mt-2">
+                <table class="table table-hover mb-0 cc-step-table">
+                    <tbody>
+                        <tr>
+                            <td class="ps-4 fw-semibold">Current density (A/cm²)</td>
+                            {% for v in s3.chart_daily_current_density %}
+                            <td class="text-center">{{ "%.2f" | format(v) }}</td>
+                            {% endfor %}
+                        </tr>
+                        <tr>
+                            <td class="ps-4 fw-semibold">Stack Energy consumption per kg (kWh/kg)</td>
+                            {% for v in s3.get('chart_daily_stack_energy_per_kg', []) %}
+                            <td class="text-center">{{ "%.2f" | format(v) }}</td>
+                            {% endfor %}
+                        </tr>
+                    </tbody>
+                    <tfoot class="table-light">
+                        <tr>
+                            <th class="ps-4">Time of the day (h)</th>
+                            {% for h in s3.chart_daily_tod %}<th class="text-center">{{ h | int }}</th>{% endfor %}
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+
+        </div>{# /card-body #}
+    </div>{# /chart-card #}
+
+    {# ── Plant Flow Diagram ──────────────────────────────────────────── #}
     <div class="card mt-3 chart-card chart-card--image" id="pfd-card">
         <div class="card-header d-flex justify-content-between align-items-center">
             <span><i class="bi bi-diagram-3 me-1 text-primary"></i> Plant Flow Diagram</span>

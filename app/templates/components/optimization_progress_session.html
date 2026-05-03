@@ -12,7 +12,7 @@
   <div class="d-flex justify-content-between align-items-center mb-2">
     <h6 class="mb-0">
       Session optimization
-      <span class="badge ms-1" style="background:var(--cc-border); color:var(--cc-secondary); font-weight:400;">
+      <span class="cc-status cc-status--neutral ms-1 fw-normal">
         {{ progress.scenarios|length }} scenario{{ 's' if progress.scenarios|length != 1 else '' }}
       </span>
     </h6>
@@ -23,11 +23,11 @@
     {% endif %}
   </div>
 
-  <div class="progress mb-2" style="height:8px;">
+  <div class="progress cc-progress-xs mb-2">
     <div class="progress-bar" role="progressbar" style="width: {{ progress.aggregate_pct|int }}%"></div>
   </div>
 
-  <p class="mb-2" style="font-size:0.9rem; color:var(--cc-secondary);">
+  <p class="mb-2 cc-meta-text-sm">
     {{ progress.state_label }}
     — {{ progress.completed_cases }}/{{ progress.total_cases }}
     ({{ progress.aggregate_pct|int }}%)
@@ -36,7 +36,7 @@
   </p>
 
   {% if progress.error_code %}
-  <div class="alert alert-danger py-2 mb-2" style="font-size:0.85rem;">
+  <div class="alert alert-danger py-2 mb-2 small">
     <strong>{{ progress.error_code.value }}</strong>
   </div>
   {% endif %}

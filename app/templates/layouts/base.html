@@ -20,20 +20,23 @@
     var _ccDark = document.documentElement.getAttribute('data-theme') === 'dark';
     const CALICAT_THEME = {
       colors: {
-        c1: _ccDark ? '#FF7F56' : '#FD6231',
-        c2: _ccDark ? '#FFB8A0' : '#FEA183',
-        c3: _ccDark ? '#D0D0D0' : '#3D3D3D',
-        c4: _ccDark ? '#909090' : '#B6B6B6',
-        grid: _ccDark ? '#3a3a3a' : '#EDEDED',
-        text: _ccDark ? '#CCCCCC' : '#333333',
-        axis: _ccDark ? '#3a3a3a' : '#EDEDED',
+        c1: _ccDark ? '#632613' : '#FD6231',
+        c2: _ccDark ? '#FD6231' : '#FEA183',
+        c3: _ccDark ? '#B6B6B6' : '#3D3D3D',
+        c4: _ccDark ? '#3D3D3D' : '#B6B6B6',
+        grid: _ccDark ? 'rgba(50,59,66,0.5)'     : 'rgba(237,237,237,0.5)',
+        text: _ccDark ? '#B6B6B6' : '#333333',
+        axis: _ccDark ? 'rgba(50,59,66,0.5)'     : 'rgba(237,237,237,0.5)',
       },
+      /* Multi-series palette — sequential assignment of the 4 defined chart colors (c1→c4).
+         Use CALICAT_THEME.palette[n] in multi-line charts so the color order is a global setting. */
       font: {
         family: "'Roboto', 'Inter', 'DejaVu Sans', sans-serif",
         size: 14,
         weight: 'normal',
       },
     };
+    CALICAT_THEME.palette = [CALICAT_THEME.colors.c1, CALICAT_THEME.colors.c2, CALICAT_THEME.colors.c3, CALICAT_THEME.colors.c4];
     Chart.defaults.font.family = CALICAT_THEME.font.family;
     Chart.defaults.font.size = CALICAT_THEME.font.size;
     Chart.defaults.color = CALICAT_THEME.colors.text;
@@ -78,7 +81,7 @@
         </a>
         <a href="/catalysts"
            class="cc-sidebar-item {% if '/catalysts' in request.url.path %}active{% endif %}">
-            <i class="bi bi-stars"></i>
+            <i class="bi bi-eyedropper"></i>
             <span>Catalysts</span>
         </a>
         <a href="/membranes"
@@ -86,13 +89,6 @@
             <i class="bi bi-layers"></i>
             <span>Membranes</span>
         </a>
-        {% if user.is_admin %}
-        <a href="/admin/"
-           class="cc-sidebar-item {% if '/admin' in request.url.path %}active{% endif %}">
-            <i class="bi bi-shield-check"></i>
-            <span>Admin</span>
-        </a>
-        {% endif %}
     </nav>
     {% endif %}
 
@@ -117,13 +113,11 @@
 {# ── Admin Sim Bar ─────────────────────────────────────── #}
 {% if user.is_admin %}
 <div class="cc-admin-bar">
-    <i class="bi bi-eye" style="opacity:0.6"></i>
-    <span style="white-space:nowrap">Use as:</span>
-    <form method="post" action="/admin/simulate-tier" style="margin:0">
+    <i class="bi bi-eye cc-admin-bar-eye"></i>
+    <span class="cc-admin-bar-label">Use as:</span>
+    <form method="post" action="/admin/simulate-tier" class="m-0">
         <select name="tier_slug" onchange="this.form.submit()"
-                class="form-select form-select-sm"
-                style="width:auto; background:#1a1d21; color:#fff; border-color:#444;
-                       padding:0.15rem 1.8rem 0.15rem 0.5rem; font-size:0.8rem;">
+                class="form-select form-select-sm cc-admin-bar-select">
             <option value="admin" {{ "selected" if not request.state.is_simulating else "" }}>Admin</option>
             {% for t in request.state.all_tiers %}
             <option value="{{ t.slug }}"
@@ -134,7 +128,7 @@
         </select>
     </form>
     {% if request.state.is_simulating %}
-    <span class="badge" style="background:#fd6231; color:#fff">
+    <span class="badge bg-primary">
         Simulating: {{ request.state.active_tier.name }}
     </span>
     {% endif %}
@@ -165,11 +159,10 @@
 } %}
 {% set _err = request.query_params.get('error') %}
 {% if _err and _err in _ERRORS %}
-<div class="d-flex align-items-center gap-3 px-4 py-2"
-     style="background:var(--cc-primary-light); border-bottom:1px solid var(--cc-primary); color:var(--cc-body-text); font-size:0.95rem;">
-    <i class="bi bi-exclamation-triangle-fill flex-shrink-0" style="color:var(--cc-primary);"></i>
+<div class="cc-error-banner d-flex align-items-center gap-3 px-4 py-2">
+    <i class="bi bi-exclamation-triangle-fill flex-shrink-0 text-primary"></i>
     <span>{{ _ERRORS[_err] }}</span>
-    <a href="{{ request.url.path }}" class="ms-auto text-decoration-none" style="color:var(--cc-primary); font-size:0.85rem; white-space:nowrap;">
+    <a href="{{ request.url.path }}" class="cc-error-banner-dismiss ms-auto text-decoration-none">
         <i class="bi bi-x"></i> Dismiss
     </a>
 </div>
@@ -197,6 +190,15 @@
         <button class="cc-icon-btn cc-icon-btn-secondary" id="cc-theme-toggle" title="Toggle dark mode" type="button">
             <i class="bi bi-moon" id="cc-theme-icon"></i>
         </button>
+        {# Notifications bell #}
+        <button class="cc-icon-btn cc-icon-btn-secondary" id="cc-notifications-bell" title="Notifications" type="button">
+            <i class="bi bi-bell"></i>
+        </button>
+        {# Brand logo — right side of navbar #}
+        <div class="cc-navbar-brand">
+            <span class="cc-navbar-brand-dot">●</span>
+            <span>Calicat <strong>A-LCOH</strong></span>
+        </div>
     </div>
 </nav>
 
@@ -218,7 +220,9 @@
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(function (el) {
-        new bootstrap.Tooltip(el, { trigger: 'hover focus' });
+        /* container:'body' lets the tooltip escape ancestors with overflow:hidden
+         * (notably .card which clips its inner backgrounds to the radius). */
+        new bootstrap.Tooltip(el, { trigger: 'hover focus', container: 'body' });
     });
 
     /* Sidebar drawer toggle.
@@ -268,33 +272,51 @@ document.addEventListener('DOMContentLoaded', function () {
                 var prevC2 = CALICAT_THEME.colors.c2;
                 var prevC3 = CALICAT_THEME.colors.c3;
                 var prevC4 = CALICAT_THEME.colors.c4;
-                CALICAT_THEME.colors.c1   = nowDark ? '#FF7F56' : '#FD6231';
-                CALICAT_THEME.colors.c2   = nowDark ? '#FFB8A0' : '#FEA183';
-                CALICAT_THEME.colors.c3   = nowDark ? '#D0D0D0' : '#3D3D3D';
-                CALICAT_THEME.colors.c4   = nowDark ? '#909090' : '#B6B6B6';
-                CALICAT_THEME.colors.grid = nowDark ? '#3a3a3a' : '#EDEDED';
-                CALICAT_THEME.colors.text = nowDark ? '#CCCCCC' : '#333333';
-                CALICAT_THEME.colors.axis = nowDark ? '#3a3a3a' : '#EDEDED';
+                var prevPalette = CALICAT_THEME.palette.slice();
+                CALICAT_THEME.colors.c1   = nowDark ? '#632613' : '#FD6231';
+                CALICAT_THEME.colors.c2   = nowDark ? '#FD6231' : '#FEA183';
+                CALICAT_THEME.colors.c3   = nowDark ? '#B6B6B6' : '#3D3D3D';
+                CALICAT_THEME.colors.c4   = nowDark ? '#3D3D3D' : '#B6B6B6';
+                CALICAT_THEME.palette     = [CALICAT_THEME.colors.c1, CALICAT_THEME.colors.c2, CALICAT_THEME.colors.c3, CALICAT_THEME.colors.c4];
+                CALICAT_THEME.colors.grid = nowDark ? 'rgba(50,59,66,0.5)'     : 'rgba(237,237,237,0.5)';
+                CALICAT_THEME.colors.text = nowDark ? '#B6B6B6' : '#333333';
+                CALICAT_THEME.colors.axis = nowDark ? 'rgba(50,59,66,0.5)'     : 'rgba(237,237,237,0.5)';
                 Chart.defaults.color = CALICAT_THEME.colors.text;
                 Chart.defaults.plugins.legend.labels.color = CALICAT_THEME.colors.text;
                 Chart.defaults.scale.grid.color = CALICAT_THEME.colors.grid;
                 Chart.defaults.scale.ticks.color = CALICAT_THEME.colors.text;
                 Object.values(Chart.instances).forEach(function (chart) {
                     chart.data.datasets.forEach(function (ds) {
-                        if (ds.borderColor === prevC1) ds.borderColor = CALICAT_THEME.colors.c1;
-                        if (ds.borderColor === prevC2) ds.borderColor = CALICAT_THEME.colors.c2;
-                        if (ds.borderColor === prevC3) ds.borderColor = CALICAT_THEME.colors.c3;
-                        if (ds.borderColor === prevC4) ds.borderColor = CALICAT_THEME.colors.c4;
-                        if (ds.backgroundColor === prevC1) ds.backgroundColor = CALICAT_THEME.colors.c1;
-                        if (ds.backgroundColor === prevC2 || (typeof ds.backgroundColor === 'string' && ds.backgroundColor.startsWith(prevC2)))
-                            ds.backgroundColor = ds.backgroundColor === prevC2 ? CALICAT_THEME.colors.c2 : CALICAT_THEME.colors.c2 + ds.backgroundColor.slice(prevC2.length);
-                        if (ds.backgroundColor === prevC3) ds.backgroundColor = CALICAT_THEME.colors.c3;
-                        if (ds.backgroundColor === prevC4) ds.backgroundColor = CALICAT_THEME.colors.c4;
+                        /* Single-lookup color map: prevColor → newColor.
+                           Using independent ifs causes cascade bugs when prevCx === newCy
+                           (e.g. dark c2 = '#FD6231' = light c1, so a c1 dataset updated to
+                           newC1 would then match prevC2 and get overwritten again). */
+                        var _cmap = {};
+                        _cmap[prevC1] = CALICAT_THEME.colors.c1;
+                        _cmap[prevC2] = CALICAT_THEME.colors.c2;
+                        _cmap[prevC3] = CALICAT_THEME.colors.c3;
+                        _cmap[prevC4] = CALICAT_THEME.colors.c4;
+                        prevPalette.forEach(function (pc, pi) { _cmap[pc] = CALICAT_THEME.palette[pi]; });
+
+                        function _recolor(v) {
+                            if (!v || typeof v !== 'string') return v;
+                            if (_cmap[v]) return _cmap[v];
+                            /* Handle color+alpha suffix (e.g. '#FEA18366') */
+                            var base = v.slice(0, 7);
+                            return _cmap[base] ? _cmap[base] + v.slice(7) : v;
+                        }
+                        ds.borderColor     = _recolor(ds.borderColor);
+                        ds.backgroundColor = _recolor(ds.backgroundColor);
                     });
                     if (chart.options.scales) {
                         Object.values(chart.options.scales).forEach(function (scale) {
                             if (scale.ticks) scale.ticks.color = CALICAT_THEME.colors.text;
                             if (scale.title && scale.title.display) scale.title.color = CALICAT_THEME.colors.text;
+                            /* Update grid lines and axis border — not inherited from defaults by existing charts */
+                            if (scale.grid && scale.grid.display !== false && scale.grid.drawOnChartArea !== false) {
+                                scale.grid.color = CALICAT_THEME.colors.grid;
+                            }
+                            if (scale.border) scale.border.color = CALICAT_THEME.colors.grid;
                         });
                     }
                     chart.update('none');

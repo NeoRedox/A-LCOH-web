@@ -10,9 +10,9 @@
 {% block content %}
 {% set is_real_admin = user.is_admin %}
 <div class="d-flex justify-content-between align-items-center mb-4">
-    <h4 class="mb-0"><i class="bi bi-eyedropper me-2"></i>Catalysts</h4>
+    <h4 class="mb-0">Catalysts</h4>
     {% if is_real_admin %}
-    <a href="/admin/catalysts/new" class="btn btn-sm btn-primary">
+    <a href="/admin/catalysts/new" class="btn btn-sm btn-outline-primary">
         <i class="bi bi-plus-lg"></i> New Catalyst
     </a>
     {% endif %}
@@ -30,39 +30,37 @@
                             data-bs-toggle="tooltip"
                             data-bs-placement="top"
                             title="Exchange current density at 298 K (A/cm²). Governs OER anode kinetics via Arrhenius (Eₐ = 76 kJ/mol). Lower values → slower intrinsic kinetics and higher overpotential at a given current density."
-                            style="cursor:help; border-bottom: 1px dashed var(--cc-border)">
-                            I₀ at 298K (A/cm²) <i class="bi bi-question-circle text-muted" style="font-size:0.75rem"></i>
+                            class="cc-help-label">
+                            I₀ at 298K (A/cm²) <i class="bi bi-question-circle text-muted cc-help-icon"></i>
                         </th>
                         <th
                             data-bs-toggle="tooltip"
                             data-bs-placement="top"
                             title="HFR growth constant (Ω·cm⁴/Ah). Rate at which the cell high-frequency resistance increases due to catalyst oxide layer growth under sustained current. Higher value → faster efficiency loss over project lifetime."
-                            style="cursor:help; border-bottom: 1px dashed var(--cc-border)">
-                            HFR growth (Ω·cm⁴/Ah) <i class="bi bi-question-circle text-muted" style="font-size:0.75rem"></i>
+                            class="cc-help-label">
+                            HFR growth (Ω·cm⁴/Ah) <i class="bi bi-question-circle text-muted cc-help-icon"></i>
                         </th>
                         <th
                             data-bs-toggle="tooltip"
                             data-bs-placement="top"
                             title="Initial catalyst loading (mg/cm²). Active mass per unit electrode area at start-of-life. As catalyst dissolves, loading drops and exchange current decays exponentially (β = 1.05)."
-                            style="cursor:help; border-bottom: 1px dashed var(--cc-border)">
-                            Loading (mg/cm²) <i class="bi bi-question-circle text-muted" style="font-size:0.75rem"></i>
+                            class="cc-help-label">
+                            Loading (mg/cm²) <i class="bi bi-question-circle text-muted cc-help-icon"></i>
                         </th>
                         <th
                             data-bs-toggle="tooltip"
                             data-bs-placement="top"
                             title="Beginning-of-life contact resistance (Ω·cm²). Interfacial resistance between catalyst layer and membrane/GDL. Adds directly to membrane resistance to give total cell HFR."
-                            style="cursor:help; border-bottom: 1px dashed var(--cc-border)">
-                            Contact R (Ω·cm²) <i class="bi bi-question-circle text-muted" style="font-size:0.75rem"></i>
+                            class="cc-help-label">
+                            Contact R (Ω·cm²) <i class="bi bi-question-circle text-muted cc-help-icon"></i>
                         </th>
                         <th
                             data-bs-toggle="tooltip"
                             data-bs-placement="top"
                             title="Peak dissolution rate (µg/h/cm²). Maximum steady-state catalyst mass loss by electrochemical corrosion, modeled as a Gaussian centered at 0.33 V anode overpotential (σ = 0.16 V). Determines long-term loading loss and catalyst end-of-life."
-                            style="cursor:help; border-bottom: 1px dashed var(--cc-border)">
-                            Peak diss. (µg/h/cm²) <i class="bi bi-question-circle text-muted" style="font-size:0.75rem"></i>
+                            class="cc-help-label">
+                            Peak diss. (µg/h/cm²) <i class="bi bi-question-circle text-muted cc-help-icon"></i>
                         </th>
-                        {% if is_real_admin %}<th>Min tier</th>{% endif %}
-                        {% if is_real_admin %}<th class="text-end">Actions</th>{% endif %}
                     </tr>
                 </thead>
                 <tbody>
@@ -74,30 +72,15 @@
                             {% endif %}
                         </td>
                         <td class="fw-semibold">{{ cat.name }}</td>
-                        <td><code>{{ "%.2e"|format(cat.exchange_current_298k) }}</code></td>
-                        <td><code>{{ "%.2e"|format(cat.hfr_growth_constant) }}</code></td>
-                        <td>{{ cat.initial_loading }}</td>
-                        <td>{{ cat.contact_resistance }}</td>
-                        <td>{{ cat.peak_dissolution }}</td>
-                        {% if is_real_admin %}
-                        <td>
-                            {% if cat.min_tier_slug %}
-                            <span class="badge bg-secondary">{{ cat.min_tier_slug }}</span>
-                            {% else %}
-                            <span class="text-muted small">free</span>
-                            {% endif %}
-                        </td>
-                        <td class="text-end">
-                            <a href="/admin/catalysts/{{ cat.id }}/edit"
-                               class="btn btn-sm btn-outline-secondary">
-                                <i class="bi bi-pencil"></i>
-                            </a>
-                        </td>
-                        {% endif %}
+                        <td class="numeric">{{ "%.2e"|format(cat.exchange_current_298k) }}</td>
+                        <td class="numeric">{{ "%.2e"|format(cat.hfr_growth_constant) }}</td>
+                        <td class="numeric">{{ cat.initial_loading }}</td>
+                        <td class="numeric">{{ cat.contact_resistance }}</td>
+                        <td class="numeric">{{ cat.peak_dissolution }}</td>
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="{{ 9 if is_real_admin else 7 }}"
+                        <td colspan="7"
                             class="text-center text-muted py-4">
                             No catalysts in the library yet.
                         </td>

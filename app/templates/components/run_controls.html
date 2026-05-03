@@ -3,9 +3,9 @@
    Receives: step, step_number, scenario_id, scenario, editing
 #}
 {% if step.status not in ('locked', 'disabled') or editing %}
-<div id="draft-status" class="mt-2 small" style="color:var(--cc-muted-2);"></div>
+<div id="draft-status" class="mt-2 small text-muted"></div>
 <div id="run-indicator" class="run-indicator htmx-indicator mt-3">
-    <div class="spinner-border spinner-border-sm" role="status" style="color:var(--cc-primary);"></div>
+    <div class="spinner-border spinner-border-sm text-primary" role="status"></div>
     <span>Running engine calculations… This may take a moment.</span>
 </div>
 {% endif %}

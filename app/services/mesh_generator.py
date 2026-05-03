@@ -160,3 +160,36 @@ class MeshGenerator:
             for p in pressures
             for g in geometry_points
         ]
+
+
+def compute_geometry_baseline_defaults(
+    max_power_kw: float,
+    area_cm2: float = 1000.0,
+    n_cells: int = 80,
+    pressure_bar: float = 30.0,
+) -> dict[str, int | float]:
+    """Compute sensible Step 3 defaults from the geometry baseline algorithm.
+
+    Runs MeshGenerator.generate() with reference-code constants and takes the
+    midpoint of the resulting mesh as the baseline operating point.  This gives
+    a n_stacks_per_train / n_trains pair that sits in the middle of the
+    power-density range [2 – 10.2 W/cm²], which is a reasonable starting
+    geometry for a new scenario.
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(mesh_points)
+    """
+    config = OptimizationConfig()
+    baseline_geometry: dict[str, float] = {
+        "baseline_electrode_area_cm2": area_cm2,
+        "baseline_n_cells_per_stack": float(n_cells),
+    }
+    points = MeshGenerator().generate(baseline_geometry, max_power_kw, config)
+    mid = points[len(points) // 2]
+    return {
+        "electrode_area_cm2": int(area_cm2),
+        "n_cells_per_stack": n_cells,
+        "n_stacks_per_train": mid.n_stacks_per_train,
+        "n_trains": mid.n_trains,
+        "plant_pressure_target_bar": int(pressure_bar),
+    }

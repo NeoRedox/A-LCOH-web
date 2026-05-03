@@ -89,9 +89,10 @@ _STEP_TYPE_SCHEMAS: dict[int, dict[str, type]] = {
         "plant_pressure_target_bar": float,
     },
     4: {
-        "mea_upfront_per_cm2":       float,
-        "mea_replacement_per_cm2":   float,
+        "mea_upfront_per_cm2":        float,
+        "mea_replacement_per_cm2":    float,
         "installed_capex_per_kw_usd": float,
+        "extra_cost_usd":             float,
     },
     5: {
         "electrolyzer_lifetime_years": int,

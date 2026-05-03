@@ -137,8 +137,7 @@ async def _run_engine_background(
                     s1_result["max_power_kw"],
                 )
                 step4_overrides = casted.get(4, {})
-                if step4_overrides:
-                    s4_result = stage4_capex.apply_overrides(s4_result, step4_overrides)
+                s4_result = stage4_capex.apply_overrides(s4_result, step4_overrides)
 
             if step_number >= 5:
                 await _set_stage(5)
@@ -257,16 +256,21 @@ async def _collect_form_data(request: Request) -> dict[str, Any]:
 
     Filters out empty string values to avoid storing blanks in the draft.
 
-    # Cyclomatic complexity: 3
+    Handles duplicate-name fields by keeping the first non-empty value seen
+    per key. Step 1's template renders two inputs with `name="electricity_price_usd_kwh"`
+    (one in the Generated section, one in the hidden Customized section); using
+    `form.items()` would drop all but the last entry, losing the filled value.
+
+    # Cyclomatic complexity: 4
     # Algorithmic complexity: O(F) where F is the number of form fields
     """
     form = await request.form()
     data: dict[str, Any] = {}
-    for key, value in form.items():
+    for key, value in form.multi_items():
         if key in ("scenario_id", "csv_file"):
             continue
         str_value = str(value).strip() if value else ""
-        if str_value:
+        if str_value and key not in data:
             data[key] = str_value
     return data
 
@@ -397,6 +401,45 @@ async def view_step(
         "draft": draft,
         "editing": editing,
     }
+
+    # When step is running (manual run or step 3 → step 4 autorun), the page
+    # template needs context data for the running partial: elapsed seconds and
+    # stage labels. Without these, the partial would render with empty values
+    # and the polling indicator (in #step-results) wouldn't appear.
+    if step.status == "running":
+        elapsed_seconds = (
+            int((datetime.now(timezone.utc) - step.started_at).total_seconds())
+            if step.started_at else 0
+        )
+        ctx["elapsed_seconds"] = elapsed_seconds
+        ctx["stage_labels"] = _stage_labels_for_step(step_number)
+        ctx["current_stage"] = step.current_stage or 1
+
+    # Step 3: compute geometry baseline suggestions whenever step 1 is committed.
+    # Two consumers of this:
+    #   1) draft pre-fill — only when the user has no draft yet (preserves user input).
+    #   2) baseline_suggestions ctx var — always shown as a hint under each input
+    #      so the user always sees the system-suggested value, even after overriding.
+    if step_number == 3:
+        from app.services.mesh_generator import compute_geometry_baseline_defaults
+        step1 = next(
+            (s for s in scenario.steps if s.step_number == 1), None
+        )
+        max_power_kw = (
+            float(step1.output_summary["max_power_kw"])
+            if step1 and step1.output_summary and "max_power_kw" in step1.output_summary
+            else None
+        )
+        if max_power_kw is not None:
+            baseline = compute_geometry_baseline_defaults(max_power_kw)
+            ctx["baseline_suggestions"] = baseline
+            if not draft:
+                draft = baseline
+                ctx["draft"] = draft
+        else:
+            ctx["baseline_suggestions"] = None
+    else:
+        ctx["baseline_suggestions"] = None
 
     # Step 2 needs DB-backed catalyst/membrane lists for dropdowns
     if step_number == 2:
@@ -712,6 +755,7 @@ async def commit_step_route(
     # Cyclomatic complexity: 9
     # Algorithmic complexity: O(N) where N is the number of subsequent steps
     """
+    from app.config import get_settings
     from app.engine.output_extractor import extract_step_output
     from app.services.artifact_service import save_artifact
 
@@ -751,6 +795,51 @@ async def commit_step_route(
 
     if is_recommit:
         await invalidate_subsequent_steps(db, scenario_id, step_number)
+
+    # Step 3 commit autoruns step 4 (CAPEX) in the background so the user lands
+    # on step 4 with results already computed (or a 'running' indicator). Step 4
+    # is not auto-committed — the user still clicks Commit when satisfied with
+    # CAPEX overrides.
+    if step_number == 3:
+        # Refresh the scenario to pick up status changes from invalidate_subsequent_steps
+        await db.refresh(scenario)
+        scenario_steps = scenario.steps
+
+        # Gather inputs: committed steps 1-3 + draft of step 4 (preserves CAPEX overrides)
+        inputs_by_step: dict[int, dict[str, Any]] = {}
+        for s in scenario_steps:
+            if s.step_number < 4 and s.committed_at is not None:
+                inputs_by_step[s.step_number] = s.input_snapshot or {}
+        step4_obj = await get_step(db, scenario_id, 4)
+        if step4_obj is not None and step4_obj.input_draft:
+            inputs_by_step[4] = step4_obj.input_draft
+
+        # Reload step 1 CSV bytes if Customized profile was used
+        s1_inputs = inputs_by_step.get(1, {})
+        autorun_csv_bytes: bytes | None = None
+        if s1_inputs.get("used_power_profile") == "Customized":
+            autorun_csv_bytes = await _load_step1_csv(db, scenario_id)
+
+        # Mark step 4 as running before launching the background task so the
+        # polling UI shows progress as soon as the user lands on step 4.
+        now = datetime.now(timezone.utc)
+        await update_step_status(
+            db, scenario_id, 4, "running",
+            started_at=now, error_message=None,
+        )
+        if step4_obj is not None:
+            step4_obj.current_stage = 1
+        await db.commit()
+
+        # Launch background engine task — same pattern as run_step_route
+        settings = get_settings()
+        asyncio.create_task(
+            _run_engine_background(
+                scenario_id, 4, inputs_by_step, autorun_csv_bytes,
+                settings.engine_base_path,
+            ),
+            name=f"engine-step-{scenario_id}-4-autorun",
+        )
 
     # When step 5 is committed, auto-run and commit step 6 from cached
     # output_summary values stored in the DB.  No engine re-execution.

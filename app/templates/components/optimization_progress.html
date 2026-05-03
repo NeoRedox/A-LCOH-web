@@ -9,62 +9,62 @@
 {% set pct = ((run.completed_cases / run.total_cases * 100) | round(1)) if run.total_cases > 0 else 0 %}
 
 <div id="optimization-progress-container"
+     class="cc-panel"
      {% if in_progress %}
      hx-get="/optimization/{{ run_id }}/progress-partial"
      hx-trigger="every 3s"
      hx-target="this"
      hx-swap="outerHTML"
-     {% endif %}
-     style="border:1px solid var(--cc-border); border-radius:var(--cc-radius-md); padding:20px; background:#fff;">
+     {% endif %}>
 
     {# ── Header row with status badge ────────────────────────── #}
     <div class="d-flex align-items-center justify-content-between mb-3">
-        <span class="fw-semibold" style="font-family:var(--cc-font-heading);">
-            <i class="bi bi-speedometer2 me-1" style="color:var(--cc-primary);"></i>Optimización en curso
+        <span class="cc-section-heading">
+            <i class="bi bi-speedometer2 me-1 text-primary"></i>Optimización en curso
         </span>
         {% if run.status in ('running', 'finalizing') %}
-        <span class="badge" style="background:var(--cc-primary); color:#fff; border-radius:24px; padding:4px 12px;">
-            <span class="spinner-border spinner-border-sm me-1" style="color:#fff; width:.75rem; height:.75rem; border-width:2px;"></span>
+        <span class="cc-status cc-status--primary cc-status--lg">
+            <span class="spinner-border spinner-border-sm me-1 cc-status-spinner" role="status"></span>
             Ejecutando...
         </span>
         {% elif run.status in ('completed', 'partial') %}
-        <span class="badge" style="background:#198754; color:#fff; border-radius:24px; padding:4px 12px;">
+        <span class="cc-status cc-status--success cc-status--lg">
             <i class="bi bi-check-circle-fill me-1"></i>Completado
         </span>
         {% else %}
-        <span class="badge" style="background:#dc3545; color:#fff; border-radius:24px; padding:4px 12px;">
+        <span class="cc-status cc-status--danger cc-status--lg">
             <i class="bi bi-x-circle-fill me-1"></i>Fallido
         </span>
         {% endif %}
     </div>
 
     {# ── Progress bar ────────────────────────────────────────── #}
-    <div class="mb-1 d-flex justify-content-between" style="font-size:0.85rem; color:var(--cc-muted-2);">
+    <div class="mb-1 d-flex justify-content-between cc-meta-muted">
         <span>{{ run.completed_cases }} / {{ run.total_cases }} casos</span>
         <span>{{ pct }}%</span>
     </div>
-    <div class="progress mb-3" style="height:10px; border-radius:var(--cc-radius-sm);">
+    <div class="progress cc-progress-slim mb-3">
         <div class="progress-bar
                     {% if run.status in ('running', 'finalizing') %}bg-warning
                     {% elif run.status in ('completed', 'partial') %}bg-success
                     {% else %}bg-danger{% endif %}"
              role="progressbar"
-             style="width:{{ pct }}%; transition:width 0.4s ease;"
+             style="width:{{ pct }}%"
              aria-valuenow="{{ pct }}" aria-valuemin="0" aria-valuemax="100">
         </div>
     </div>
 
     {# ── Best case so far ────────────────────────────────────── #}
     {% if best_so_far is not none %}
-    <div class="p-3 mb-3" style="background:#f8f9fa; border-radius:var(--cc-radius-sm); border:1px solid var(--cc-border);">
-        <p class="mb-1 fw-semibold" style="font-size:0.9rem; color:var(--cc-secondary);">
-            <i class="bi bi-award me-1" style="color:var(--cc-primary);"></i>Mejor caso encontrado
+    <div class="cc-panel-inset mb-3">
+        <p class="mb-1 fw-semibold cc-meta-text-sm">
+            <i class="bi bi-award me-1 text-primary"></i>Mejor caso encontrado
         </p>
-        <div class="d-flex gap-4 flex-wrap" style="font-size:0.9rem;">
+        <div class="d-flex gap-4 flex-wrap small">
             {% if best_so_far.lcoh is not none %}
             <span>
                 <span class="text-muted">LCOH:</span>
-                <strong style="color:var(--cc-primary);">{{ "%.3f"|format(best_so_far.lcoh) }} USD/kg</strong>
+                <strong class="text-primary">{{ "%.3f"|format(best_so_far.lcoh) }} USD/kg</strong>
             </span>
             {% endif %}
             <span>
@@ -81,7 +81,7 @@
 
     {# ── Completion message ──────────────────────────────────── #}
     {% if run.status in ('completed', 'partial') %}
-    <div class="alert alert-success mb-0 py-2" style="font-size:0.9rem;">
+    <div class="alert alert-success mb-0 py-2 small">
         <i class="bi bi-check-circle-fill me-1"></i>
         Optimización completada. Revisa los escenarios para ver el resultado promovido.
     </div>

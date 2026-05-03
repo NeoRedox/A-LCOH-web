@@ -9,8 +9,10 @@ at fixed pixel coordinates that match the reference notebook
 Cyclomatic complexity:
     generate_plant_diagram = 4
     _resolve_font = 2
+    _clip_text = 3
     _draw_table = 3
     _draw_text_with_bg = 1
+    _format_value = 3
     _prepare_streams_table = 2
 Algorithmic complexity:
     generate_plant_diagram = O(P) where P is the pixel count of the base image
@@ -55,26 +57,47 @@ _FONT_CANDIDATES = [
     "DejaVuSans.ttf",
 ]
 
-# Maps artifact column names → (short display label, pixel width, decimal places or None).
+# Maps artifact column names → (short display label, pixel width, is_numeric).
 # Only columns listed here appear in the PFD table; order determines left-to-right sequence.
-_STREAM_COL_SPEC: list[tuple[str, str, int, int | None]] = [
-    ("Stream",                 "Stream",     55, None),
-    ("Components",             "Comp.",       58, None),
-    ("Phase",                  "Ph.",         30, None),
-    ("Flow (kg/h)",            "Flow\nkg/h",  70, 3),
-    ("Pressure (bar)",         "P\nbar",      48, 3),
-    ("Temperature (C)",        "T\n°C",       42, 1),
+_STREAM_COL_SPEC: list[tuple[str, str, int, bool]] = [
+    ("Stream",                 "Stream",      55, False),
+    ("Components",             "Comp.",       58, False),
+    ("Phase",                  "Ph.",         45, False),
+    ("Flow (kg/h)",            "Flow\nkg/h", 105, True),
+    ("Pressure (bar)",         "P\nbar",      72, True),
+    ("Temperature (C)",        "T\n°C",       63, True),
 ]
 
 # Pre-computed col widths list for _draw_table (derived from _STREAM_COL_SPEC above).
 _TABLE_COL_WIDTHS = [w for _, _, w, _ in _STREAM_COL_SPEC]
 
 
+def _format_value(val: float) -> str:
+    """Format a numeric value with thousands separator and adaptive decimal places.
+
+    Rules (applied to abs(val)):
+      < 10   → 3 decimal places
+      < 100  → 2 decimal places
+      >= 100 → 1 decimal place
+
+    Cyclomatic complexity: 3
+    Algorithmic complexity: O(1)
+    """
+    abs_val = abs(val)
+    if abs_val < 10:
+        decimals = 3
+    elif abs_val < 100:
+        decimals = 2
+    else:
+        decimals = 1
+    return f"{val:,.{decimals}f}"
+
+
 def _prepare_streams_table(streams: list[dict]) -> list[dict]:
     """Rename column keys to short display labels and format numeric cells.
 
-    Skips columns not listed in _STREAM_COL_SPEC. Converts float values to
-    the specified decimal precision. Unknown column values are rendered as-is.
+    Skips columns not listed in _STREAM_COL_SPEC. Numeric columns are
+    formatted with _format_value (thousands separator + adaptive decimals).
 
     Cyclomatic complexity: 2
     Algorithmic complexity: O(R*C) where R is rows and C is columns
@@ -82,11 +105,11 @@ def _prepare_streams_table(streams: list[dict]) -> list[dict]:
     result: list[dict] = []
     for row in streams:
         new_row: dict[str, str] = {}
-        for src_key, label, _width, decimals in _STREAM_COL_SPEC:
+        for src_key, label, _width, is_numeric in _STREAM_COL_SPEC:
             val = row.get(src_key, "")
-            if decimals is not None and val != "":
+            if is_numeric and val != "":
                 try:
-                    val = f"{float(val):.{decimals}f}"
+                    val = _format_value(float(val))
                 except (ValueError, TypeError):
                     val = str(val)
             else:
@@ -131,6 +154,28 @@ def _draw_text_with_bg(
     draw.multiline_text(xy, text, fill="black", font=font)
 
 
+_CELL_PAD_X: int = 4  # horizontal padding inside each cell (left and right)
+
+
+def _clip_text(
+    draw: ImageDraw.ImageDraw,
+    text: str,
+    font: ImageFont.ImageFont,
+    max_px: int,
+) -> str:
+    """Return text truncated with '…' so it fits within max_px pixels.
+
+    Cyclomatic complexity: 3
+    Algorithmic complexity: O(L) where L is the length of text
+    """
+    if draw.textlength(text, font=font) <= max_px:
+        return text
+    ellipsis = "…"
+    while text and draw.textlength(text + ellipsis, font=font) > max_px:
+        text = text[:-1]
+    return text + ellipsis
+
+
 def _draw_table(
     draw: ImageDraw.ImageDraw,
     top_left: tuple[int, int],
@@ -139,7 +184,7 @@ def _draw_table(
     row_height: int,
     font: ImageFont.ImageFont,
 ) -> None:
-    """Draw a simple bordered table at top_left with the given data.
+    """Draw a bordered table with fixed column widths; text is clipped to fit.
 
     Cyclomatic complexity: 3
     Algorithmic complexity: O(R*C) where R, C are rows and columns
@@ -147,22 +192,24 @@ def _draw_table(
     if not table_data:
         return
     columns = list(table_data[0].keys())
+    max_text_widths = [w - 2 * _CELL_PAD_X for w in col_widths]
 
     x0, y0 = top_left
-    # Header row
+    # Header row — labels may contain "\n" for two-line headers
     x = x0
     for col, w in zip(columns, col_widths):
         draw.rectangle([x, y0, x + w, y0 + row_height], outline="black", fill="lightgrey")
-        draw.text((x + 4, y0 + 4), col, fill="black", font=font)
+        draw.multiline_text((x + _CELL_PAD_X, y0 + 2), col, fill="black", font=font)
         x += w
 
-    # Data rows
+    # Data rows — clip single-line text to column width
     for r, row in enumerate(table_data, start=1):
         y = y0 + r * row_height
         x = x0
-        for col, w in zip(columns, col_widths):
+        for col, w, max_w in zip(columns, col_widths, max_text_widths):
             draw.rectangle([x, y, x + w, y + row_height], outline="black", fill="white")
-            draw.text((x + 4, y + 8), str(row.get(col, "")), fill="black", font=font)
+            cell_text = _clip_text(draw, str(row.get(col, "")), font, max_w)
+            draw.text((x + _CELL_PAD_X, y + 8), cell_text, fill="black", font=font)
             x += w
 
 

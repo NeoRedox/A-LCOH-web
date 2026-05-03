@@ -15,15 +15,15 @@
 {% endblock %}
 
 {% block content %}
-<div class="d-flex gap-4 align-items-start">
+<div class="d-flex flex-column flex-lg-row gap-4 align-items-stretch align-items-lg-start">
 
     {# ── Step Sidebar ──────────────────────────────────────── #}
-    <div class="flex-shrink-0" style="width:220px;">
+    <div class="cc-step-sidebar flex-shrink-0">
         <div class="card">
-            <div class="card-header" style="font-size:0.95rem; padding:16px 20px;">
-                <i class="bi bi-list-check me-2" style="color:var(--cc-primary);"></i>Steps
+            <div class="card-header cc-card-header-compact">
+                <i class="bi bi-list-check me-2 text-primary"></i>Steps
             </div>
-            <div class="card-body" style="padding:12px 8px;">
+            <div class="card-body cc-card-body-compact">
                 {{ render_stepper(steps, step_number, scenario.id) }}
             </div>
         </div>

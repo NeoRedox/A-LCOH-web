@@ -2,11 +2,23 @@
 {# charts imported via step_results_full.html #}
 
 {% block step_content %}
-<div class="card">
+<div class="card card-principal">
     <div class="card-header d-flex justify-content-between align-items-center gap-2">
         <h4 class="mb-0">Step 3: Plant Design</h4>
         <div class="d-flex align-items-center gap-2 flex-wrap" id="run-controls">
-            {% if step.status not in ('locked', 'disabled') or editing %}
+            {% if editing %}
+            <a href="/scenarios/{{ scenario_id }}/steps/{{ step_number }}"
+               class="btn btn-sm btn-outline-secondary">Cancel</a>
+            {% elif scenario.session_id %}
+            <a href="/sessions/{{ scenario.session_id }}" class="btn btn-sm btn-outline-secondary">Cancel</a>
+            {% else %}
+            <a href="/" class="btn btn-sm btn-outline-secondary">Cancel</a>
+            {% endif %}
+            {% if step.status == 'running' %}
+            <button type="button" class="btn btn-sm btn-primary" id="btn-run-step" disabled>
+                <span class="spinner-border spinner-border-sm me-1" role="status"></span>Processing…
+            </button>
+            {% elif step.status not in ('locked', 'disabled') or editing %}
             <button type="button" class="btn btn-sm btn-outline-secondary" id="btn-save-draft"
                     hx-post="/scenarios/{{ scenario.id }}/steps/{{ step_number }}/draft"
                     hx-include="#step-form"
@@ -31,16 +43,6 @@
                 <i class="bi bi-pencil-square me-1"></i>Edit
             </a>
             {% endif %}
-            {% if editing %}
-            <a href="/scenarios/{{ scenario_id }}/steps/{{ step_number }}"
-               class="btn btn-sm btn-link text-secondary p-0">Cancel</a>
-            {% else %}
-            {% if scenario.session_id %}
-            <a href="/sessions/{{ scenario.session_id }}" class="btn btn-sm btn-link text-secondary p-0">Cancel</a>
-            {% else %}
-            <a href="/" class="btn btn-sm btn-link text-secondary p-0">Cancel</a>
-            {% endif %}
-            {% endif %}
         </div>
     </div>
     <div class="card-body">
@@ -62,6 +64,11 @@
                            step="any" min="1" required
                            {% if step.status == 'locked' and not editing %}disabled{% endif %}>
                     <div class="form-text">≥ 1 cm²</div>
+                    {% if baseline_suggestions and baseline_suggestions.get('electrode_area_cm2') is not none %}
+                    <div class="form-text text-info">
+                        <i class="bi bi-info-circle me-1"></i>System suggested value: {{ baseline_suggestions.get('electrode_area_cm2') }}
+                    </div>
+                    {% endif %}
                     <div class="invalid-feedback">Enter the electrode area (> 0 cm²).</div>
                 </div>
                 <div class="col-md-6 mb-3">
@@ -73,6 +80,11 @@
                            step="1" min="1" required
                            {% if step.status == 'locked' and not editing %}disabled{% endif %}>
                     <div class="form-text">≥ 1</div>
+                    {% if baseline_suggestions and baseline_suggestions.get('n_cells_per_stack') is not none %}
+                    <div class="form-text text-info">
+                        <i class="bi bi-info-circle me-1"></i>System suggested value: {{ baseline_suggestions.get('n_cells_per_stack') }}
+                    </div>
+                    {% endif %}
                     <div class="invalid-feedback">Enter the number of cells per stack (≥ 1).</div>
                 </div>
             </div>
@@ -87,6 +99,11 @@
                            step="1" min="1" required
                            {% if step.status == 'locked' and not editing %}disabled{% endif %}>
                     <div class="form-text">≥ 1</div>
+                    {% if baseline_suggestions and baseline_suggestions.get('n_stacks_per_train') is not none %}
+                    <div class="form-text text-info">
+                        <i class="bi bi-info-circle me-1"></i>System suggested value: {{ baseline_suggestions.get('n_stacks_per_train') }}
+                    </div>
+                    {% endif %}
                     <div class="invalid-feedback">Enter stacks per train (≥ 1).</div>
                 </div>
                 <div class="col-md-4 mb-3">
@@ -98,6 +115,11 @@
                            step="1" min="1" required
                            {% if step.status == 'locked' and not editing %}disabled{% endif %}>
                     <div class="form-text">≥ 1</div>
+                    {% if baseline_suggestions and baseline_suggestions.get('n_trains') is not none %}
+                    <div class="form-text text-info">
+                        <i class="bi bi-info-circle me-1"></i>System suggested value: {{ baseline_suggestions.get('n_trains') }}
+                    </div>
+                    {% endif %}
                     <div class="invalid-feedback">Enter number of trains (≥ 1).</div>
                 </div>
                 <div class="col-md-4 mb-3">
@@ -109,6 +131,11 @@
                            step="any" min="1" required
                            {% if step.status == 'locked' and not editing %}disabled{% endif %}>
                     <div class="form-text">≥ 1 bar</div>
+                    {% if baseline_suggestions and baseline_suggestions.get('plant_pressure_target_bar') is not none %}
+                    <div class="form-text text-info">
+                        <i class="bi bi-info-circle me-1"></i>System suggested value: {{ baseline_suggestions.get('plant_pressure_target_bar') }}
+                    </div>
+                    {% endif %}
                     <div class="invalid-feedback">Enter plant pressure target (≥ 1 bar).</div>
                 </div>
             </div>
@@ -116,7 +143,11 @@
             {% include "components/run_controls.html" %}
         </form>
         <div id="step-results" class="step-results mt-3">
-            {% include "components/step_results_full.html" %}
+            {% if step.status == 'running' %}
+                {% include "components/step_running_partial.html" %}
+            {% else %}
+                {% include "components/step_results_full.html" %}
+            {% endif %}
         </div>
         {% else %}
         <div class="alert alert-secondary">

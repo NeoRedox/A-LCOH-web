@@ -228,9 +228,10 @@
      - No selection  → annual average day (group by hour-of-day over all 365 days)
      - Month selected → monthly average day
      - Day 1–365     → that specific day (overrides month for display) #}
-{% macro power_profile_stacked_chart(output_summary, chart_id="powerProfileStackedChart") %}
+{% macro power_profile_stacked_chart(output_summary, chart_id="powerProfileStackedChart", inner_only=False) %}
 {% if output_summary and output_summary.get('chart_pp_hours') %}
 {% set has_all = output_summary.get('chart_all_pp_stack_energy') %}
+{% if not inner_only %}
 <div class="card mt-3 chart-card">
     <div class="card-header d-flex justify-content-between align-items-center">
         <span>Electrolyzer Power Profile (kW)</span>
@@ -255,6 +256,9 @@
         <canvas id="{{ chart_id }}" height="300"></canvas>
     </div>
 </div>
+{% else %}
+        <canvas id="{{ chart_id }}" height="300"></canvas>
+{% endif %}
 <script>
     (function () {
         var nStacks = {{ output_summary.get('chart_pp_n_stacks', 1) }};
@@ -369,7 +373,7 @@
                             backgroundColor: CALICAT_THEME.colors.c1,
                             borderWidth: 0, stack: 'power', order: 3 });
         }
-        datasets.push({ label: 'BOP Power', data: initBop,
+        datasets.push({ label: 'Balance of Plant (BOP)', data: initBop,
                         backgroundColor: CALICAT_THEME.colors.c4,
                         borderWidth: 0, stack: 'power', order: 3 });
         if (hasPowerIn) {
@@ -389,8 +393,42 @@
                 responsive: true,
                 maintainAspectRatio: false,
                 plugins: {
-                    legend: { display: nStacks < 10, position: 'top',
-                              labels: { font: { size: CALICAT_THEME.font.size } } }
+                    legend: {
+                        display: true,
+                        position: 'top',
+                        labels: {
+                            font: { size: CALICAT_THEME.font.size },
+                            /* Collapse the per-stack datasets into a single
+                             * synthetic legend item, leaving the rest (BOP,
+                             * power curve, H₂) with their default items.
+                             *
+                             * NOTE: Chart.js v4's default generateLabels orders
+                             * items by each dataset's `order` property
+                             * (_getSortedDatasetMetas), not by insertion index.
+                             * That means the per-stack datasets are not in the
+                             * first nStacks positions of `orig` — we have to
+                             * filter by datasetIndex, which still reflects the
+                             * original index in chart.data.datasets. */
+                            generateLabels: function (chart) {
+                                var orig = Chart.defaults.plugins.legend.labels.generateLabels(chart);
+                                var groupItem = {
+                                    text: 'Power for Stack',
+                                    fillStyle: CALICAT_THEME.colors.c1,
+                                    strokeStyle: CALICAT_THEME.colors.c1,
+                                    lineWidth: 0,
+                                    hidden: false,
+                                    datasetIndex: -1
+                                };
+                                var nonStackItems = orig.filter(function (item) {
+                                    return item.datasetIndex >= nStacks;
+                                });
+                                return [groupItem].concat(nonStackItems);
+                            }
+                        },
+                        /* Disable the click-to-hide legend behaviour on this
+                         * chart — the legend is purely informational. */
+                        onClick: function () {}
+                    }
                 },
                 scales: {
                     x: { title: { display: true, text: 'Hour of the day (h)' },
@@ -523,14 +561,14 @@
                 datasets: [{
                     label: 'H\u2082 in O\u2082 without recombination (%)',
                     data: h2Pct,
-                    borderColor: CALICAT_THEME.colors.c1,
+                    borderColor: CALICAT_THEME.palette[0],
                     fill: false,
                     pointRadius: 0,
                     yAxisID: 'y'
                 }, {
                     label: 'H\u2082 in O\u2082 with recombination (%)',
                     data: h2Grc,
-                    borderColor: CALICAT_THEME.colors.c2,
+                    borderColor: CALICAT_THEME.palette[1],
                     fill: false,
                     pointRadius: 0,
                     yAxisID: 'y'
@@ -1153,15 +1191,17 @@
 <script>
     (function () {
         var data = {{ output_summary | tojson }};
+        var bopRef = data.BOP_cost_reference || {};
         var items = [
             { label: 'MEA Upfront', value: (data.MEA_upfront_costs || {}).MEA_upfront_cost_in_plant || 0 },
             { label: 'MEA Replacement', value: (data.MEA_replacement_costs || {}).MEA_replacement_cost || 0 },
-            { label: 'BOP', value: (data.BOP_cost_reference || {}).Plant_system_cost || 0 },
+            { label: 'BOP', value: bopRef.bopcost_USD || 0 },
+            { label: 'Balance of Stack', value: bopRef.balance_of_stacks_USD || 0 },
             { label: 'Total Installed', value: (data.Plant_installed_cost || {}).Electrolyzer_total_capex || 0 }
         ];
         var labels = items.map(function (i) { return i.label; });
         var values = items.map(function (i) { return i.value; });
-        var colors = [CALICAT_THEME.colors.c1, CALICAT_THEME.colors.c2, CALICAT_THEME.colors.c3, CALICAT_THEME.colors.c4];
+        var colors = [CALICAT_THEME.colors.c1, CALICAT_THEME.colors.c2, CALICAT_THEME.colors.c3, CALICAT_THEME.colors.c4, CALICAT_THEME.colors.c5 || CALICAT_THEME.colors.c1];
         new Chart(document.getElementById('{{ chart_id }}'), {
             type: 'bar',
             data: {

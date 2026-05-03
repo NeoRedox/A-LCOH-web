@@ -45,6 +45,8 @@
     'Complete_stack_cost_USD': ('Complete Stack Cost', '$USD'),
     'Complete_stack_cost_per_kW_USD': ('Stack Cost per kW', '$USD/kW'),
     'O_and_M_cost_per_year_USD': ('O&M Cost per Year', '$USD/year'),
+    'bol_yearly_cost_usd': ('BOL Yearly Electricity Cost', '$USD/year'),
+    'bol_yearly_energy_kwh': ('BOL Yearly Energy Consumption', 'kWh/year'),
 } %}
 
 {% if step.error_message %}
@@ -53,89 +55,110 @@
 </div>
 {% endif %}
 {% if step.output_summary %}
-<div class="card mt-3">
-    <div class="card-header">{% if step_number == 4 %}Preset Calculations{% else %}Results{% endif %}</div>
-    <div class="card-body">
-        {% if step_number == 4 %}
-        {# --- Step 4 CAPEX: two reference-notebook tables --- #}
-        {% set s4 = step.output_summary %}
+{% if step_number == 4 %}
+{# --- Step 4 CAPEX: two reference-notebook tables, each in its own flush card --- #}
+{% set s4 = step.output_summary %}
 
-        {# Table 1: Installed CAPEX #}
-        <p class="mb-1 fw-semibold small text-muted">Installed CAPEX</p>
-        <div class="table-responsive mb-3">
-        <table class="table table-sm table-bordered mb-0">
+{# Table 1: Installed CAPEX #}
+<div class="card mt-3">
+    <div class="card-header">Installed CAPEX</div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+        <table class="table table-hover mb-0 cc-step-table">
             <thead class="table-light">
                 <tr>
-                    <th></th>
+                    <th class="ps-4"></th>
                     <th class="text-end">Costs per plant capacity ($USD/kW)</th>
-                    <th class="text-end">Costs ($USD)</th>
+                    <th class="text-end pe-4">Costs ($USD)</th>
                 </tr>
             </thead>
             <tbody>
-                <tr class="table-light fw-semibold">
-                    <td>Project level</td>
+                <tr class="cc-step-row-total">
+                    <td class="ps-4">Project level</td>
                     <td class="text-end">{{ "{:,.0f}".format(s4.get('Installed_CAPEX_per_kW_USD', 0)) }}</td>
-                    <td class="text-end">{{ "{:,.0f}".format(s4.get('Electrolyzer_total_CAPEX_USD', 0)) }}</td>
+                    <td class="text-end pe-4">{{ "{:,.0f}".format(s4.get('Electrolyzer_total_CAPEX_USD', 0)) }}</td>
                 </tr>
+                {% if s4.get('Extra_cost_USD', 0) > 0 %}
+                <tr>
+                    <td class="ps-4">Extra costs</td>
+                    <td class="text-end">{{ "{:,.1f}".format(s4.get('Extra_cost_per_kW_USD', 0)) }}</td>
+                    <td class="text-end pe-4">{{ "{:,.0f}".format(s4.get('Extra_cost_USD', 0)) }}</td>
+                </tr>
+                {% endif %}
             </tbody>
         </table>
         </div>
+    </div>
+</div>
 
-        {# Table 2: MEA & catalyst breakdown #}
-        <p class="mb-1 fw-semibold small text-muted">MEA Materials & Catalyst</p>
+{# Table 2: MEA & catalyst breakdown #}
+<div class="card mt-3">
+    <div class="card-header">MEA Materials &amp; Catalyst</div>
+    <div class="card-body p-0">
         <div class="table-responsive">
-        <table class="table table-sm table-bordered mb-0">
+        <table class="table table-hover mb-0 cc-step-table">
             <thead class="table-light">
                 <tr>
-                    <th></th>
+                    <th class="ps-4"></th>
                     <th class="text-end">Up front cost of MEA materials ($USD)</th>
                     <th class="text-end">Stack replacement costs ($USD)</th>
-                    <th class="text-end">Amount of anode catalyst (g)</th>
+                    <th class="text-end pe-4">Amount of anode catalyst (g)</th>
                 </tr>
             </thead>
             <tbody>
                 <tr>
-                    <td>Per cm²</td>
+                    <td class="ps-4">Per cm²</td>
                     <td class="text-end">{{ "{:,.4f}".format(s4.get('MEA_upfront_per_cm2', 0)) }}</td>
                     <td class="text-end">{{ "{:,.4f}".format(s4.get('MEA_replacement_per_cm2', 0)) }}</td>
-                    <td class="text-end">{{ "{:,.4f}".format(s4.get('catalyst_per_cm2_g', 0)) }}</td>
+                    <td class="text-end pe-4">{{ "{:,.4f}".format(s4.get('catalyst_per_cm2_g', 0)) }}</td>
                 </tr>
                 <tr>
-                    <td>Per kW</td>
+                    <td class="ps-4">Per kW</td>
                     <td class="text-end">{{ "{:,.2f}".format(s4.get('MEA_upfront_per_kW', 0)) }}</td>
                     <td class="text-end">{{ "{:,.2f}".format(s4.get('MEA_replacement_per_kW', 0)) }}</td>
-                    <td class="text-end">{{ "{:,.4f}".format(s4.get('catalyst_per_kW_g', 0)) }}</td>
+                    <td class="text-end pe-4">{{ "{:,.4f}".format(s4.get('catalyst_per_kW_g', 0)) }}</td>
                 </tr>
                 <tr>
-                    <td>Per Stack</td>
+                    <td class="ps-4">Per Stack</td>
                     <td class="text-end">{{ "{:,.0f}".format(s4.get('MEA_upfront_per_stack', 0)) }}</td>
                     <td class="text-end">{{ "{:,.0f}".format(s4.get('MEA_replacement_per_stack', 0)) }}</td>
-                    <td class="text-end">{{ "{:,.2f}".format(s4.get('catalyst_per_stack_g', 0)) }}</td>
+                    <td class="text-end pe-4">{{ "{:,.2f}".format(s4.get('catalyst_per_stack_g', 0)) }}</td>
                 </tr>
-                <tr class="table-light fw-semibold">
-                    <td>Plant level</td>
+                <tr class="cc-step-row-total">
+                    <td class="ps-4">Plant level</td>
                     <td class="text-end">{{ "{:,.0f}".format(s4.get('MEA_upfront_plant', 0)) }}</td>
                     <td class="text-end">{{ "{:,.0f}".format(s4.get('MEA_replacement_plant', 0)) }}</td>
-                    <td class="text-end">{{ "{:,.2f}".format(s4.get('catalyst_total_g', 0)) }}</td>
+                    <td class="text-end pe-4">{{ "{:,.2f}".format(s4.get('catalyst_total_g', 0)) }}</td>
                 </tr>
             </tbody>
         </table>
         </div>
-        {% else %}
-        {# --- Generic steps: vertical Parameter | Value (Unit) --- #}
-        <table class="table table-sm table-striped mb-0">
-            <thead><tr><th>Parameter</th><th>Value</th></tr></thead>
+    </div>
+</div>
+{% else %}
+{# --- Generic steps: Parameter | Value (Unit), single flush card --- #}
+<div class="card mt-3">
+    <div class="card-header">Results</div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+        <table class="table table-hover mb-0 cc-step-table">
+            <thead class="table-light">
+                <tr>
+                    <th class="ps-4">Parameter</th>
+                    <th class="pe-4 text-end">Value</th>
+                </tr>
+            </thead>
             <tbody>
                 {% for key, value in step.output_summary.items() %}
                 {% if value is not mapping and value is not none
                    and not key.startswith('chart_')
                    and not key.startswith('table_')
-                   and key not in ('accumulated_data', 'membrane', 'catalyst', 'electrolysis_cell', 'contributions')
+                   and key not in ('accumulated_data', 'membrane', 'catalyst', 'electrolysis_cell', 'contributions', 'membrane_temperature_K')
                    and (value is string or value is number or value is boolean) %}
                 {% set meta = UNITS.get(key) %}
                 <tr>
                     <td>{{ meta[0] if meta else key | replace('_', ' ') | title }}</td>
-                    <td>
+                    <td class="text-end pe-4">
                         {% if value is number %}
                             {% if value|abs >= 1000 %}
                                 {{ "{:,.0f}".format(value) }}
@@ -160,15 +183,19 @@
                 {% for cat, val in step.output_summary.contributions.items() %}
                 <tr>
                     <td>{{ cat | replace('_', ' ') | title | replace('Lcoh Contribution', '') | replace('Oandm', 'O&M') | replace('Stackreposition', 'Stack Replacement') }} LCOH</td>
-                    <td>{{ "{:,.2f}".format(val) }} <span class="text-muted ms-1">($USD/kg)</span></td>
+                    <td class="text-end pe-4">
+                        {% if val is not none %}{{ "{:,.2f}".format(val) }}{% else %}N/A{% endif %}
+                        <span class="text-muted ms-1">($USD/kg)</span>
+                    </td>
                 </tr>
                 {% endfor %}
                 {% endif %}
             </tbody>
         </table>
-        {% endif %}
+        </div>
     </div>
 </div>
+{% endif %}
 {% if step.status == 'ready_to_commit' %}
     {% if step.committed_at %}
     {# Re-commit: show modal trigger + modal together so HTMX delivers both #}

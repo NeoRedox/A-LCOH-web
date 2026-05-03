@@ -152,6 +152,11 @@ class Settings:
             os.environ.get("LCOH_WARN_CASES_THRESHOLD", "500")
         )
     )
+    opt_timeout_created_s: int = field(
+        default_factory=lambda: int(
+            os.environ.get("LCOH_OPT_TIMEOUT_CREATED", "120")
+        )
+    )
     opt_timeout_validating_s: int = field(
         default_factory=lambda: int(
             os.environ.get("LCOH_OPT_TIMEOUT_VALIDATING", "30")

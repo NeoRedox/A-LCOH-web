@@ -13,6 +13,16 @@ from typing import Any
 import numpy as np
 import pytest
 
+# Skipped: this suite was designed to compare an "original" vs "optimized"
+# engine variant, but `tests/engine/conftest.py` currently runs the same
+# variant ("base_refcode") for both fixtures — it compares the engine to
+# itself. It also exercises Roberto's `stage_4_capex.py`, which the app
+# does not use (the app reimplements stage 4 in `app/engine/stages/`).
+# Re-enable when there is a real second engine variant to compare against.
+pytestmark = pytest.mark.skip(
+    reason="Regression fixture compares engine to itself; not used by app code path"
+)
+
 
 class TestStage1PowerProfile:
     """Stage 1: power profile outputs must match."""

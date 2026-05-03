@@ -668,7 +668,8 @@ Plant level
 - The replacement cost of every stack is: \VAR{format_number(mea_repl.get('MEA_replacement_cost_per_stack', 'N/A'))}~(\$USD) \\
 - The complete cost of the stack with no recycled catalyst is: \VAR{format_number(stack_ref.get('complete_stack_cost', 'N/A'))}~(\$USD) \\
 - The complete stack cost per kW is: \VAR{format_number(stack_ref.get('complete_stack_cost_per_kW', 'N/A'))}~(\$USD/kW) \\
-- This is the estimated BOP cost: \VAR{format_number(bop_ref.get('Plant_system_cost', 'N/A'))}~(\$USD) \\
+- This is the estimated BOP cost: \VAR{format_number(bop_ref.get('bopcost_USD', 'N/A'))}~(\$USD) \\
+- This is the balance of stacks cost: \VAR{format_number(bop_ref.get('balance_of_stacks_USD', 'N/A'))}~(\$USD) \\
 - This is the electrolyzer installed CAPEX per kW: \VAR{format_number(installed.get('Installed_Electrolyzer_CAPEX_cost_kW', 'N/A'))}~(\$USD/kW) \\
 - This is the total CAPEX of the project: \VAR{format_number(installed.get('Electrolyzer_total_capex', 'N/A'))}~(\$USD)
 \end{codeblock}

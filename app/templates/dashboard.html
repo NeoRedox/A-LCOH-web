@@ -8,10 +8,16 @@
 {% endblock %}
 
 {% block content %}
+{% if request.query_params.get('deleted') == 'session' %}
+<div class="alert alert-success d-flex align-items-center gap-2 mb-4">
+    <i class="bi bi-check-circle-fill flex-shrink-0"></i>
+    <span>Session deleted successfully.</span>
+</div>
+{% endif %}
 {# ── Welcome + Create Session ───────────────────────────────── #}
 <div class="card card-feature mb-4">
     <div class="card-body d-flex align-items-center gap-4 flex-wrap">
-        <div class="cc-welcome flex-shrink-0" style="min-width:200px; max-width:240px;">
+        <div class="cc-welcome flex-shrink-0" style="min-width:300px; max-width:380px;">
             <h2>Welcome</h2>
             <p>Model your green hydrogen plant design<br>and find out its profitability</p>
         </div>
@@ -19,7 +25,7 @@
         <form method="post" action="/sessions" class="d-flex align-items-center gap-3 flex-wrap flex-grow-1">
             <div class="flex-grow-1" style="min-width:200px;">
                 <label for="name" class="form-label">
-                    Session name <span style="color:var(--cc-danger)">*</span>
+                    Session name <span class="cc-required">*</span>
                 </label>
                 <input type="text" class="form-control" id="name" name="name"
                        placeholder="Short and identifiable name" required>
@@ -32,8 +38,7 @@
                 <div class="form-text">Maximum 100 characters</div>
             </div>
             <div class="flex-shrink-0">
-                <button type="submit" class="btn btn-primary"
-                        style="white-space:nowrap; padding:10px 28px; font-size:1rem;">
+                <button type="submit" class="btn btn-primary btn-cta">
                     Create session
                 </button>
             </div>
@@ -43,7 +48,7 @@
 
 {# ── Sessions Grid ──────────────────────────────────────────── #}
 <div class="d-flex justify-content-end align-items-center mb-3">
-    <span style="font-size:1rem; color:var(--cc-secondary);">
+    <span class="cc-meta-text">
         <strong>{{ sessions | length }}</strong> session{{ 's' if sessions | length != 1 else '' }} created
     </span>
 </div>
@@ -63,7 +68,7 @@
             </div>
             <div class="d-flex gap-1 align-items-center">
                 <button type="button"
-                        class="btn btn-outline-danger btn-sm"
+                        class="cc-icon-delete"
                         hx-get="/sessions/{{ session.id }}/delete-confirm"
                         hx-target="#delete-modal-content"
                         hx-swap="innerHTML"
@@ -83,8 +88,8 @@
 {% else %}
 <div class="cc-empty">
     <i class="bi bi-file-earmark-text"></i>
-    <h5 style="font-family:var(--cc-font-heading); color:var(--cc-secondary);">No sessions yet</h5>
-    <p style="font-size:0.95rem;">Create a session to start building and comparing green hydrogen plant scenarios.</p>
+    <h5 class="cc-empty-title">No sessions yet</h5>
+    <p class="cc-empty-msg">Create a session to start building and comparing green hydrogen plant scenarios.</p>
 </div>
 {% endif %}
 

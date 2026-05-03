@@ -1,11 +1,23 @@
 {% extends "wizard/layout.html" %}
 
 {% block step_content %}
-<div class="card card-frame">
+<div class="card card-frame card-principal">
     <div class="card-header d-flex justify-content-between align-items-center gap-2">
         <h4 class="mb-0">Step 4: CAPEX</h4>
         <div class="d-flex align-items-center gap-2 flex-wrap" id="run-controls">
-            {% if step.status not in ('locked', 'disabled') or editing %}
+            {% if editing %}
+            <a href="/scenarios/{{ scenario_id }}/steps/{{ step_number }}"
+               class="btn btn-sm btn-outline-secondary">Cancel</a>
+            {% elif scenario.session_id %}
+            <a href="/sessions/{{ scenario.session_id }}" class="btn btn-sm btn-outline-secondary">Cancel</a>
+            {% else %}
+            <a href="/" class="btn btn-sm btn-outline-secondary">Cancel</a>
+            {% endif %}
+            {% if step.status == 'running' %}
+            <button type="button" class="btn btn-sm btn-primary" id="btn-run-step" disabled>
+                <span class="spinner-border spinner-border-sm me-1" role="status"></span>Processing…
+            </button>
+            {% elif step.status not in ('locked', 'disabled') or editing %}
             <button type="button" class="btn btn-sm btn-outline-secondary" id="btn-save-draft"
                     hx-post="/scenarios/{{ scenario.id }}/steps/{{ step_number }}/draft"
                     hx-include="#step-form"
@@ -30,16 +42,6 @@
                 <i class="bi bi-pencil-square me-1"></i>Edit
             </a>
             {% endif %}
-            {% if editing %}
-            <a href="/scenarios/{{ scenario_id }}/steps/{{ step_number }}"
-               class="btn btn-sm btn-link text-secondary p-0">Cancel</a>
-            {% else %}
-            {% if scenario.session_id %}
-            <a href="/sessions/{{ scenario.session_id }}" class="btn btn-sm btn-link text-secondary p-0">Cancel</a>
-            {% else %}
-            <a href="/" class="btn btn-sm btn-link text-secondary p-0">Cancel</a>
-            {% endif %}
-            {% endif %}
         </div>
     </div>
     <div class="card-body">
@@ -51,14 +53,18 @@
 
         {% if step.status != 'disabled' %}
         <div class="alert alert-info">
-            <i class="bi bi-info-circle"></i> CAPEX is calculated from the database model. Run the step, then optionally adjust the three key cost drivers below to explore sensitivities.
+            <i class="bi bi-info-circle"></i> Run the step to calculate CAPEX preset values, and optionally modify them to explore sensitivities.
         </div>
 
         <form id="step-form">
             {% include "components/run_controls.html" %}
         </form>
         <div id="step-results" class="step-results mt-3">
-            {% include "components/step_results_full.html" %}
+            {% if step.status == 'running' %}
+                {% include "components/step_running_partial.html" %}
+            {% else %}
+                {% include "components/step_results_full.html" %}
+            {% endif %}
         </div>
         {% else %}
         <div class="alert alert-secondary">

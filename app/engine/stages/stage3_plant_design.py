@@ -2,14 +2,56 @@
 
 Reference: base_refcode_doNotModify/modules/stage_3_plant_design.py
 
-Cyclomatic complexity: run = 2
-Algorithmic complexity: O(H) where H is operation hours (24)
+Cyclomatic complexity: run = 3
+Algorithmic complexity: O(H) where H is operation hours (24 simulated)
 """
 from __future__ import annotations
 
 from typing import Any
 
 from app.engine.stages._engine_imports import setup_engine_path
+
+
+_HOURS_PER_DAY: int = 24
+_HOURS_PER_YEAR: int = 24 * 365
+
+
+def _build_representative_day(
+    operation_data_list: list[tuple],
+    representative_length_h: int,
+) -> list[tuple]:
+    """Build the 24-tuple sequence simulated for BOL daily KPIs.
+
+    For daily profiles (24 entries) the input is returned unchanged.
+    For yearly profiles (8760 entries) we group entries by hour-of-day and
+    take the mean of Power input (kW) and Price of electricity ($USD/kWh)
+    across all 365 days. This mirrors reference modules/stage_3_plant_design.py:56-86
+    and prevents the BOL day from being unrepresentatively skewed by January 1.
+
+    Tuple layout: (Operation time h, Time of the day h, month, Power kW, Price $/kWh).
+
+    Cyclomatic complexity: 2
+    Algorithmic complexity: O(H) where H is len(operation_data_list)
+    """
+    if representative_length_h != _HOURS_PER_YEAR:
+        return list(operation_data_list)
+
+    import numpy as np
+
+    arr = np.array(operation_data_list, dtype=object)
+    # Reshape: (365 days, 24 hours, 5 fields)
+    by_hour = arr.reshape(365, _HOURS_PER_DAY, -1)
+
+    averaged_day: list[tuple] = []
+    for hour in range(_HOURS_PER_DAY):
+        # Each day's row at this hour-of-day
+        day_rows = by_hour[:, hour, :]
+        mean_power = float(np.mean([float(r[3]) for r in day_rows]))
+        mean_price = float(np.mean([float(r[4]) for r in day_rows]))
+        # Operation time and Time of the day collapse to the hour itself;
+        # month is set to -1 to flag this as an averaged day (matches reference).
+        averaged_day.append((float(hour), float(hour), -1, mean_power, mean_price))
+    return averaged_day
 
 
 def run(
@@ -19,8 +61,8 @@ def run(
 ) -> dict[str, Any]:
     """Execute stage 3: construct plant and run 24h BOL simulation.
 
-    Cyclomatic complexity: 2
-    Algorithmic complexity: O(H) where H is number of operation hours
+    Cyclomatic complexity: 3
+    Algorithmic complexity: O(H) where H is operation hours
 
     Parameters
     ----------
@@ -54,11 +96,15 @@ def run(
         inputs["plant_pressure_target_bar"],
     )
 
-    # Run 24-hour BOL simulation
-    operation_data_list = stage_1_results["operation_data"]
-    for operation_time in range(24):
+    # Run 24-hour BOL simulation. For yearly profiles, simulate the
+    # year-averaged representative day rather than January 1 only.
+    representative_day = _build_representative_day(
+        stage_1_results["operation_data"],
+        int(stage_1_results["representative_length_h"]),
+    )
+    for operation_time in range(_HOURS_PER_DAY):
         plant_operation_obj.hourly_operation_method(
-            operation_time, operation_data_list[operation_time]
+            operation_time, representative_day[operation_time]
         )
 
     bol_list_of_dict = plant_operation_obj.operation_simulation_log

@@ -14,7 +14,10 @@ FROM python:3.12-slim AS builder
 
 WORKDIR /app
 
-# Build deps + LaTeX (necesario para tests de PDF generation).
+# Build deps + LaTeX (necesario para tests de PDF generation) + libs Playwright.
+# Las libs Playwright (libnss3, libnspr4, etc.) se instalan a mano porque el OS
+# (debian:slim) NO está en la lista oficial de Playwright; `playwright install
+# --with-deps` no las instala automáticamente en este caso.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
        gcc \
@@ -22,6 +25,10 @@ RUN apt-get update \
        texlive-latex-recommended \
        texlive-latex-extra \
        texlive-fonts-recommended \
+       libnss3 libnspr4 libdbus-1-3 \
+       libatk1.0-0 libatk-bridge2.0-0 libatspi2.0-0 \
+       libxcomposite1 libxdamage1 libxfixes3 libxrandr2 \
+       libgbm1 libdrm2 libxkbcommon0 libasound2 libcups2 libpango-1.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
 # Sin --user: deja binarios (pytest, playwright, bandit) en /usr/local/bin (en PATH).

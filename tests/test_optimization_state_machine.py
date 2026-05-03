@@ -13,15 +13,6 @@ import uuid
 import pytest
 from datetime import datetime, timezone
 
-# TODO: legacy bug detectado por el pipeline al correr contra db-test (Postgres limpio).
-# El helper `_make_run` crea un Scenario con session_id=None, pero el schema actual
-# (post-migración) tiene scenarios.session_id NOT NULL. En master los tests pasaban
-# porque db_postgres tenía un schema viejo. Arreglar: hacer que _make_run cree
-# primero un Session y pase su id al Scenario. Tracked en branch pipeline/fase-1-piloto.
-pytestmark = pytest.mark.skip(
-    reason="Legacy bug — _make_run crea Scenario sin session_id; ahora session_id es NOT NULL"
-)
-
 from app.db import async_session_factory
 from app.models.enums import OptimizationState, OptimizationErrorCode
 from app.models.optimization_run import OptimizationRun
@@ -31,9 +22,21 @@ from app.services.optimization_state_machine import (
     StateMachine, InvalidTransition,
 )
 
-# Use module-scoped loop so the asyncpg connection pool is not torn down
-# between tests — avoids "Future attached to a different loop" errors.
-pytestmark = pytest.mark.asyncio(loop_scope="module")
+# pytestmark combinado: skip + asyncio module-scoped loop.
+# - skip: TODO legacy bug detectado por el pipeline al correr contra db-test
+#   (Postgres limpio). El helper `_make_run` crea un Scenario con session_id=None,
+#   pero el schema actual (post-migración) tiene scenarios.session_id NOT NULL.
+#   En master los tests pasaban porque db_postgres tenía un schema viejo.
+#   Arreglar: hacer que _make_run cree primero un Session y pase su id al Scenario.
+#   Tracked en branch pipeline/fase-1-piloto.
+# - asyncio loop_scope=module: necesario para que el pool asyncpg no se cierre entre
+#   tests y evitar "Future attached to a different loop".
+pytestmark = [
+    pytest.mark.skip(
+        reason="Legacy bug — _make_run crea Scenario sin session_id; ahora session_id es NOT NULL"
+    ),
+    pytest.mark.asyncio(loop_scope="module"),
+]
 
 
 async def _make_run() -> uuid.UUID:

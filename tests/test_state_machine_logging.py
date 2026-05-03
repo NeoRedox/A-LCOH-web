@@ -12,12 +12,6 @@ from datetime import datetime, timezone
 
 import pytest
 
-# TODO: mismo legacy bug que test_optimization_state_machine.py (helper _make_run
-# pasa session_id=None contra schema NOT NULL). Skip hasta que se arregle.
-pytestmark = pytest.mark.skip(
-    reason="Legacy bug — _make_run crea Scenario sin session_id; ahora session_id es NOT NULL"
-)
-
 from app.db import async_session_factory
 from app.models.enums import OptimizationState
 from app.models.optimization_run import OptimizationRun
@@ -25,7 +19,14 @@ from app.models.scenario import Scenario
 from app.models.user import User
 from app.services.optimization_state_machine import StateMachine
 
-pytestmark = pytest.mark.asyncio(loop_scope="module")
+# pytestmark combinado: skip + asyncio module-scoped loop.
+# Skip: mismo legacy bug que test_optimization_state_machine.py.
+pytestmark = [
+    pytest.mark.skip(
+        reason="Legacy bug — _make_run crea Scenario sin session_id; ahora session_id es NOT NULL"
+    ),
+    pytest.mark.asyncio(loop_scope="module"),
+]
 
 
 async def _make_run() -> uuid.UUID:

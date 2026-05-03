@@ -139,6 +139,17 @@ _MEMBRANES = [
 
 
 def upgrade() -> None:
+    # Asegurar que `is_system` existe en catalysts y membranes ANTES del INSERT.
+    # Históricamente esta columna se agregaba por fuera de alembic (manualmente
+    # en master), causando que esta migración fallara en DBs limpias (ej. db-test).
+    # IF NOT EXISTS hace el ALTER idempotente para DBs que ya la tienen.
+    op.execute(
+        "ALTER TABLE catalysts ADD COLUMN IF NOT EXISTS is_system BOOLEAN NOT NULL DEFAULT false"
+    )
+    op.execute(
+        "ALTER TABLE membranes ADD COLUMN IF NOT EXISTS is_system BOOLEAN NOT NULL DEFAULT false"
+    )
+
     op.add_column(
         "catalysts",
         sa.Column("min_tier_slug", sa.Text(), nullable=True),

@@ -46,7 +46,11 @@ logger = logging.getLogger(__name__)
 # Custom Jinja2 environment for LaTeX (avoids conflicts with LaTeX braces)
 _TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "templates" / "pdf"
 
-_latex_env = jinja2.Environment(
+_latex_env = jinja2.Environment(  # nosec B701
+    # autoescape=False es CORRECTO acá: este Environment renderea LaTeX (no HTML).
+    # El escape de HTML (<, >, &) no aplica; LaTeX tiene caracteres especiales
+    # distintos (& % $ # _ { } \ ^ ~) que se manejan en _latex_escape() abajo.
+    # Test: tests/test_pdf_service.py::test_latex_escape_function valida el escape.
     block_start_string=r"\BLOCK{",
     block_end_string="}",
     variable_start_string=r"\VAR{",

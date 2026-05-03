@@ -1,0 +1,95 @@
+# A_LCOH HML — pull desde registry local, sin build local.
+#
+# Servicios (replica del compose dev):
+#   - lcoh-web   : FastAPI, expone 9010 al host
+#   - lcoh-worker: Celery worker (procesa optimization tasks)
+#   - lcoh-beat  : Celery beat (scheduler periódico)
+#   - db         : Postgres 16 (persistente, propio de HML)
+#   - redis      : Redis 7 (persistente, propio de HML)
+#
+# Bind-mounts ABSOLUTOS al admin/ porque base_refcode (engine de Roberto) y
+# "Model Database Input" (datos de catalysts/membranes) viven ahí — no en
+# el repo de tenants. Cuando HML eventualmente se replica en otro host,
+# habrá que decidir si copiar esos paths o servirlos vía volumen Docker.
+#
+# Spec: docs/superpowers/specs/2026-05-02-pipeline-dev-hml-prod-design.md §3.2
+
+services:
+  lcoh-web:
+    image: localhost:5000/a_lcoh:${A_LCOH_TAG:-latest}
+    env_file: .env
+    ports:
+      - "127.0.0.1:9010:8000"
+    volumes:
+      - /srv/docker/admin/A_LCOH/docs/reference_code/A-LCOH-software:/app/base_refcode:ro
+      - "/srv/docker/admin/A_LCOH/Model Database Input:/app/engine_data/Model Database Input:ro"
+      - a_lcoh_hml_artifacts:/data/artifacts
+    networks:
+      - a_lcoh_hml_net
+      - staging_net
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    restart: unless-stopped
+
+  lcoh-worker:
+    image: localhost:5000/a_lcoh:${A_LCOH_TAG:-latest}
+    command: sh -c 'celery -A app.worker worker --loglevel=info --concurrency=${LCOH_WORKER_CONCURRENCY:-4}'
+    env_file: .env
+    volumes:
+      - /srv/docker/admin/A_LCOH/docs/reference_code/A-LCOH-software:/app/base_refcode:ro
+      - "/srv/docker/admin/A_LCOH/Model Database Input:/app/engine_data/Model Database Input:ro"
+      - a_lcoh_hml_artifacts:/data/artifacts
+    networks:
+      - a_lcoh_hml_net
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    restart: unless-stopped
+
+  lcoh-beat:
+    image: localhost:5000/a_lcoh:${A_LCOH_TAG:-latest}
+    command: celery -A app.worker beat --loglevel=info
+    env_file: .env
+    networks:
+      - a_lcoh_hml_net
+    depends_on:
+      - redis
+    restart: unless-stopped
+
+  db:
+    image: postgres:16-alpine
+    env_file: .env
+    volumes:
+      - a_lcoh_hml_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - a_lcoh_hml_net
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    volumes:
+      - a_lcoh_hml_redis:/data
+    networks:
+      - a_lcoh_hml_net
+    restart: unless-stopped
+
+volumes:
+  a_lcoh_hml_db:
+  a_lcoh_hml_redis:
+  a_lcoh_hml_artifacts:
+
+networks:
+  a_lcoh_hml_net:
+    name: a_lcoh_hml_net
+  staging_net:
+    external: true

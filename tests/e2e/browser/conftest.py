@@ -16,16 +16,20 @@ from playwright.async_api import async_playwright
 APP_BASE_URL = os.environ.get("LCOH_E2E_BASE_URL", "http://lcoh-web:8000")
 
 
-@pytest_asyncio.fixture(scope="session")
+@pytest_asyncio.fixture
 async def playwright_instance():
-    """# Cyclomatic complexity: 1"""
+    """function-scoped (no session) para evitar ScopeMismatch con event_loop.
+
+    # Cyclomatic complexity: 1
+    """
     async with async_playwright() as p:
         yield p
 
 
-@pytest_asyncio.fixture(scope="session")
+@pytest_asyncio.fixture
 async def browser(playwright_instance):
-    """Chromium headless single-shared per session.
+    """Chromium headless por test (function-scoped). Más lento que session pero
+    evita el ScopeMismatch de pytest-asyncio cuando event_loop es function-scoped.
 
     # Cyclomatic complexity: 1
     """

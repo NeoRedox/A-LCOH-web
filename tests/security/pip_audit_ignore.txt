@@ -1,0 +1,6 @@
+# CVEs aceptadas temporalmente. Formato: GHSA-id  # razón
+# Spec: docs/superpowers/specs/2026-05-02-pipeline-dev-hml-prod-design.md §6.1 #12
+# Cada entrada debe revisarse al actualizar deps; si la dep upstream ya fixea, eliminar de acá.
+
+GHSA-2c2j-9gv5-cj73  # starlette: CVE de DoS en parsing multipart, dep transitiva de FastAPI 0.115.* sin fix path en starlette<0.47
+GHSA-7f5h-v6xp-fcq8  # starlette: CVE en cookie handling, dep transitiva de FastAPI 0.115.* sin fix path en starlette<0.49.1

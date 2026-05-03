@@ -1,0 +1,18 @@
+# Reglas semgrep custom — A_LCOH.
+# Spec: docs/superpowers/specs/2026-05-02-pipeline-dev-hml-prod-design.md §6.1 #12
+
+rules:
+  - id: hardcoded-secret-key
+    pattern-either:
+      - pattern: secret_key = "..."
+      - pattern: SECRET_KEY = "..."
+    message: "Secret key hardcoded — usar env var (LCOH_SECRET_KEY)."
+    severity: ERROR
+    languages: [python]
+
+  - id: sql-injection-fstring
+    pattern: |
+      $CURSOR.execute(f"...")
+    message: "f-string en cursor.execute es propenso a SQL injection — usar parámetros."
+    severity: WARNING
+    languages: [python]

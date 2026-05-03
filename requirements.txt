@@ -18,6 +18,4 @@ scipy==1.14.*
 matplotlib==3.9.*
 Pillow==11.*
 pyarrow==18.*
-pytest==8.3.*
-pytest-asyncio==0.24.*
 aiosmtplib==3.0.*

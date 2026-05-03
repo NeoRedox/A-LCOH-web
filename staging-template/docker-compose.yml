@@ -14,6 +14,13 @@
 #
 # Spec: docs/superpowers/specs/2026-05-02-pipeline-dev-hml-prod-design.md §3.2
 
+# Project name explícito para evitar conflicto con el compose dev en
+# admin/A_LCOH/docker-compose.dev.yml (cuyo project es a_lcoh_dev). Aplicar
+# este cambio sobre un HML ya desplegado requiere migración del volumen db
+# (rename de a_lcoh_a_lcoh_hml_db a a_lcoh_hml_a_lcoh_hml_db) o re-bootstrap
+# de la DB. Documentado en CHANGELOG-pipeline.md.
+name: a_lcoh_hml
+
 services:
   lcoh-web:
     image: localhost:5000/a_lcoh:${A_LCOH_TAG:-latest}

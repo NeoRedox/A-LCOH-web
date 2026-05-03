@@ -1,12 +1,30 @@
+# A_LCOH — compose dev refactorizado para Fase 1 del pipeline.
+#
+# Cambios respecto al anterior:
+#   - Postgres: ya no se reutiliza db_postgres del tenant neoredox.
+#     db-dev (volumen, persistente) para uso interactivo.
+#     db-test (tmpfs, efímero) exclusivo para tests.
+#   - Redis: redis-dev (volumen) + redis-test (tmpfs), idem.
+#   - Red: a_lcoh_dev_net y a_lcoh_test_net propias. NO neoredox_net.
+#   - Servicio test-runner (profile=test) en a_lcoh_test_net + a_lcoh_dev_net,
+#     para tests unit/integration contra db-test y E2E browser contra lcoh-web.
+#   - ENVIRONMENT=dev en todos los services para satisfacer app/safety.py.
+#
+# Spec: docs/superpowers/specs/2026-05-02-pipeline-dev-hml-prod-design.md §4.1 §4.5
+# Plan Task 17.
+
 services:
   lcoh-web:
-    build: .
+    build:
+      context: .
+      target: runtime
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir /app/app
     ports:
       - "6010:8000"
     environment:
-      - LCOH_DATABASE_URL=postgresql+asyncpg://lcoh_user:lcoh_pass@db_postgres:5432/lcoh_db
-      - LCOH_REDIS_URL=redis://lcoh-redis:6379/0
+      - ENVIRONMENT=dev
+      - LCOH_DATABASE_URL=postgresql+asyncpg://lcoh:lcoh@db-dev:5432/lcoh_dev
+      - LCOH_REDIS_URL=redis://redis-dev:6379/0
       - LCOH_SECRET_KEY=dev-secret-key-change-in-prod
       - LCOH_ARTIFACTS_PATH=/data/artifacts
       - LCOH_ENGINE_BASE_PATH=/app/base_refcode
@@ -14,7 +32,7 @@ services:
       - LCOH_DEBUG=true
       - LCOH_GATEWAY_BASE_URL=http://mock-web:8000
       - LCOH_GATEWAY_WEBHOOK_SECRET=whsec_dev_secret_here
-      - LCOH_WEBHOOK_BASE_URL=http://a_lcoh-lcoh-web-1:8000
+      - LCOH_WEBHOOK_BASE_URL=http://lcoh-web:8000
       - LCOH_APP_BASE_URL=http://10.27.43.53:6010
       - LCOH_SMTP_HOST=mailpit
       - LCOH_SMTP_PORT=1025
@@ -30,23 +48,27 @@ services:
       - ./tests:/app/tests
       - ./docs/reference_code/A-LCOH-software:/app/base_refcode:ro
       - "./Model Database Input:/app/engine_data/Model Database Input:ro"
-      - neoredox_apps_lcoh_artifacts:/data/artifacts
+      - a_lcoh_dev_artifacts:/data/artifacts
     networks:
-      - neoredox_net
+      - a_lcoh_dev_net
       - shared_tools_net
     depends_on:
-      - lcoh-redis
+      db-dev:
+        condition: service_healthy
+      redis-dev:
+        condition: service_started
 
   lcoh-worker:
-    build: .
-    # LCOH_WORKER_CONCURRENCY is read twice: once here by the Celery command
-    # line (shell expansion ${LCOH_WORKER_CONCURRENCY:-8}) and once in Python
-    # via Settings.worker_concurrency. Change the env-var value in the
-    # environment block below — do not hardcode numbers in either place.
+    build:
+      context: .
+      target: runtime
+    # LCOH_WORKER_CONCURRENCY se lee dos veces: shell expansion abajo y
+    # Settings.worker_concurrency en Python. Un único valor en environment.
     command: sh -c 'celery -A app.worker worker --loglevel=info --concurrency=${LCOH_WORKER_CONCURRENCY:-8}'
     environment:
-      - LCOH_DATABASE_URL=postgresql+asyncpg://lcoh_user:lcoh_pass@db_postgres:5432/lcoh_db
-      - LCOH_REDIS_URL=redis://lcoh-redis:6379/0
+      - ENVIRONMENT=dev
+      - LCOH_DATABASE_URL=postgresql+asyncpg://lcoh:lcoh@db-dev:5432/lcoh_dev
+      - LCOH_REDIS_URL=redis://redis-dev:6379/0
       - LCOH_SECRET_KEY=dev-secret-key-change-in-prod
       - LCOH_ARTIFACTS_PATH=/data/artifacts
       - LCOH_ENGINE_BASE_PATH=/app/base_refcode
@@ -62,18 +84,24 @@ services:
       - ./tests:/app/tests
       - ./docs/reference_code/A-LCOH-software:/app/base_refcode:ro
       - "./Model Database Input:/app/engine_data/Model Database Input:ro"
-      - neoredox_apps_lcoh_artifacts:/data/artifacts
+      - a_lcoh_dev_artifacts:/data/artifacts
     networks:
-      - neoredox_net
+      - a_lcoh_dev_net
     depends_on:
-      - lcoh-redis
+      db-dev:
+        condition: service_healthy
+      redis-dev:
+        condition: service_started
 
   lcoh-beat:
-    build: .
+    build:
+      context: .
+      target: runtime
     command: celery -A app.worker beat --loglevel=info
     environment:
-      - LCOH_DATABASE_URL=postgresql+asyncpg://lcoh_user:lcoh_pass@db_postgres:5432/lcoh_db
-      - LCOH_REDIS_URL=redis://lcoh-redis:6379/0
+      - ENVIRONMENT=dev
+      - LCOH_DATABASE_URL=postgresql+asyncpg://lcoh:lcoh@db-dev:5432/lcoh_dev
+      - LCOH_REDIS_URL=redis://redis-dev:6379/0
       - LCOH_SECRET_KEY=dev-secret-key-change-in-prod
       - LCOH_ARTIFACTS_PATH=/data/artifacts
       - LCOH_ENGINE_BASE_PATH=/app/base_refcode
@@ -81,23 +109,103 @@ services:
     volumes:
       - ./app:/app/app
     networks:
-      - neoredox_net
+      - a_lcoh_dev_net
     depends_on:
-      - lcoh-redis
+      - redis-dev
 
-  lcoh-redis:
+  db-dev:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: lcoh_dev
+      POSTGRES_USER: lcoh
+      POSTGRES_PASSWORD: lcoh
+    volumes:
+      - a_lcoh_dev_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lcoh -d lcoh_dev"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - a_lcoh_dev_net
+
+  db-test:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: lcoh_test
+      POSTGRES_USER: lcoh_test
+      POSTGRES_PASSWORD: lcoh_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lcoh_test -d lcoh_test"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - a_lcoh_test_net
+
+  redis-dev:
     image: redis:7-alpine
     volumes:
-      - neoredox_apps_lcoh_redis_data:/data
+      - a_lcoh_dev_redis:/data
     networks:
-      - neoredox_net
+      - a_lcoh_dev_net
+
+  redis-test:
+    image: redis:7-alpine
+    tmpfs:
+      - /data
+    networks:
+      - a_lcoh_test_net
+
+  # Servicio efímero para correr tests dentro del stack.
+  # Profile 'test': no se levanta con `compose up` normal — solo con
+  # `compose --profile test run --rm test-runner pytest ...` (o vía jpfpipectl).
+  test-runner:
+    build:
+      context: .
+      target: builder
+    profiles: ["test"]
+    command: pytest tests/ -q
+    environment:
+      - ENVIRONMENT=dev
+      - PYTHONPATH=/app
+      - LCOH_DATABASE_URL=postgresql+asyncpg://lcoh_test:lcoh_test@db-test:5432/lcoh_test
+      - LCOH_REDIS_URL=redis://redis-test:6379/0
+      - LCOH_SECRET_KEY=test-secret
+      - LCOH_ARTIFACTS_PATH=/tmp/test-artifacts
+      - LCOH_ENGINE_BASE_PATH=/app/base_refcode
+      - LCOH_ENGINE_DATA_PATH=/app/engine_data
+      - LCOH_DEBUG=true
+      - LCOH_E2E_BASE_URL=http://lcoh-web:8000
+    volumes:
+      - ./app:/app/app
+      - ./alembic:/app/alembic
+      - ./alembic.ini:/app/alembic.ini
+      - ./tests:/app/tests
+      - ./pytest.ini:/app/pytest.ini
+      - ./requirements.txt:/app/requirements.txt
+      - ./docs/reference_code/A-LCOH-software:/app/base_refcode:ro
+      - "./Model Database Input:/app/engine_data/Model Database Input:ro"
+    networks:
+      - a_lcoh_test_net
+      - a_lcoh_dev_net  # para que tests E2E browser puedan llegar a lcoh-web
+    depends_on:
+      db-test:
+        condition: service_healthy
+      redis-test:
+        condition: service_started
 
 volumes:
-  neoredox_apps_lcoh_artifacts:
-  neoredox_apps_lcoh_redis_data:
+  a_lcoh_dev_db:
+  a_lcoh_dev_redis:
+  a_lcoh_dev_artifacts:
 
 networks:
-  neoredox_net:
-    external: true
+  a_lcoh_dev_net:
+    name: a_lcoh_dev_net
+  a_lcoh_test_net:
+    name: a_lcoh_test_net
   shared_tools_net:
     external: true

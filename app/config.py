@@ -8,6 +8,23 @@ import os
 from dataclasses import dataclass, field
 
 
+def _validate_environment(value: str) -> str:
+    """Valida que ENVIRONMENT sea uno de dev/hml/prod.
+
+    Spec: docs/superpowers/specs/2026-05-02-pipeline-dev-hml-prod-design.md §4.3
+
+    # Cyclomatic complexity: 2
+    # Algorithmic complexity: O(1)
+    """
+    val = value.lower().strip()
+    if val not in ("dev", "hml", "prod"):
+        raise RuntimeError(
+            f"ENVIRONMENT inválido o ausente: {value!r}. "
+            "Debe ser 'dev', 'hml' o 'prod'. Configurar via .env o compose."
+        )
+    return val
+
+
 @dataclass(frozen=True)
 class Settings:
     """Immutable application settings loaded from environment variables.
@@ -16,6 +33,13 @@ class Settings:
     # Algorithmic complexity: O(1)
     """
 
+    environment: str = field(
+        # Acepta ENVIRONMENT (server-wide) o LCOH_ENVIRONMENT (legacy).
+        # Falla rápido al boot si no está bien definido.
+        default_factory=lambda: _validate_environment(
+            os.environ.get("ENVIRONMENT") or os.environ.get("LCOH_ENVIRONMENT") or ""
+        )
+    )
     database_url: str = field(
         default_factory=lambda: os.environ.get(
             "LCOH_DATABASE_URL",

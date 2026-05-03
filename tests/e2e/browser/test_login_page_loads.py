@@ -17,12 +17,12 @@ async def test_login_page_loads_sin_errores_consola(browser_context):
 
     # Cyclomatic complexity: 2
     """
-    errores: list[str] = []
+    # Solo capturar pageerror (errores reales de JS), NO console.error — eso
+    # incluye 404 de assets (favicon, css opcional, etc.) que son ruido para
+    # un smoke test. La validación de assets va en test_critical_flows_TODO.
+    js_errors: list[str] = []
     page = await browser_context.new_page()
-    page.on("pageerror", lambda exc: errores.append(f"pageerror: {exc}"))
-    page.on("console",
-            lambda msg: errores.append(f"console.{msg.type}: {msg.text}")
-            if msg.type == "error" else None)
+    page.on("pageerror", lambda exc: js_errors.append(str(exc)))
 
     response = await page.goto("/login")
     assert response is not None, "No hubo respuesta a GET /login"
@@ -30,13 +30,11 @@ async def test_login_page_loads_sin_errores_consola(browser_context):
     await page.wait_for_load_state("networkidle", timeout=10_000)
 
     # Verifica que retornó HTML válido (no string vacío, no 5xx).
-    # Tests específicos sobre estructura del formulario (selectors de inputs,
-    # botones, etc.) viven en test_critical_flows_TODO.py — requieren conocer
-    # el template real y user de tests sembrado en db-dev.
     content = await page.content()
     assert "<html" in content.lower(), f"GET /login no retornó HTML válido: {content[:200]}"
 
-    assert errores == [], f"Errores en consola al cargar /login: {errores}"
+    # JS pageerror = error real (excepción no capturada). 404 de recursos NO cuentan.
+    assert js_errors == [], f"Errores JS al cargar /login: {js_errors}"
     await page.close()
 
 

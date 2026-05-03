@@ -31,7 +31,10 @@ RUN pip install --no-cache-dir -r requirements.txt \
 
 # Playwright browsers (chromium para tests E2E browser).
 # Solo en este stage — runtime no necesita browsers.
-RUN python -m playwright install --with-deps chromium || true
+# Sin '|| true': si playwright install falla, el build debe fallar (NO enmascarar).
+# Las system deps (--with-deps) ya se instalaron arriba (gcc + texlive); chromium
+# trae sus propias deps via playwright install.
+RUN python -m playwright install chromium
 
 
 ###############################

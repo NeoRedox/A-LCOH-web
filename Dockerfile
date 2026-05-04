@@ -10,38 +10,37 @@
 ###############################
 # Stage 1: builder (prod + dev deps)
 ###############################
-FROM python:3.12-slim AS builder
+# jpfserver-py-base — imagen base custom del servidor. Trae:
+#   - python:3.12-slim
+#   - gcc (para wheels Python con extensiones C)
+#   - libs apt de Playwright (libnss3, libnspr4, libatk*, libxcomposite1, ...)
+#   - playwright==1.49.1 (pip)
+#   - chromium en /opt/ms-playwright/ (PLAYWRIGHT_BROWSERS_PATH se hereda)
+#
+# Construida y pusheada por:
+#   /srv/docker/admin/sysadmin-tools/jpfserver-py-base/build.sh
+# Ver README de la base para criterios de versionado y regeneración.
+FROM localhost:5000/jpfserver-py-base:py3.12-pw1.49.1 AS builder
 
 WORKDIR /app
 
-# Build deps + LaTeX (necesario para tests de PDF generation) + libs Playwright.
-# Las libs Playwright (libnss3, libnspr4, etc.) se instalan a mano porque el OS
-# (debian:slim) NO está en la lista oficial de Playwright; `playwright install
-# --with-deps` no las instala automáticamente en este caso.
+# A_LCOH agrega solo lo específico que NO viene en la base:
+#   - texlive-*: para tests de PDF generation (test_pdf_service.py invoca pdflatex)
+#     gcc, libs Playwright y chromium ya vienen en la base.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-       gcc \
        texlive-latex-base \
        texlive-latex-recommended \
        texlive-latex-extra \
        texlive-fonts-recommended \
-       libnss3 libnspr4 libdbus-1-3 \
-       libatk1.0-0 libatk-bridge2.0-0 libatspi2.0-0 \
-       libxcomposite1 libxdamage1 libxfixes3 libxrandr2 \
-       libgbm1 libdrm2 libxkbcommon0 libasound2 libcups2 libpango-1.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
-# Sin --user: deja binarios (pytest, playwright, bandit) en /usr/local/bin (en PATH).
+# Sin --user: binarios (pytest, bandit, pip-audit) en /usr/local/bin (en PATH).
+# playwright pip ya viene en la base; pip lo verifica como "Already satisfied"
+# cuando lo encuentra en requirements-dev.txt.
 COPY requirements.txt requirements-dev.txt ./
 RUN pip install --no-cache-dir -r requirements.txt \
     && pip install --no-cache-dir -r requirements-dev.txt
-
-# Playwright browsers (chromium para tests E2E browser).
-# Solo en este stage — runtime no necesita browsers.
-# Sin '|| true': si playwright install falla, el build debe fallar (NO enmascarar).
-# Las system deps (--with-deps) ya se instalaron arriba (gcc + texlive); chromium
-# trae sus propias deps via playwright install.
-RUN python -m playwright install chromium
 
 
 ###############################

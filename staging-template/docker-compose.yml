@@ -26,7 +26,10 @@ services:
     image: localhost:5000/a_lcoh:${A_LCOH_TAG:-latest}
     env_file: .env
     ports:
-      - "127.0.0.1:9010:8000"
+      # HML_HOST_BIND default 127.0.0.1 (loopback, modelo target con ingress).
+      # Override a 0.0.0.0 desde .env para acceso directo temporal hasta que
+      # ingress staging esté configurado para esta app.
+      - "${HML_HOST_BIND:-127.0.0.1}:9010:8000"
     volumes:
       - /srv/docker/admin/A_LCOH/docs/reference_code/A-LCOH-software:/app/base_refcode:ro
       - "/srv/docker/admin/A_LCOH/Model Database Input:/app/engine_data/Model Database Input:ro"

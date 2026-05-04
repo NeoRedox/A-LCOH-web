@@ -1,0 +1,99 @@
+# A_LCOH PROD — pull desde registry local, sin build local.
+#
+# Servicios (réplica de HML, aislados del tenant neoredox):
+#   - lcoh-web   : FastAPI, expone ${PROD_HOST_BIND:-127.0.0.1}:9011 al host
+#   - lcoh-worker: Celery worker
+#   - lcoh-beat  : Celery beat scheduler
+#   - db         : Postgres 16 (volumen propio, NO el de neoredox)
+#   - redis      : Redis 7 (volumen propio)
+#
+# Bind-mounts ABSOLUTOS al admin/ porque base_refcode (engine) y "Model
+# Database Input" viven ahí. Cuando se replique en otro host, copiar esos
+# paths o servirlos vía registro Docker.
+#
+# Conexión a neoredox_net: para que el ingress nginx del tenant neoredox
+# (cuando esté configurado) pueda rutear hacia lcoh-web sin port directo.
+
+name: a_lcoh_prod
+
+services:
+  lcoh-web:
+    image: localhost:5000/a_lcoh:${A_LCOH_TAG:-latest}
+    env_file: .env
+    ports:
+      # PROD_HOST_BIND default 127.0.0.1 (loopback, modelo target con ingress).
+      # Override a 0.0.0.0 desde .env mientras ingress neoredox no rutea A_LCOH.
+      - "${PROD_HOST_BIND:-127.0.0.1}:9011:8000"
+    volumes:
+      - /srv/docker/admin/A_LCOH/docs/reference_code/A-LCOH-software:/app/base_refcode:ro
+      - "/srv/docker/admin/A_LCOH/Model Database Input:/app/engine_data/Model Database Input:ro"
+      - a_lcoh_prod_artifacts:/data/artifacts
+    networks:
+      - a_lcoh_prod_net
+      - neoredox_net
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    restart: unless-stopped
+
+  lcoh-worker:
+    image: localhost:5000/a_lcoh:${A_LCOH_TAG:-latest}
+    command: sh -c 'celery -A app.worker worker --loglevel=info --concurrency=${LCOH_WORKER_CONCURRENCY:-4}'
+    env_file: .env
+    volumes:
+      - /srv/docker/admin/A_LCOH/docs/reference_code/A-LCOH-software:/app/base_refcode:ro
+      - "/srv/docker/admin/A_LCOH/Model Database Input:/app/engine_data/Model Database Input:ro"
+      - a_lcoh_prod_artifacts:/data/artifacts
+    networks:
+      - a_lcoh_prod_net
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    restart: unless-stopped
+
+  lcoh-beat:
+    image: localhost:5000/a_lcoh:${A_LCOH_TAG:-latest}
+    command: celery -A app.worker beat --loglevel=info
+    env_file: .env
+    networks:
+      - a_lcoh_prod_net
+    depends_on:
+      - redis
+    restart: unless-stopped
+
+  db:
+    image: postgres:16-alpine
+    env_file: .env
+    volumes:
+      - a_lcoh_prod_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - a_lcoh_prod_net
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    volumes:
+      - a_lcoh_prod_redis:/data
+    networks:
+      - a_lcoh_prod_net
+    restart: unless-stopped
+
+volumes:
+  a_lcoh_prod_db:
+  a_lcoh_prod_redis:
+  a_lcoh_prod_artifacts:
+
+networks:
+  a_lcoh_prod_net:
+    name: a_lcoh_prod_net
+  neoredox_net:
+    external: true

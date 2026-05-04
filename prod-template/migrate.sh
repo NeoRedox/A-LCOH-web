@@ -6,4 +6,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")"
-docker compose exec -T lcoh-web alembic upgrade head
+# `run --rm` levanta deps (db, redis) si no están up — funciona tanto para
+# bootstrap inicial como para upgrades posteriores. exec requiere container
+# vivo que NO existe en el primer deploy.
+docker compose run --rm lcoh-web alembic upgrade head

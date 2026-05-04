@@ -6,13 +6,22 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
-# /health responde
-status=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 http://127.0.0.1:9011/health 2>&1)
+# /health responde — retry hasta 30s. compose up -d retorna apenas los
+# containers están creados; uvicorn arranca segundos después, sobre todo
+# en el primer deploy donde no hay layers cacheados ni DB tibia.
+status="000"
+for attempt in {1..15}; do
+  status=$(curl -s -o /dev/null -w "%{http_code}" --max-time 3 http://127.0.0.1:9011/health 2>/dev/null || echo "000")
+  if [[ "$status" == "200" ]]; then
+    echo "[smoke] lcoh-web responde — /health OK (intento $attempt)"
+    break
+  fi
+  sleep 2
+done
 if [[ "$status" != "200" ]]; then
-  echo "[smoke] /health → $status (esperado 200)"
+  echo "[smoke] /health → $status tras 15 intentos (~30s)"
   exit 1
 fi
-echo "[smoke] lcoh-web responde — /health OK"
 
 # Worker UP (Celery devuelve `ping pong` si está vivo)
 if docker compose ps --status=running --services 2>/dev/null | grep -q '^lcoh-worker$'; then

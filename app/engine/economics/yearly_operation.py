@@ -42,7 +42,8 @@ def yearly_balances(
     Electricitycost_yearly_value_list: list[float] = []
     repositioncost_yearly_value_list: list[float] = []
 
-    stack_EOL_time = record_log[-1]["Operation time (h)"]
+    stack_EOL_time = int(record_log[-1]["Operation time (h)"])
+    stack_replacement_downtime_h_int = int(stack_replacement_downtime_h)
 
     electricity_consumption_hourly_value_accumulated = 0.0
     electricitycost_hourly_value_accumulated = 0.0
@@ -50,7 +51,7 @@ def yearly_balances(
     reposition_cost_accumulated = 0.0
 
     for hours in range(0, electrolyzer_lifetime_hours + 2):
-        cycle_time = hours % (stack_EOL_time + stack_replacement_downtime_h)
+        cycle_time = hours % (stack_EOL_time + stack_replacement_downtime_h_int)
 
         if cycle_time == 0:
             if hours == 0:

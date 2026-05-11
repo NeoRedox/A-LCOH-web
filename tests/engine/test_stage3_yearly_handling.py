@@ -94,12 +94,10 @@ def test_bug_1a_yearly_simulation_produces_different_result_than_first_24h() -> 
     """
     import os
 
-    from app.engine.stages._engine_imports import setup_engine_path
     from app.engine.stages.stage1_power_profile import run as s1_run
     from app.engine.stages.stage2_cell_design import run as s2_run
     from app.engine.stages.stage3_plant_design import run as s3_run
 
-    setup_engine_path()
     data_path = os.environ.get("LCOH_ENGINE_DATA_PATH", "/app/engine_data")
 
     # Build a synthetic yearly profile: Jan-1 zero, rest of year nonzero.

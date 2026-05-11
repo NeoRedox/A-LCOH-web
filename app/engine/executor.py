@@ -209,9 +209,9 @@ class StepExecutor:
             stage4_capex,
             stage5_lcoh_scenario,
         )
-        from app.engine.stages._engine_imports import setup_engine_path
+        from app.engine.stages._engine_imports import get_engine_data_path
 
-        engine_path = setup_engine_path()
+        engine_path = get_engine_data_path()
 
         # Intermediate state carried between stages
         s1_result: dict[str, Any] | None = None

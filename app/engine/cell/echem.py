@@ -214,12 +214,12 @@ def H2_crossover_func(
     return H2_CO_Flux_2, fraction_H2_in_O2, mols_O2, water_drag_rate
 
 
-_PLAT_SPEC_VOL: float = 6e-5  # cm3/mg
-_ANODE_PRESSURE: float = 5     # bar
+_ANODE_PRESSURE_PA: float = 5e5  # 5 bar in Pa
 
 
 def H2_recombination_func(
-    catalyst_name: str,
+    grc_thickness_cm3_per_mg: float | None,
+    grc_kinetic_constant: float | None,
     flux_H2_inlet: float,
     flux_O2_gen: float,
     Operating_Temperature_K: float,
@@ -227,34 +227,31 @@ def H2_recombination_func(
 ) -> tuple[float, float]:
     """H2-in-O2 fractions before/after the recombination catalyst.
 
-    Cyclomatic complexity: 6
+    When grc_thickness_cm3_per_mg or grc_kinetic_constant is None the
+    catalyst has no GRC capability: before==after for 'No', after==0 for 'Yes'.
+
+    Cyclomatic complexity: 4
     Algorithmic complexity: O(1)
     """
     if flux_H2_inlet == 0:
         return 0.0, 0.0
 
-    if catalyst_name == "Defended Iridium":
-        recombination_catalyst_thickness = _PLAT_SPEC_VOL * 1.0
-        kinetic_constant = 5.0
-    elif catalyst_name == "Iridium":
-        recombination_catalyst_thickness = _PLAT_SPEC_VOL * 1.0
-        kinetic_constant = 2.5
-    elif catalyst_name == "Amplifier":
-        kinetic_constant = 6.0
-        recombination_catalyst_thickness = _PLAT_SPEC_VOL * 1.0
+    flux_O2_mmol = flux_O2_gen * 1000.0
+    percentage_H2inO2_before_PTL = flux_H2_inlet / (flux_H2_inlet + flux_O2_mmol)
+
+    if grc_thickness_cm3_per_mg is None or grc_kinetic_constant is None:
+        if add_recombination_catalyst == "Yes":
+            return percentage_H2inO2_before_PTL, 0.0
+        return percentage_H2inO2_before_PTL, percentage_H2inO2_before_PTL
 
     exp_arg = (
-        -kinetic_constant
+        -grc_kinetic_constant
         * 1e4
-        * _ANODE_PRESSURE
-        * 1e5
-        * recombination_catalyst_thickness
+        * _ANODE_PRESSURE_PA
+        * grc_thickness_cm3_per_mg
         / (100.0 * 8.314 * Operating_Temperature_K)
     )
     flux_H2_outlet = flux_H2_inlet * np.exp(exp_arg)
-
-    flux_O2_mmol = flux_O2_gen * 1000.0
-    percentage_H2inO2_before_PTL = flux_H2_inlet / (flux_H2_inlet + flux_O2_mmol)
     percentage_H2inO2_after_PTL = flux_H2_outlet / (flux_H2_outlet + flux_O2_mmol)
 
     if add_recombination_catalyst == "Yes":

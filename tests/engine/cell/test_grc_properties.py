@@ -72,3 +72,45 @@ def test_membrane_water_content_lambda_from_constructor() -> None:
         1268 * (1 / 303 - 1 / 333.0)
     )
     assert math.isclose(sigma, expected, rel_tol=1e-9)
+
+
+def test_recombination_without_grc_returns_same_pct_before_and_after() -> None:
+    """When GRC params are None and add_recombination_catalyst='No', before == after.
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(1)
+    """
+    from app.engine.cell.echem import H2_recombination_func
+
+    before, after = H2_recombination_func(
+        grc_thickness_cm3_per_mg=None,
+        grc_kinetic_constant=None,
+        flux_H2_inlet=0.5,
+        flux_O2_gen=0.25,
+        Operating_Temperature_K=333.0,
+        add_recombination_catalyst="No",
+    )
+    expected_before = 0.5 / (0.5 + 0.25 * 1000)
+    assert math.isclose(before, expected_before, rel_tol=1e-9)
+    assert before == after
+
+
+def test_recombination_without_grc_with_grc_yes_returns_zero_after() -> None:
+    """When GRC params are None and add_recombination_catalyst='Yes', after == 0.
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(1)
+    """
+    from app.engine.cell.echem import H2_recombination_func
+
+    before, after = H2_recombination_func(
+        grc_thickness_cm3_per_mg=None,
+        grc_kinetic_constant=None,
+        flux_H2_inlet=0.5,
+        flux_O2_gen=0.25,
+        Operating_Temperature_K=333.0,
+        add_recombination_catalyst="Yes",
+    )
+    expected_before = 0.5 / (0.5 + 0.25 * 1000)
+    assert math.isclose(before, expected_before, rel_tol=1e-9)
+    assert after == 0.0

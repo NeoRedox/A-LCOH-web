@@ -144,7 +144,7 @@ def test_bug01_loading_loss_func_argument_order() -> None:
 # ---------------------------------------------------------------------------
 
 def test_bug02_h2_recombination_func_amplifier_no_name_error() -> None:
-    """H2_recombination_func('Amplifier') does not raise NameError.
+    """H2_recombination_func does not raise errors — uses GRC params instead of name switch.
 
     Verifies our migrated app.engine.cell.echem has the Amplifier branch
     fully defined (BUG-02 fix).
@@ -155,7 +155,8 @@ def test_bug02_h2_recombination_func_amplifier_no_name_error() -> None:
     from app.engine.cell.echem import H2_recombination_func
 
     result = H2_recombination_func(
-        catalyst_name="Amplifier",
+        grc_thickness_cm3_per_mg=12e-5,
+        grc_kinetic_constant=6.0,
         flux_H2_inlet=0.5,
         flux_O2_gen=0.25,
         Operating_Temperature_K=353.0,

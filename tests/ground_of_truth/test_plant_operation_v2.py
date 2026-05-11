@@ -30,7 +30,8 @@ def _close(a, b): return math.isclose(float(a), float(b), rel_tol=1e-9, abs_tol=
 
 def _build_our(n_trains=4, pressure=80.0, power_kw=2000.0, n_stacks=10, n_cells=80):
     m = Membrane("Nafion 212", 0.005, 2.0, FRR, 333.0)
-    c = Catalyst("Iridium", 1.0, 0.08, 1.0, 1.6e-5, 9e-4, 4.5, 0.5, 0.999, 5e-8, 333.0)
+    c = Catalyst("Iridium", 1.0, 0.08, 1.0, 1.6e-5, 9e-4, 4.5, 0.5, 0.999, 5e-8, 333.0,
+                 grc_thickness_cm3_per_mg=6e-5, grc_kinetic_constant=2.5)
     cell = Electrolysis_cell(m, c, 30.0, "No")
     train = Train_stacks(cell, 1000.0, n_cells, n_stacks)
     return Plant_operation(train, n_trains, pressure)

@@ -61,6 +61,8 @@ def _build_plant() -> Plant_operation:
         shutdown_degradation_factor=CELL_INPUTS["shutdown_degradation_factor"],
         HFR_growth_const=CELL_INPUTS["HFR_growth_const"],
         operating_temperature_K=CELL_INPUTS["operating_temperature_K"],
+        grc_thickness_cm3_per_mg=6e-5,
+        grc_kinetic_constant=2.5,
     )
     cell = Electrolysis_cell(
         membrane_obj=membrane, catalyst_obj=catalyst,

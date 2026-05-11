@@ -32,6 +32,14 @@ class Membrane(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         JSONB, nullable=False, default=list,
         comment="Array of {temperature_k, current_density, frr} entries"
     )
+    f_mass_fraction: Mapped[float] = mapped_column(
+        Float, nullable=False, server_default="0.5",
+        comment="Fluorine mass fraction (dimensionless). Nafion/PFSA: 0.5."
+    )
+    water_content_lambda: Mapped[float] = mapped_column(
+        Float, nullable=False, server_default="22.0",
+        comment="Water content lambda (mol H2O / mol SO3H). Fully hydrated Nafion: 22."
+    )
     is_system: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default="false",
         comment="True = shipped with the platform, read-only. False = user-created, editable."

@@ -43,6 +43,14 @@ class Catalyst(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     shutdown_degradation_factor: Mapped[float] = mapped_column(
         Float, nullable=False, comment="Shutdown degradation factor (ohm*cm2/shutdown)"
     )
+    grc_thickness_cm3_per_mg: Mapped[Optional[float]] = mapped_column(
+        Float, nullable=True, default=None,
+        comment="GRC layer thickness (cm3/mg Pt). NULL = no GRC capability."
+    )
+    grc_kinetic_constant: Mapped[Optional[float]] = mapped_column(
+        Float, nullable=True, default=None,
+        comment="H2 recombination kinetic constant. NULL = no GRC capability."
+    )
     is_system: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default="false",
         comment="True = shipped with the platform, read-only. False = user-created, editable."

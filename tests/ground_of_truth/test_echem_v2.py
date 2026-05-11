@@ -1,9 +1,5 @@
 """Ground-of-truth: app.engine.cell.echem vs refcode v2 echem.
 
-NOTE: test_h2_recombination_amplifier_matches_v2 is EXPECTED TO FAIL because
-v2 uses _PLAT_SPEC_VOL*2 for Amplifier while our code uses _PLAT_SPEC_VOL*1.0
-(ported from v1). This test surfaces the known divergence.
-
 Run with: pytest tests/ground_of_truth/test_echem_v2.py -m ground_of_truth
 """
 from __future__ import annotations
@@ -41,6 +37,14 @@ def _v2_echem():
 
 def _close(a, b, *, rel=1e-9):
     return math.isclose(float(a), float(b), rel_tol=rel, abs_tol=1e-15)
+
+
+# Mapping from v2 catalyst_name to (grc_thickness_cm3_per_mg, grc_kinetic_constant)
+_GRC_PARAMS: dict[str, tuple[float, float]] = {
+    "Defended Iridium": (6e-5, 5.0),
+    "Iridium": (6e-5, 2.5),
+    "Amplifier": (12e-5, 6.0),
+}
 
 
 # ── Exchange_current_func ────────────────────────────────────────────────────
@@ -208,34 +212,50 @@ def test_h2_recombination_iridium_catalysts_match_v2(cat: str) -> None:
     Cyclomatic complexity: 1. Algorithmic complexity: O(1).
     """
     m = _v2_echem()
-    kwargs = dict(catalyst_name=cat, flux_H2_inlet=0.5, flux_O2_gen=0.25,
-                  Operating_Temperature_K=333.0, add_recombination_catalyst="No")
-    ours = H2_recombination_func(**kwargs)
-    ref = m.H2_recombination_func(**kwargs)
+    grc_t, grc_k = _GRC_PARAMS[cat]
+    ours = H2_recombination_func(
+        grc_thickness_cm3_per_mg=grc_t,
+        grc_kinetic_constant=grc_k,
+        flux_H2_inlet=0.5,
+        flux_O2_gen=0.25,
+        Operating_Temperature_K=333.0,
+        add_recombination_catalyst="No",
+    )
+    ref = m.H2_recombination_func(
+        catalyst_name=cat,
+        flux_H2_inlet=0.5,
+        flux_O2_gen=0.25,
+        Operating_Temperature_K=333.0,
+        add_recombination_catalyst="No",
+    )
     for i, (o, r) in enumerate(zip(ours, ref)):
         assert _close(o, r), f"cat={cat} element[{i}]: ours={o} v2={r}"
 
 
 def test_h2_recombination_amplifier_matches_v2() -> None:
-    """Amplifier recombination matches v2.
-
-    NOTE: This test is EXPECTED TO FAIL because v2 uses _PLAT_SPEC_VOL*2 for
-    Amplifier while our code uses _PLAT_SPEC_VOL*1.0 (ported from v1).
-    This test exists to surface the known divergence and prompt a fix.
+    """Amplifier recombination matches v2 (uses grc_thickness=12e-5 = _PLAT_SPEC_VOL*2).
 
     Cyclomatic complexity: 1. Algorithmic complexity: O(1).
     """
     m = _v2_echem()
-    kwargs = dict(catalyst_name="Amplifier", flux_H2_inlet=0.5, flux_O2_gen=0.25,
-                  Operating_Temperature_K=333.0, add_recombination_catalyst="No")
-    ours = H2_recombination_func(**kwargs)
-    ref = m.H2_recombination_func(**kwargs)
+    grc_t, grc_k = _GRC_PARAMS["Amplifier"]
+    ours = H2_recombination_func(
+        grc_thickness_cm3_per_mg=grc_t,
+        grc_kinetic_constant=grc_k,
+        flux_H2_inlet=0.5,
+        flux_O2_gen=0.25,
+        Operating_Temperature_K=333.0,
+        add_recombination_catalyst="No",
+    )
+    ref = m.H2_recombination_func(
+        catalyst_name="Amplifier",
+        flux_H2_inlet=0.5,
+        flux_O2_gen=0.25,
+        Operating_Temperature_K=333.0,
+        add_recombination_catalyst="No",
+    )
     for i, (o, r) in enumerate(zip(ours, ref)):
-        assert _close(o, r), (
-            f"Amplifier element[{i}]: ours={o} v2={r}. "
-            "FIX: update app/engine/cell/echem.py H2_recombination_func Amplifier branch "
-            "to use _PLAT_SPEC_VOL * 2 (matching v2)."
-        )
+        assert _close(o, r), f"Amplifier element[{i}]: ours={o} v2={r}"
 
 
 @pytest.mark.parametrize("cat", ["Defended Iridium", "Iridium"])
@@ -245,17 +265,39 @@ def test_h2_recombination_with_grc_yes(cat: str) -> None:
     Cyclomatic complexity: 1. Algorithmic complexity: O(1).
     """
     m = _v2_echem()
-    kwargs = dict(catalyst_name=cat, flux_H2_inlet=0.5, flux_O2_gen=0.25,
-                  Operating_Temperature_K=333.0, add_recombination_catalyst="Yes")
-    ours = H2_recombination_func(**kwargs)
-    ref = m.H2_recombination_func(**kwargs)
+    grc_t, grc_k = _GRC_PARAMS[cat]
+    ours = H2_recombination_func(
+        grc_thickness_cm3_per_mg=grc_t,
+        grc_kinetic_constant=grc_k,
+        flux_H2_inlet=0.5,
+        flux_O2_gen=0.25,
+        Operating_Temperature_K=333.0,
+        add_recombination_catalyst="Yes",
+    )
+    ref = m.H2_recombination_func(
+        catalyst_name=cat,
+        flux_H2_inlet=0.5,
+        flux_O2_gen=0.25,
+        Operating_Temperature_K=333.0,
+        add_recombination_catalyst="Yes",
+    )
     assert ours[1] == ref[1] == 0.0
 
 
 def test_h2_recombination_zero_flux_returns_zeros() -> None:
-    """Cyclomatic complexity: 1. Algorithmic complexity: O(1)."""
+    """Zero H2 inlet flux returns (0.0, 0.0) regardless of GRC params.
+
+    Cyclomatic complexity: 1. Algorithmic complexity: O(1).
+    """
     m = _v2_echem()
-    ours = H2_recombination_func("Iridium", 0.0, 0.25, 333.0, "No")
+    ours = H2_recombination_func(
+        grc_thickness_cm3_per_mg=None,
+        grc_kinetic_constant=None,
+        flux_H2_inlet=0.0,
+        flux_O2_gen=0.25,
+        Operating_Temperature_K=333.0,
+        add_recombination_catalyst="No",
+    )
     ref = m.H2_recombination_func("Iridium", 0.0, 0.25, 333.0, "No")
     assert ours == ref == (0.0, 0.0)
 

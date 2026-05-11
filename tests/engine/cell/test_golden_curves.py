@@ -88,7 +88,7 @@ def test_polarization_curve_matches_golden_nafion212_pt_60c() -> None:
 
     for i in range(1, DIVISIONS_POLARIZATION):
         cd = i * CURRENT_RANGE / DIVISIONS_POLARIZATION
-        cv, hfr_free, _, _, _ = cell.Cell_voltage_method(cd)
+        cv, hfr_free, _, _, _ = cell.cell_voltage_method(cd)
         row = golden[i - 1]
         assert math.isclose(row[0], cd, rel_tol=1e-12)
         assert row[1] == 1.23
@@ -113,8 +113,8 @@ def test_crossover_curve_matches_golden_nafion212_pt_60c() -> None:
 
     for k in range(1, divisions_co):
         cd = k * CROSSOVER_STEP
-        h2_flux, _frac, _mols, _ = cell.H2_crossover_method(cd)
-        pct_before, pct_after = cell.Recombination_method(cd)
+        h2_flux, _frac, _mols, _ = cell.h2_crossover_method(cd)
+        pct_before, pct_after = cell.recombination_method(cd)
         row = golden[k - 1]
         assert math.isclose(row[0], cd, rel_tol=1e-12)
         assert math.isclose(row[1], float(h2_flux), rel_tol=1e-12, abs_tol=1e-15), (

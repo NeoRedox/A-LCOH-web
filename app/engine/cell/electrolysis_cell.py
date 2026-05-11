@@ -41,7 +41,7 @@ class Electrolysis_cell:
         self.operating_temperature_K: float = membrane_obj.operating_temperature_K
         self.operating_temperature_C: float = self.operating_temperature_K - 273
 
-    def Cell_HFR_method(self) -> float:
+    def cell_hfr_method(self) -> float:
         """Total cell HFR = membrane resistance + contact resistance.
 
         Cyclomatic complexity: 1
@@ -52,19 +52,19 @@ class Electrolysis_cell:
         )
         return Cell_HFR
 
-    def Cell_voltage_method(
+    def cell_voltage_method(
         self, current_density: float
     ) -> tuple[float, float, float, float, float]:
         """Cell voltage decomposition at a given current density.
 
-        Returns `(cell_voltage, Cell_voltage_HFR_free, Ohmic_loss,
-        overpotential_in_anode, Voltage_losses)`.
+        Returns (cell_voltage, Cell_voltage_HFR_free, Ohmic_loss,
+        overpotential_in_anode, Voltage_losses).
 
         Cyclomatic complexity: 1
         Algorithmic complexity: O(1)
         """
         exchange_current = self.catalyst_obj.exchange_current_method(self.operating_temperature_K)
-        Cell_HFR = self.Cell_HFR_method()
+        Cell_HFR = self.cell_hfr_method()
         (
             cell_voltage,
             Cell_voltage_HFR_free,
@@ -80,13 +80,13 @@ class Electrolysis_cell:
         )
         return cell_voltage, Cell_voltage_HFR_free, Ohmic_loss, overpotential_in_anode, Voltage_losses
 
-    def H2_crossover_method(
+    def h2_crossover_method(
         self, current_density: float
     ) -> tuple[float, float, float, float]:
         """H2 crossover flux and derived quantities at given current density.
 
-        Returns `(H2_CO_Flux_2 [mmol/m²/s], fraction_H2_in_O2, mols_O2,
-        water_drag_rate)`.
+        Returns (H2_CO_Flux_2 [mmol/m²/s], fraction_H2_in_O2, mols_O2,
+        water_drag_rate).
 
         Cyclomatic complexity: 1
         Algorithmic complexity: O(1)
@@ -100,13 +100,13 @@ class Electrolysis_cell:
         )
         return H2_CO_Flux_2, fraction_H2_in_O2, mols_O2, water_drag_rate
 
-    def Recombination_method(self, current_density: float) -> tuple[float, float]:
+    def recombination_method(self, current_density: float) -> tuple[float, float]:
         """H2-in-O2 fractions before and after the recombination catalyst.
 
         Cyclomatic complexity: 1
         Algorithmic complexity: O(1)
         """
-        flux_H2_inlet, _, flux_O2_gen, _ = self.H2_crossover_method(current_density)
+        flux_H2_inlet, _, flux_O2_gen, _ = self.h2_crossover_method(current_density)
         percentage_H2inO2_before_GRC, percentage_H2inO2_after_GRC = H2_recombination_func(
             self.catalyst_obj.name,
             flux_H2_inlet,

@@ -91,15 +91,15 @@ def _build_migrated_curves() -> dict[str, Any]:
     polarization: list[list[float]] = []
     for i in range(1, DIVISIONS_POLARIZATION):
         cd = i * CURRENT_RANGE / DIVISIONS_POLARIZATION
-        cv, hfr_free, _, _, _ = cell.Cell_voltage_method(cd)
+        cv, hfr_free, _, _, _ = cell.cell_voltage_method(cd)
         polarization.append([cd, 1.23, float(hfr_free), float(cv)])
 
     crossover: list[list[float]] = []
     divisions_co = int(CURRENT_RANGE / CROSSOVER_STEP)
     for k in range(1, divisions_co):
         cd = k * CROSSOVER_STEP
-        h2_flux, _frac, _mols, _ = cell.H2_crossover_method(cd)
-        pct_before, pct_after = cell.Recombination_method(cd)
+        h2_flux, _frac, _mols, _ = cell.h2_crossover_method(cd)
+        pct_before, pct_after = cell.recombination_method(cd)
         crossover.append([cd, float(h2_flux), float(pct_before), float(pct_after)])
 
     return {"polarization": polarization, "crossover": crossover}

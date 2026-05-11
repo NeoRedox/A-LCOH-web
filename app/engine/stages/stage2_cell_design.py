@@ -185,7 +185,7 @@ def run(engine_base_path: str, inputs: dict[str, Any]) -> dict[str, Any]:
 
     for i in range(1, divisions):
         curr_d = i * current_range / divisions
-        cell_v, hfr_free_v, _, _, _ = electrolysis_cell_obj.Cell_voltage_method(curr_d)
+        cell_v, hfr_free_v, _, _, _ = electrolysis_cell_obj.cell_voltage_method(curr_d)
         polarization_curve_df.loc[i - 1] = [curr_d, 1.23, hfr_free_v, cell_v]
 
     polarization_dict = polarization_curve_df.to_dict(orient="list")
@@ -199,8 +199,8 @@ def run(engine_base_path: str, inputs: dict[str, Any]) -> dict[str, Any]:
     divisions_co = int(current_range / 0.25)
     for k in range(1, divisions_co):
         i_val = k * 0.25
-        h2_flux, fraction, mols_o2, _ = electrolysis_cell_obj.H2_crossover_method(i_val)
-        pct_before, pct_after = electrolysis_cell_obj.Recombination_method(i_val)
+        h2_flux, fraction, mols_o2, _ = electrolysis_cell_obj.h2_crossover_method(i_val)
+        pct_before, pct_after = electrolysis_cell_obj.recombination_method(i_val)
         crossover_curve_df.loc[len(crossover_curve_df)] = [
             i_val, h2_flux, pct_before, pct_after
         ]

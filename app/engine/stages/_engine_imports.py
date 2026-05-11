@@ -1,33 +1,15 @@
-"""Helper to make base_refcode_doNotModify importable.
+"""Path helper for Model Database Input CSVs.
 
-Adds the engine base path to sys.path so we can import the reference
-object classes (Membrane, Catalyst, Electrolysis_cell, etc.) and helper
-modules (echem, BOP_energy_and_mass_balances, etc.) directly.
+setup_engine_path() was removed after all stages migrated to app.engine.*.
+get_engine_data_path() remains for the CSV fallback in stage2_cell_design.py
+and stage4_capex.py.
 
-This module must be imported before any stage that uses reference objects.
-
-Cyclomatic complexity: setup_engine_path = 2, get_engine_data_path = 2
+Cyclomatic complexity: get_engine_data_path = 2
 Algorithmic complexity: O(1)
 """
 from __future__ import annotations
 
-import os
-import sys
-
 from app.config import get_settings
-
-
-def setup_engine_path() -> str:
-    """Add engine base path to sys.path and return it.
-
-    Cyclomatic complexity: 2
-    Algorithmic complexity: O(1)
-    """
-    settings = get_settings()
-    engine_path = settings.engine_base_path
-    if engine_path not in sys.path:
-        sys.path.insert(0, engine_path)
-    return engine_path
 
 
 def get_engine_data_path() -> str:

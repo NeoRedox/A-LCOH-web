@@ -13,7 +13,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from app.engine.stages._engine_imports import setup_engine_path, get_engine_data_path
+from app.engine.stages._engine_imports import get_engine_data_path
 
 
 def run(
@@ -39,7 +39,6 @@ def run(
     -------
     dict matching reference ``capex_dict_result`` structure.
     """
-    setup_engine_path()
     data_path = get_engine_data_path()
 
     catalyst_name = plant_obj.stacks_per_train_obj.electrolysis_cell_obj.catalyst_obj.name

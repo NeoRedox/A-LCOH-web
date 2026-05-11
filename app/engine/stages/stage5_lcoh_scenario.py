@@ -12,7 +12,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.engine.stages._engine_imports import setup_engine_path
 
 
 def run(
@@ -49,9 +48,8 @@ def run(
     -------
     dict with keys: Model_data (operation log), LCOH_calculation.
     """
-    setup_engine_path()
-    from modules.yearly_operation import yearly_balances
-    from modules.economics import economics
+    from app.engine.economics.yearly_operation import yearly_balances
+    from app.engine.economics.economics import economics
 
     electrolyzer_lifetime_years = inputs["electrolyzer_lifetime_years"]
     stack_replacement_downtime_h = inputs["stack_replacement_downtime_h"]

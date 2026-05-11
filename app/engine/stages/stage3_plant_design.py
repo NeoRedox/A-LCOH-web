@@ -9,9 +9,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.engine.stages._engine_imports import setup_engine_path
-
-
 _HOURS_PER_DAY: int = 24
 _HOURS_PER_YEAR: int = 24 * 365
 
@@ -79,9 +76,8 @@ def run(
     dict with keys: Model_data, accumulated_data,
     BOL_yearly_hydrogen_production, plant_operation_obj.
     """
-    setup_engine_path()
-    from modules.objects.Train_stacks import Train_stacks
-    from modules.objects.Plant_operation import Plant_operation
+    from app.engine.plant.train_stacks import Train_stacks
+    from app.engine.plant.plant_operation import Plant_operation
 
     # Build plant hierarchy
     stacks_per_train_obj = Train_stacks(

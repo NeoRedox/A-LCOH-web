@@ -1,0 +1,10 @@
+{
+  "LCOH": 203.22,
+  "NAV": -6.98,
+  "contributions": {
+    "electricity_LCOH_contribution": 2.95,
+    "CAPEX_LCOH_contribution": 14.19,
+    "stackreposition_LCOH_contribution": 185.8,
+    "OandM_LCOH_contribution": 0.27
+  }
+}

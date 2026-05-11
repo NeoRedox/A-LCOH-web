@@ -33,7 +33,7 @@ class Membrane:
         Cyclomatic complexity: 2
         Algorithmic complexity: O(F) where F is len(FRR_list)
         """
-        self.name = name
+        self.name: str = name
 
         # State variables
         self.thickness_cm: float = initial_thickness_cm
@@ -45,7 +45,7 @@ class Membrane:
         self.water_content_lambda: float = water_content_lambda
         self.operating_temperature_K: float = operating_temperature_K
 
-        self.FRR_list = np.array(FRR_list)
+        self.FRR_list: np.ndarray | list[float] = np.array(FRR_list)
         if self.FRR_list[0] != 0:
             self.FRR_list = np.insert(self.FRR_list, 0, 0).tolist()
 

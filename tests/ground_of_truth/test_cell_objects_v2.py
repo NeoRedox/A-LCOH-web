@@ -26,6 +26,8 @@ _CELL_KW = dict(
     active_catalyst_fraction=1.0, I0_anode_standard_t0=1.6e-5, I0_inf_anode_60C_t0=9e-4,
     peak_loss_rate=4.5, potential_step_dissolution=0.5, shutdown_degradation_factor=0.999,
     HFR_growth_const=5e-8, cathode_pressure_bar=30.0, add_recombination_catalyst="No",
+    grc_thickness_cm3_per_mg=6e-5,
+    grc_kinetic_constant=2.5,
 )
 
 
@@ -55,7 +57,9 @@ def _build_our():
                  potential_step_dissolution=_CELL_KW["potential_step_dissolution"],
                  shutdown_degradation_factor=_CELL_KW["shutdown_degradation_factor"],
                  HFR_growth_const=_CELL_KW["HFR_growth_const"],
-                 operating_temperature_K=_CELL_KW["operating_temperature_K"])
+                 operating_temperature_K=_CELL_KW["operating_temperature_K"],
+                 grc_thickness_cm3_per_mg=_CELL_KW["grc_thickness_cm3_per_mg"],
+                 grc_kinetic_constant=_CELL_KW["grc_kinetic_constant"])
     cell = Electrolysis_cell(membrane_obj=m, catalyst_obj=c,
                              cathode_pressure=_CELL_KW["cathode_pressure_bar"],
                              add_recombination_catalyst=_CELL_KW["add_recombination_catalyst"])

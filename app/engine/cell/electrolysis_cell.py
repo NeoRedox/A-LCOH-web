@@ -108,11 +108,12 @@ class Electrolysis_cell:
         """
         flux_H2_inlet, _, flux_O2_gen, _ = self.h2_crossover_method(current_density)
         percentage_H2inO2_before_GRC, percentage_H2inO2_after_GRC = H2_recombination_func(
-            self.catalyst_obj.name,
-            flux_H2_inlet,
-            flux_O2_gen,
-            self.operating_temperature_K,
-            self.add_recombination_catalyst,
+            grc_thickness_cm3_per_mg=self.catalyst_obj.grc_thickness_cm3_per_mg,
+            grc_kinetic_constant=self.catalyst_obj.grc_kinetic_constant,
+            flux_H2_inlet=flux_H2_inlet,
+            flux_O2_gen=flux_O2_gen,
+            Operating_Temperature_K=self.operating_temperature_K,
+            add_recombination_catalyst=self.add_recombination_catalyst,
         )
         return percentage_H2inO2_before_GRC, percentage_H2inO2_after_GRC
 

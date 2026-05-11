@@ -35,6 +35,8 @@ CELL_INPUTS = {
     "HFR_growth_const": 5e-8,
     "cathode_pressure_bar": 30.0,
     "add_recombination_catalyst": "No",
+    "grc_thickness_cm3_per_mg": 6e-5,
+    "grc_kinetic_constant": 2.5,
 }
 PLANT_INPUTS = {
     "electrode_area_cm2": 1000,
@@ -94,6 +96,8 @@ def _build_migrated(cell_inputs: dict, plant_inputs: dict) -> Any:
         shutdown_degradation_factor=cell_inputs["shutdown_degradation_factor"],
         HFR_growth_const=cell_inputs["HFR_growth_const"],
         operating_temperature_K=cell_inputs["operating_temperature_K"],
+        grc_thickness_cm3_per_mg=cell_inputs["grc_thickness_cm3_per_mg"],
+        grc_kinetic_constant=cell_inputs["grc_kinetic_constant"],
     )
     cell = Electrolysis_cell(
         membrane_obj=membrane,

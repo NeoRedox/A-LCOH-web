@@ -44,6 +44,8 @@ INPUTS = {
     "HFR_growth_const": 5e-8,
     "cathode_pressure_bar": 30.0,
     "add_recombination_catalyst": "No",
+    "grc_thickness_cm3_per_mg": 6e-5,
+    "grc_kinetic_constant": 2.5,
 }
 CURRENT_RANGE = 4
 DIVISIONS_POLARIZATION = 1500
@@ -80,6 +82,8 @@ def _build_migrated_curves() -> dict[str, Any]:
         shutdown_degradation_factor=INPUTS["shutdown_degradation_factor"],
         HFR_growth_const=INPUTS["HFR_growth_const"],
         operating_temperature_K=INPUTS["operating_temperature_K"],
+        grc_thickness_cm3_per_mg=INPUTS["grc_thickness_cm3_per_mg"],
+        grc_kinetic_constant=INPUTS["grc_kinetic_constant"],
     )
     cell = Electrolysis_cell(
         membrane_obj=membrane,

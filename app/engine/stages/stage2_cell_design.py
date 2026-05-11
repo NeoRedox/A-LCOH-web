@@ -22,34 +22,35 @@ from app.engine.stages._engine_imports import get_engine_data_path
 def _load_membrane_from_db(
     db_data: dict[str, Any],
     operating_temperature_k: float,
-) -> tuple[str, float, float, list[float]]:
+) -> tuple[str, float, float, list[float], float, float]:
     """Extract membrane properties from DB-provided dict.
 
     Cyclomatic complexity: 2
     Algorithmic complexity: O(F) where F is frr_data length
 
-    Returns (name, initial_thickness_cm, density, frr_list_at_closest_temp).
+    Returns (name, initial_thickness_cm, density, frr_list, f_mass_fraction,
+    water_content_lambda).
     """
     name = db_data["name"]
     thickness = db_data["initial_thickness_cm"]
     density = db_data["density_g_per_cm3"]
     frr_data = db_data["frr_data"]
 
-    # Group FRR by temperature, find closest
     temps = sorted(set(e["temperature_k"] for e in frr_data))
     closest_t = min(temps, key=lambda t: abs(operating_temperature_k - t))
-
-    # Filter and sort by current density
     at_temp = sorted(
         [e for e in frr_data if e["temperature_k"] == closest_t],
         key=lambda e: e["current_density"],
     )
     frr_list = [e["frr"] for e in at_temp]
 
-    return name, thickness, density, frr_list
+    f_mass_fraction = float(db_data.get("f_mass_fraction", 0.5))
+    water_content_lambda = float(db_data.get("water_content_lambda", 22.0))
+
+    return name, thickness, density, frr_list, f_mass_fraction, water_content_lambda
 
 
-def _load_catalyst_from_db(db_data: dict[str, Any]) -> dict[str, float]:
+def _load_catalyst_from_db(db_data: dict[str, Any]) -> dict[str, Any]:
     """Extract catalyst properties from DB-provided dict.
 
     Cyclomatic complexity: 1
@@ -63,6 +64,8 @@ def _load_catalyst_from_db(db_data: dict[str, Any]) -> dict[str, float]:
         "potential_step_dissolution": db_data["potential_step_dissolution"],
         "shutdown_degradation_factor": db_data["shutdown_degradation_factor"],
         "HFR_growth_const": db_data["hfr_growth_constant"],
+        "grc_thickness_cm3_per_mg": db_data.get("grc_thickness_cm3_per_mg"),
+        "grc_kinetic_constant": db_data.get("grc_kinetic_constant"),
     }
 
 
@@ -99,8 +102,17 @@ def run(engine_base_path: str, inputs: dict[str, Any]) -> dict[str, Any]:
     # --- Membrane ---
     membrane_db_data = inputs.get("_membrane_db_data")
     if membrane_db_data:
-        membrane_name, initial_thickness_cm, membrane_density, frr_list = (
+        membrane_name, initial_thickness_cm, membrane_density, frr_list, f_mass_fraction, water_content_lambda = (
             _load_membrane_from_db(membrane_db_data, operating_temperature_k)
+        )
+        membrane_obj = Membrane(
+            name=membrane_name,
+            initial_thickness_cm=initial_thickness_cm,
+            density=membrane_density,
+            FRR_list=frr_list,
+            operating_temperature_K=operating_temperature_k,
+            water_content_lambda=water_content_lambda,
+            f_mass_fraction=f_mass_fraction,
         )
     else:
         # CSV fallback
@@ -117,15 +129,15 @@ def run(engine_base_path: str, inputs: dict[str, Any]) -> dict[str, Any]:
         frr_list = membrane_df["FRR (g/h/cm2)"].values.tolist()
         initial_thickness_cm = float(membrane_df["Initial thickness (cm)"].iloc[0])
         membrane_density = float(membrane_df["Membrane density (g/cm3)"].iloc[0])
-
-    membrane_obj = Membrane(
-        name=membrane_name,
-        initial_thickness_cm=initial_thickness_cm,
-        density=membrane_density,
-        FRR_list=frr_list,
-        operating_temperature_K=operating_temperature_k,
-        water_content_lambda=22,
-    )
+        membrane_obj = Membrane(
+            name=membrane_name,
+            initial_thickness_cm=initial_thickness_cm,
+            density=membrane_density,
+            FRR_list=frr_list,
+            operating_temperature_K=operating_temperature_k,
+            water_content_lambda=22,
+            f_mass_fraction=0.5,
+        )
 
     # --- Catalyst ---
     catalyst_db_data = inputs.get("_catalyst_db_data")
@@ -164,6 +176,8 @@ def run(engine_base_path: str, inputs: dict[str, Any]) -> dict[str, Any]:
         shutdown_degradation_factor=cat_props["shutdown_degradation_factor"],
         HFR_growth_const=cat_props["HFR_growth_const"],
         operating_temperature_K=operating_temperature_k,
+        grc_thickness_cm3_per_mg=cat_props.get("grc_thickness_cm3_per_mg"),
+        grc_kinetic_constant=cat_props.get("grc_kinetic_constant"),
     )
 
     # --- Electrolysis Cell ---

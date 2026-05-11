@@ -235,3 +235,30 @@ def test_baseline_defaults_returns_expected_keys_and_types() -> None:
         assert isinstance(result[k], (int, float)), (
             f"baseline[{k}] must be numeric, got {type(result[k])}"
         )
+
+
+def test_baseline_defaults_uses_roberto_geometry_formula() -> None:
+    """Step 3 baseline must derive area & n_cells from `max_power_kw`, not from
+    the old hardcoded 1000/80 pair. Locks the integration to
+    `app.engine.geometry.electrode_area.compute_baseline_geometry`.
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(1)
+    """
+    from app.engine.geometry.electrode_area import compute_baseline_geometry
+    from app.services.mesh_generator import compute_geometry_baseline_defaults
+
+    max_power_kw = 350_000.0
+    baseline = compute_geometry_baseline_defaults(max_power_kw)
+    geom = compute_baseline_geometry(max_power_kw)
+
+    assert baseline["electrode_area_cm2"] != 1000, (
+        "baseline must no longer hardcode area_cm2=1000"
+    )
+    assert baseline["n_cells_per_stack"] != 80, (
+        "baseline must no longer hardcode n_cells=80"
+    )
+    assert baseline["electrode_area_cm2"] == int(geom["electrode_area_per_cell_cm2"])
+    assert baseline["n_cells_per_stack"] == int(geom["n_cells_per_stack"])
+    assert baseline["n_stacks_per_train"] == int(geom["n_stacks_per_train"])
+    assert baseline["n_trains"] == int(geom["n_trains"])

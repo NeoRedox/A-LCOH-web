@@ -164,32 +164,26 @@ class MeshGenerator:
 
 def compute_geometry_baseline_defaults(
     max_power_kw: float,
-    area_cm2: float = 1000.0,
-    n_cells: int = 80,
+    *,
     pressure_bar: float = 30.0,
 ) -> dict[str, int | float]:
-    """Compute sensible Step 3 defaults from the geometry baseline algorithm.
+    """Compute Step 3 defaults from Roberto's baseline-geometry algorithm.
 
-    Runs MeshGenerator.generate() with reference-code constants and takes the
-    midpoint of the resulting mesh as the baseline operating point.  This gives
-    a n_stacks_per_train / n_trains pair that sits in the middle of the
-    power-density range [2 – 10.2 W/cm²], which is a reasonable starting
-    geometry for a new scenario.
+    Delegates to `app.engine.geometry.electrode_area.compute_baseline_geometry`,
+    which derives electrode area, cells-per-stack, stacks-per-train and trains
+    from `max_power_kw`. Replaces an earlier path that hardcoded area=1000 cm²
+    and n_cells=80 and only sampled stacks/trains via the optimization mesh.
 
     Cyclomatic complexity: 1
-    Algorithmic complexity: O(mesh_points)
+    Algorithmic complexity: O(1)
     """
-    config = OptimizationConfig()
-    baseline_geometry: dict[str, float] = {
-        "baseline_electrode_area_cm2": area_cm2,
-        "baseline_n_cells_per_stack": float(n_cells),
-    }
-    points = MeshGenerator().generate(baseline_geometry, max_power_kw, config)
-    mid = points[len(points) // 2]
+    from app.engine.geometry.electrode_area import compute_baseline_geometry
+
+    geom = compute_baseline_geometry(max_power_kw)
     return {
-        "electrode_area_cm2": int(area_cm2),
-        "n_cells_per_stack": n_cells,
-        "n_stacks_per_train": mid.n_stacks_per_train,
-        "n_trains": mid.n_trains,
+        "electrode_area_cm2": int(geom["electrode_area_per_cell_cm2"]),
+        "n_cells_per_stack": int(geom["n_cells_per_stack"]),
+        "n_stacks_per_train": int(geom["n_stacks_per_train"]),
+        "n_trains": int(geom["n_trains"]),
         "plant_pressure_target_bar": int(pressure_bar),
     }

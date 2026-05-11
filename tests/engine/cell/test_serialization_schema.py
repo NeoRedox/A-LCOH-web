@@ -29,6 +29,8 @@ CATALYST_KEYS = {
     "potential_step_dissolution",
     "shutdown_degradation_factor",
     "HFR_growth_const",
+    "grc_thickness_cm3_per_mg",
+    "grc_kinetic_constant",
 }
 CELL_KEYS = {
     "operating_Temperature_K",

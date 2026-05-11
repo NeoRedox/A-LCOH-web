@@ -33,6 +33,8 @@ class Catalyst:
         shutdown_degradation_factor: float,
         HFR_growth_const: float,
         operating_temperature_K: float,
+        grc_thickness_cm3_per_mg: float | None = None,
+        grc_kinetic_constant: float | None = None,
     ) -> None:
         """Construct a Catalyst.
 
@@ -51,6 +53,8 @@ class Catalyst:
         self.HFR_growth_const: float = HFR_growth_const
         self.operating_temperature_K: float = operating_temperature_K
         self.initial_loading: float = self.loading_mg_per_cm2
+        self.grc_thickness_cm3_per_mg: float | None = grc_thickness_cm3_per_mg
+        self.grc_kinetic_constant: float | None = grc_kinetic_constant
 
     def exchange_current_method(self, operating_temperature_K: float) -> float:
         """Exchange current at given operating temperature.
@@ -141,4 +145,6 @@ class Catalyst:
             "potential_step_dissolution": self.potential_step_dissolution,
             "shutdown_degradation_factor": self.shutdown_degradation_factor,
             "HFR_growth_const": self.HFR_growth_const,
+            "grc_thickness_cm3_per_mg": self.grc_thickness_cm3_per_mg,
+            "grc_kinetic_constant": self.grc_kinetic_constant,
         }

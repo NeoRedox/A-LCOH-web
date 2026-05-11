@@ -201,6 +201,7 @@ services:
       - ./pytest.ini:/app/pytest.ini
       - ./requirements.txt:/app/requirements.txt
       - ./docs/reference_code/A-LCOH-software:/app/base_refcode:ro
+      - ./docs/reference_code/A-LCOH-software-2:/app/refcode_v2:ro
       - "./Model Database Input:/app/engine_data/Model Database Input:ro"
       - ./scripts:/app/scripts
     networks:

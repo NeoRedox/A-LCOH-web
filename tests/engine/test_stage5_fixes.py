@@ -118,49 +118,25 @@ def test_stage5_loop_has_max_simulation_hours_and_break() -> None:
 # ---------------------------------------------------------------------------
 
 def test_bug01_loading_loss_func_argument_order() -> None:
-    """Catalyst.loading_loss_method must pass Anode_overpotential before time_interval_h.
+    """Catalyst.loading_loss_method passes Anode_overpotential before time_interval_h.
 
-    The Loading_loss_func signature is:
-        Loading_loss_func(peak_loss_rate, potential_step_dissolution,
-                          Anode_overpotential, time_interval_h,
-                          current_density, previous_current_density)
-    Verify that in loading_loss_method the call places Anode_overpotential
-    as the third positional argument (before time_interval_h).
+    Verifies our migrated app.engine.cell.catalyst.Catalyst preserves the correct
+    argument order to Loading_loss_func (BUG-01 fix).
 
     Cyclomatic complexity: 1
     Algorithmic complexity: O(N) where N is length of source string
     """
-    import sys
-    import os
-    _REF_PATH = os.path.abspath(
-        os.path.join(os.path.dirname(__file__), "..", "..", "docs", "reference_code", "A-LCOH-software")
+    from app.engine.cell.catalyst import Catalyst
+
+    source = inspect.getsource(Catalyst.loading_loss_method)
+    call_start = source.index("Loading_loss_func(")
+    call_fragment = source[call_start:]
+    pos_anode = call_fragment.index("Anode_overpotential")
+    pos_time = call_fragment.index("time_interval_h")
+    assert pos_anode < pos_time, (
+        "BUG-01: In Catalyst.loading_loss_method, Anode_overpotential appears AFTER "
+        "time_interval_h in the Loading_loss_func call."
     )
-    _added = _REF_PATH not in sys.path
-    try:
-        if _added:
-            sys.path.insert(0, _REF_PATH)
-        # Remove cached modules to ensure a fresh import
-        for key in list(sys.modules.keys()):
-            if key.startswith("modules"):
-                del sys.modules[key]
-        from modules.objects.Catalyst import Catalyst  # noqa: F401
-        source = inspect.getsource(Catalyst.loading_loss_method)
-        # Find the Loading_loss_func call and verify Anode_overpotential precedes time_interval_h
-        call_start = source.index("Loading_loss_func(")
-        call_fragment = source[call_start:]
-        pos_anode = call_fragment.index("Anode_overpotential")
-        pos_time = call_fragment.index("time_interval_h")
-        assert pos_anode < pos_time, (
-            "BUG-01: In Catalyst.loading_loss_method, Anode_overpotential appears AFTER "
-            "time_interval_h in the Loading_loss_func call. "
-            "It must appear BEFORE time_interval_h (3rd positional arg)."
-        )
-    finally:
-        if _added and _REF_PATH in sys.path:
-            sys.path.remove(_REF_PATH)
-        for key in list(sys.modules.keys()):
-            if key.startswith("modules"):
-                del sys.modules[key]
 
 
 # ---------------------------------------------------------------------------
@@ -168,47 +144,27 @@ def test_bug01_loading_loss_func_argument_order() -> None:
 # ---------------------------------------------------------------------------
 
 def test_bug02_h2_recombination_func_amplifier_no_name_error() -> None:
-    """H2_recombination_func with catalyst_name='Amplifier' must not raise NameError.
+    """H2_recombination_func('Amplifier') does not raise NameError.
 
-    Line 155 of echem.py used the undefined name 'initial_loading'. The fix
-    replaces it with 1.0, matching the Defended Iridium and Iridium branches.
-    This test calls the function and asserts it returns two floats without error.
+    Verifies our migrated app.engine.cell.echem has the Amplifier branch
+    fully defined (BUG-02 fix).
 
     Cyclomatic complexity: 1
     Algorithmic complexity: O(1)
     """
-    import sys
-    import os
-    _REF_PATH = os.path.abspath(
-        os.path.join(os.path.dirname(__file__), "..", "..", "docs", "reference_code", "A-LCOH-software")
+    from app.engine.cell.echem import H2_recombination_func
+
+    result = H2_recombination_func(
+        catalyst_name="Amplifier",
+        flux_H2_inlet=0.5,
+        flux_O2_gen=0.25,
+        Operating_Temperature_K=353.0,
+        add_recombination_catalyst="No",
     )
-    _added = _REF_PATH not in sys.path
-    try:
-        if _added:
-            sys.path.insert(0, _REF_PATH)
-        for key in list(sys.modules.keys()):
-            if key.startswith("modules"):
-                del sys.modules[key]
-        from modules.echem import H2_recombination_func
-        result = H2_recombination_func(
-            catalyst_name="Amplifier",
-            flux_H2_inlet=0.5,
-            flux_O2_gen=0.25,
-            Operating_Temperature_K=353.0,
-            add_recombination_catalyst="No",
-        )
-        assert isinstance(result, tuple) and len(result) == 2, (
-            "BUG-02: H2_recombination_func should return a 2-tuple."
-        )
-        before, after = result
-        assert isinstance(before, float), "BUG-02: first return value must be float"
-        assert isinstance(after, float), "BUG-02: second return value must be float"
-    finally:
-        if _added and _REF_PATH in sys.path:
-            sys.path.remove(_REF_PATH)
-        for key in list(sys.modules.keys()):
-            if key.startswith("modules"):
-                del sys.modules[key]
+    assert isinstance(result, tuple) and len(result) == 2
+    before, after = result
+    assert isinstance(before, float)
+    assert isinstance(after, float)
 
 
 # ---------------------------------------------------------------------------

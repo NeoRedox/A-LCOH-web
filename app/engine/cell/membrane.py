@@ -27,6 +27,7 @@ class Membrane:
         FRR_list: list[float],
         operating_temperature_K: float,
         water_content_lambda: float = 22,
+        f_mass_fraction: float = 0.5,
     ) -> None:
         """Construct a Membrane.
 
@@ -41,7 +42,7 @@ class Membrane:
         # Fixed properties
         self.initial_thickness_cm: float = initial_thickness_cm
         self.density: float = density
-        self.F_mass_fraction: float = 0.5
+        self.F_mass_fraction: float = f_mass_fraction
         self.water_content_lambda: float = water_content_lambda
         self.operating_temperature_K: float = operating_temperature_K
 
@@ -100,4 +101,5 @@ class Membrane:
             "FRR_list": self.FRR_list,
             "operating_Temperature_K": self.operating_temperature_K,
             "water_content_lambda": self.water_content_lambda,
+            "f_mass_fraction": self.F_mass_fraction,
         }

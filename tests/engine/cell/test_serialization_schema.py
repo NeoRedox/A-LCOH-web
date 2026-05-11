@@ -16,6 +16,7 @@ MEMBRANE_KEYS = {
     "FRR_list",
     "operating_Temperature_K",  # note the capital T (preserved from refcode)
     "water_content_lambda",
+    "f_mass_fraction",
 }
 CATALYST_KEYS = {
     "name",

@@ -67,7 +67,7 @@ _EA_CATHODE: float = 18000.0           # J/mol
 _STD_OER: float = 1.23                 # V
 _EOC_T_CONST: float = -0.836e-3        # V/K
 _ALFA: float = 0.5
-_ZETA: float = 2
+_ZETA: float = 2.0
 _ALFA_ZETA_F: float = _ALFA * _FARADAY * _ZETA
 
 
@@ -125,7 +125,7 @@ def Loading_loss_func(
     Anode_overpotential: float,
     time_interval_h: float,
     current_density: float,
-    previous_current_density: float,
+    previous_current_density: float | None,
 ) -> float:
     """Catalyst loading loss over an hour given anodic overpotential.
 
@@ -169,7 +169,7 @@ _HENRY_A: float = -48.161
 _HENRY_B: float = 5528.45             # K
 _HENRY_C: float = 16.89
 _WATER_CONC: float = 55560.0          # mol/m3
-_SAT_PRESSURE_WATER: float = 10.0 ** (8.07 - 1730.0 / (233.42 + 353.0)) / 133.3
+_SAT_PRESSURE_WATER: float = 10.0 ** (8.07 - 1730.0 / (233.42 + 353.0)) / 133.3  # constant at 353K
 
 
 def H2_crossover_func(
@@ -227,7 +227,7 @@ def H2_recombination_func(
 ) -> tuple[float, float]:
     """H2-in-O2 fractions before/after the recombination catalyst.
 
-    Cyclomatic complexity: 5
+    Cyclomatic complexity: 6
     Algorithmic complexity: O(1)
     """
     if flux_H2_inlet == 0:

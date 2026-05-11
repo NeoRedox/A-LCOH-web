@@ -16,7 +16,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from app.engine.stages._engine_imports import setup_engine_path, get_engine_data_path
+from app.engine.stages._engine_imports import get_engine_data_path
 
 
 def _load_membrane_from_db(
@@ -88,11 +88,10 @@ def run(engine_base_path: str, inputs: dict[str, Any]) -> dict[str, Any]:
     dict with keys: ``objects`` (live Python objects) and ``output``
     (serializable membrane/catalyst/cell dicts + curve dicts).
     """
-    setup_engine_path()
     data_path = get_engine_data_path()
-    from modules.objects.Membrane import Membrane
-    from modules.objects.Catalyst import Catalyst
-    from modules.objects.Electrolysis_cell import Electrolysis_cell
+    from app.engine.cell.membrane import Membrane
+    from app.engine.cell.catalyst import Catalyst
+    from app.engine.cell.electrolysis_cell import Electrolysis_cell
 
     operating_temperature_c = inputs["operating_temperature_C"]
     operating_temperature_k = operating_temperature_c + 273

@@ -42,7 +42,12 @@ BASE_DIR = Path(__file__).resolve().parent
 settings = get_settings()
 
 app = FastAPI(
-    title="LCOH Web Platform",
+    title="A_LCOH",
+    version="1.0",
+    description=(
+        "PEM electrolysis LCOH platform. "
+        "REST API for programmatic access at /api/v1 (see /docs)."
+    ),
     debug=settings.debug,
 )
 

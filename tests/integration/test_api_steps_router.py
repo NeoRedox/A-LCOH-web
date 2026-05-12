@@ -210,3 +210,24 @@ async def test_commit_rejects_non_done_step(
             headers={"Authorization": f"Bearer {token}"},
         )
     assert r.status_code == 409, r.text
+
+
+# ── Task 10: CSV upload ─────────────────────────────────────────────────────
+
+async def test_csv_upload_attaches_artifact(
+    db_session, client_with_db,
+) -> None:
+    user, token = await _premium_user_with_token(db_session)
+    async with AsyncClient(transport=client_with_db, base_url="http://t") as c:
+        sid = (await c.post(
+            "/api/v1/sessions", json={"name": "s"},
+            headers={"Authorization": f"Bearer {token}"},
+        )).json()["id"]
+        files = {"file": ("p.csv", b"hour,power_kw\n0,100\n1,200\n", "text/csv")}
+        r = await c.post(
+            f"/api/v1/sessions/{sid}/steps/1/profile-csv",
+            files=files,
+            headers={"Authorization": f"Bearer {token}"},
+        )
+    assert r.status_code == 200, r.text
+    assert r.json() == {"status": "uploaded", "filename": "p.csv"}

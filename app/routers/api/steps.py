@@ -12,7 +12,7 @@ import logging
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Body, Depends, HTTPException, status
+from fastapi import APIRouter, Body, Depends, File, HTTPException, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,6 +23,7 @@ from app.models.scenario_step import ScenarioStep
 from app.models.user import User
 from app.schemas.api_v1.inputs import STEP_INPUT_SCHEMAS
 from app.schemas.api_v1.responses import StepResultResponse, StepStatus
+from app.services.artifact_service import save_artifact
 from app.services.step_service import commit_step, save_input_draft
 
 router = APIRouter(tags=["steps"])
@@ -256,3 +257,40 @@ async def commit_step_endpoint(
     await commit_step(db, scenario.id, step_number)
     await db.commit()
     return {"step_number": step_number, "status": step.status}
+
+
+@router.post("/sessions/{session_id}/steps/1/profile-csv")
+async def upload_step1_profile_csv(
+    session_id: uuid.UUID,
+    file: UploadFile = File(...),
+    user: User = Depends(get_current_api_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, str]:
+    """Store the uploaded CSV as a ScenarioArtifact for step 1.
+
+    Replaces any prior current CSV artifact for the same step (handled by
+    ``save_artifact`` which deactivates previous current rows of the same
+    type). Mirrors the wizard's contract: artifact_type ``"csv"``, stored
+    filename ``"uploaded_profile.csv"`` regardless of the upload name.
+
+    # Cyclomatic complexity: 2
+    # Algorithmic complexity: O(N) where N is the CSV byte length
+    """
+    scenario = await _scenario_for_user(
+        db, session_id=session_id, user_id=user.id,
+    )
+    step = await _step(db, scenario_id=scenario.id, step_number=1)
+    raw: bytes = await file.read()
+    original_filename: str = file.filename or "uploaded.csv"
+    await save_artifact(
+        db,
+        scenario_id=scenario.id,
+        step_id=step.id,
+        step_number=1,
+        filename="uploaded_profile.csv",
+        data=raw,
+        artifact_type="csv",
+        content_type="text/csv",
+    )
+    await db.commit()
+    return {"status": "uploaded", "filename": original_filename}

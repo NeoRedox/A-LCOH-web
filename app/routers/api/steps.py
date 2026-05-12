@@ -22,6 +22,7 @@ from app.models.scenario import Scenario
 from app.models.scenario_step import ScenarioStep
 from app.models.user import User
 from app.schemas.api_v1.inputs import STEP_INPUT_SCHEMAS
+from app.schemas.api_v1.responses import StepResultResponse, StepStatus
 from app.services.step_service import save_input_draft
 
 router = APIRouter(tags=["steps"])
@@ -188,3 +189,44 @@ async def run_step(
         "step_number": step_number,
         "status": "running",
     }
+
+
+@router.get(
+    "/sessions/{session_id}/steps/{step_number}/result",
+    response_model=StepResultResponse,
+)
+async def get_step_result(
+    session_id: uuid.UUID, step_number: int,
+    user: User = Depends(get_current_api_user),
+    db: AsyncSession = Depends(get_db),
+) -> StepResultResponse:
+    """Poll step state. Maps DB status to API status enum.
+
+    # Cyclomatic complexity: 5
+    # Algorithmic complexity: O(1)
+    """
+    scenario = await _scenario_for_user(
+        db, session_id=session_id, user_id=user.id,
+    )
+    step = await _step(
+        db, scenario_id=scenario.id, step_number=step_number,
+    )
+
+    if step.status == "running":
+        return StepResultResponse(
+            status=StepStatus.running, step_number=step_number,
+            current_stage=step.current_stage, stage_total=step_number,
+        )
+    if step.status in ("done", "locked") and step.output_summary is not None:
+        return StepResultResponse(
+            status=StepStatus.done, step_number=step_number,
+            result=step.output_summary,
+        )
+    if step.status == "error":
+        return StepResultResponse(
+            status=StepStatus.error, step_number=step_number,
+            error=getattr(step, "error_message", None) or "Engine failed",
+        )
+    return StepResultResponse(
+        status=StepStatus.pending, step_number=step_number, result=None,
+    )

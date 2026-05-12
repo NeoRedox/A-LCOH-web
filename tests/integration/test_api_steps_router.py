@@ -99,3 +99,60 @@ async def test_run_step2_without_step1_committed_returns_409(
             headers={"Authorization": f"Bearer {token}"},
         )
     assert r.status_code == 409, r.text
+
+
+# ── Task 8: result poll ─────────────────────────────────────────────────────
+
+async def test_result_pending_when_never_run(
+    db_session, client_with_db,
+) -> None:
+    user, token = await _premium_user_with_token(db_session)
+    async with AsyncClient(transport=client_with_db, base_url="http://t") as c:
+        sid = (await c.post(
+            "/api/v1/sessions", json={"name": "s"},
+            headers={"Authorization": f"Bearer {token}"},
+        )).json()["id"]
+        r = await c.get(
+            f"/api/v1/sessions/{sid}/steps/1/result",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["status"] == "pending"
+    assert body["result"] is None
+
+
+async def test_result_done_returns_output_summary(
+    db_session, client_with_db,
+) -> None:
+    user, token = await _premium_user_with_token(db_session)
+    async with AsyncClient(transport=client_with_db, base_url="http://t") as c:
+        sid = (await c.post(
+            "/api/v1/sessions", json={"name": "s"},
+            headers={"Authorization": f"Bearer {token}"},
+        )).json()["id"]
+
+    # Mark step1 done with synthetic output_summary via direct DB write
+    from app.models.scenario_step import ScenarioStep
+    from sqlalchemy import select
+    import uuid as _uuid
+
+    res = await db_session.execute(
+        select(ScenarioStep).where(
+            ScenarioStep.scenario_id == _uuid.UUID(sid),
+            ScenarioStep.step_number == 1,
+        )
+    )
+    step = res.scalar_one()
+    step.status = "done"
+    step.output_summary = {"avg_power_kw": 4200}
+    await db_session.commit()
+
+    async with AsyncClient(transport=client_with_db, base_url="http://t") as c:
+        r = await c.get(
+            f"/api/v1/sessions/{sid}/steps/1/result",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+    body = r.json()
+    assert body["status"] == "done"
+    assert body["result"]["avg_power_kw"] == 4200

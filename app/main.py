@@ -25,6 +25,7 @@ from app.models.user import User
 from app.services.billing_service import get_user_active_tier
 from app.routers.account import router as account_router
 from app.routers.admin import router as admin_router
+from app.routers.api import router as api_v1_router
 from app.routers.auth import router as auth_router
 from app.routers.billing import router as billing_router
 from app.routers.catalysts import router as catalysts_router
@@ -183,6 +184,7 @@ app.include_router(optimization_router)
 app.include_router(wizard_router)
 app.include_router(health_router)
 app.include_router(deletion_router)
+app.include_router(api_v1_router)
 
 
 # ---------------------------------------------------------------------------

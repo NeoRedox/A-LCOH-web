@@ -33,6 +33,8 @@ class Scenario(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     name: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(Text, server_default="draft", nullable=False)
+    # Source channel: 'web' (wizard UI) or 'api' (REST API). See migration 8a83fdf56b1f.
+    source: Mapped[str] = mapped_column(Text, server_default="web", nullable=False)
     current_step: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
     deleted_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True,

@@ -23,7 +23,7 @@ from app.models.scenario_step import ScenarioStep
 from app.models.user import User
 from app.schemas.api_v1.inputs import STEP_INPUT_SCHEMAS
 from app.schemas.api_v1.responses import StepResultResponse, StepStatus
-from app.services.step_service import save_input_draft
+from app.services.step_service import commit_step, save_input_draft
 
 router = APIRouter(tags=["steps"])
 
@@ -230,3 +230,29 @@ async def get_step_result(
     return StepResultResponse(
         status=StepStatus.pending, step_number=step_number, result=None,
     )
+
+
+@router.post("/sessions/{session_id}/steps/{step_number}/commit")
+async def commit_step_endpoint(
+    session_id: uuid.UUID, step_number: int,
+    user: User = Depends(get_current_api_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Commit a step (delegates to step_service.commit_step).
+
+    # Cyclomatic complexity: 3
+    # Algorithmic complexity: O(1)
+    """
+    scenario = await _scenario_for_user(
+        db, session_id=session_id, user_id=user.id,
+    )
+    step = await _step(db, scenario_id=scenario.id, step_number=step_number)
+    if step.status != "done":
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"Step {step_number} must be 'done' before committing "
+            f"(current: {step.status})",
+        )
+    await commit_step(db, scenario.id, step_number)
+    await db.commit()
+    return {"step_number": step_number, "status": step.status}

@@ -156,3 +156,57 @@ async def test_result_done_returns_output_summary(
     body = r.json()
     assert body["status"] == "done"
     assert body["result"]["avg_power_kw"] == 4200
+
+
+# ── Task 9: commit ──────────────────────────────────────────────────────────
+
+async def test_commit_locks_step(
+    db_session, client_with_db,
+) -> None:
+    user, token = await _premium_user_with_token(db_session)
+    async with AsyncClient(transport=client_with_db, base_url="http://t") as c:
+        sid = (await c.post(
+            "/api/v1/sessions", json={"name": "s"},
+            headers={"Authorization": f"Bearer {token}"},
+        )).json()["id"]
+
+    # Mark step1 done with synthetic input_draft + output_summary
+    from app.models.scenario_step import ScenarioStep
+    from sqlalchemy import select
+    import uuid as _uuid
+    res = await db_session.execute(
+        select(ScenarioStep).where(
+            ScenarioStep.scenario_id == _uuid.UUID(sid),
+            ScenarioStep.step_number == 1,
+        )
+    )
+    step = res.scalar_one()
+    step.status = "done"
+    step.input_draft = {"profile_type": "Flat",
+                        "plant_design_capacity_kw": 1000}
+    step.output_summary = {"x": 1}
+    await db_session.commit()
+
+    async with AsyncClient(transport=client_with_db, base_url="http://t") as c:
+        r = await c.post(
+            f"/api/v1/sessions/{sid}/steps/1/commit", json={},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "locked"
+
+
+async def test_commit_rejects_non_done_step(
+    db_session, client_with_db,
+) -> None:
+    user, token = await _premium_user_with_token(db_session)
+    async with AsyncClient(transport=client_with_db, base_url="http://t") as c:
+        sid = (await c.post(
+            "/api/v1/sessions", json={"name": "s"},
+            headers={"Authorization": f"Bearer {token}"},
+        )).json()["id"]
+        r = await c.post(
+            f"/api/v1/sessions/{sid}/steps/1/commit", json={},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+    assert r.status_code == 409, r.text

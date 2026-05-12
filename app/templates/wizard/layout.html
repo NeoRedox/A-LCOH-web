@@ -15,6 +15,14 @@
 {% endblock %}
 
 {% block content %}
+{% if scenario and scenario.source == 'api' %}
+<div class="alert alert-info" role="alert">
+    <i class="bi bi-info-circle-fill me-1"></i>
+    <strong>API scenario.</strong> This scenario was created via the REST API
+    and can only be modified programmatically. Run and Commit buttons are
+    hidden in the UI.
+</div>
+{% endif %}
 <div class="d-flex flex-column flex-lg-row gap-4 align-items-stretch align-items-lg-start">
 
     {# ── Step Sidebar ──────────────────────────────────────── #}

@@ -25,6 +25,7 @@
         </div>
 
         {# ── Optimization section ─────────────────────────────────── #}
+        {% if not (scenario and scenario.source == 'api') %}
         <div class="mt-3 d-flex gap-2 flex-wrap align-items-center">
             <button type="button" class="btn btn-outline-primary btn-sm"
                     data-bs-toggle="modal" data-bs-target="#optimizeModal">
@@ -39,6 +40,7 @@
         </div>
         <div id="optimization-section" class="mt-3"></div>
         {% include "components/optimization_config_modal.html" %}
+        {% endif %}
 
         {# ── Upgrade CTA ─────────────────────────────────────────── #}
         <div class="cc-upgrade-cta mt-4">

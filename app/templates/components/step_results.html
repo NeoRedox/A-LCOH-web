@@ -196,7 +196,7 @@
     </div>
 </div>
 {% endif %}
-{% if step.status == 'ready_to_commit' %}
+{% if step.status == 'ready_to_commit' and not (scenario and scenario.source == 'api') %}
     {% if step.committed_at %}
     {# Re-commit: show modal trigger + modal together so HTMX delivers both #}
     <div class="commit-action-wrapper">

@@ -730,6 +730,7 @@ async def step_progress(
         "components/step_results_full.html",
         {
             "request": request,
+            "scenario": scenario,
             "step": step,
             "step_number": step_number,
             "scenario_id": scenario_id,

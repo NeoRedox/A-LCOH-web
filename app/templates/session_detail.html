@@ -124,7 +124,12 @@
                     {% set next_step = scenario.current_step if scenario.current_step and scenario.current_step > 0 else 1 %}
                     <tr>
                         <td class="ps-4 cc-cell-date">{{ scenario.created_at.strftime('%m/%d/%Y') }}</td>
-                        <td><span class="fw-semibold">{{ scenario.name or "Untitled Scenario" }}</span></td>
+                        <td>
+                            <span class="fw-semibold">{{ scenario.name or "Untitled Scenario" }}</span>
+                            {% if scenario.source == 'api' %}
+                            <span class="badge bg-info text-dark ms-1" title="Created via API">API</span>
+                            {% endif %}
+                        </td>
                         <td class="cc-cell-description">{{ scenario.description or '—' }}</td>
                         <td>
                             {% if scenario.final_lcoh_usd_per_kg is not none %}

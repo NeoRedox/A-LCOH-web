@@ -17,7 +17,7 @@ def test_base_has_all_tables():
         "users", "sessions", "scenarios", "scenario_steps", "jobs", "artifacts",
         "catalysts", "membranes", "tiers", "subscriptions", "processed_webhook_events",
         "optimization_runs", "optimization_cases", "session_optimization_runs",
-        "password_reset_tokens",
+        "password_reset_tokens", "api_keys",
     }
     actual = set(Base.metadata.tables.keys())
     assert expected == actual
@@ -65,3 +65,18 @@ def test_optimization_case_has_timing_columns():
     cols = {c.name for c in OptimizationCase.__table__.columns}
     assert "started_at" in cols
     assert "completed_at" in cols
+
+
+def test_api_key_model_columns_match_migration() -> None:
+    """ApiKey ORM model exposes the columns added by the migration.
+
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    """
+    from app.models.api_key import ApiKey
+
+    cols = {c.name for c in ApiKey.__table__.columns}
+    assert cols == {
+        "id", "user_id", "name", "key_prefix", "key_hash",
+        "created_at", "last_used_at", "expires_at", "revoked_at",
+    }

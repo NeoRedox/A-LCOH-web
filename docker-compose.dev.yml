@@ -198,6 +198,7 @@ services:
       - ./alembic:/app/alembic
       - ./alembic.ini:/app/alembic.ini
       - ./tests:/app/tests
+      - ./sdk:/app/sdk
       - ./pytest.ini:/app/pytest.ini
       - ./requirements.txt:/app/requirements.txt
       - ./docs/reference_code/A-LCOH-software:/app/base_refcode:ro

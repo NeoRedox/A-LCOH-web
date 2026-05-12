@@ -19,3 +19,6 @@ mutmut==2.5.*
 
 # Test fixtures
 faker==33.*
+
+# HTTP mocking for SDK unit tests (sdk/python/calicat_client.py)
+responses==0.25.*

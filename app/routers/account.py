@@ -17,6 +17,7 @@ from app.db import get_db
 from app.dependencies.auth import get_current_user
 from app.models.subscription import Subscription
 from app.models.user import User
+from app.services import api_key_service
 from app.services.billing_service import cancel_subscription, get_user_active_subscription, get_user_active_tier, get_user_display_subscription
 
 router = APIRouter(prefix="/account", tags=["account"])
@@ -124,3 +125,22 @@ async def change_password(
     ).decode("utf-8")
     await db.commit()
     return RedirectResponse(url=request.url_for("account_page"), status_code=303)
+
+
+@router.get("/api-keys", response_class=HTMLResponse)
+async def api_keys_page(
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> HTMLResponse:
+    """Render the API keys management page (active keys only).
+
+    # Cyclomatic complexity: 2
+    # Algorithmic complexity: O(N)  — N = keys per user
+    """
+    rows = await api_key_service.list_user_api_keys(db, user_id=user.id)
+    active = [r for r in rows if r.revoked_at is None]
+    return templates.TemplateResponse(
+        "account/api_keys.html",
+        {"request": request, "user": user, "keys": active},
+    )

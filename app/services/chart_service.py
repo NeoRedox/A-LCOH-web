@@ -728,3 +728,33 @@ def generate_capex_breakdown_chart(
             f"${val:,.0f}", va="center", fontsize=8,
         )
     return _save(fig, output_dir / "capex_breakdown.png")
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# Chart 9 — Voltage drift over time  (step 5)
+# Notebook: All_plots.py:448 voltage_drift_plot — single-axis, steelblue
+# Adapted to Calicat palette (_C1 orange) for consistency with the rest of the PDF.
+# ═════════════════════════════════════════════════════════════════════════════
+
+def generate_voltage_drift_chart(
+    s: dict[str, Any], output_dir: Path,
+) -> Path:
+    """Voltage drift over operating time (µV/h).
+
+    Cyclomatic complexity: 2
+    Algorithmic complexity: O(N)
+    """
+    hours_kh = s.get("chart_drift_hours_kh", [])
+    if not hours_kh:
+        return _no_data(output_dir, "voltage_drift.png")
+
+    drift = s.get("chart_drift_uvh", [])
+
+    fig, ax = plt.subplots(figsize=(5.5, 3.2))
+    ax.plot(hours_kh, drift, color=_C1, label="Voltage drift (µV/h)")
+    ax.set_title("Voltage drift and Energy consumption", y=1.01)
+    ax.set_xlabel("Operating hours (kh)")
+    ax.set_ylabel("Voltage drift (µV/h)")
+    ax.set_ylim(bottom=0)
+    ax.legend()
+    return _save(fig, output_dir / "voltage_drift.png")

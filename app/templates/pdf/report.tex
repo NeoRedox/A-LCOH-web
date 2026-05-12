@@ -788,6 +788,14 @@ crossover, and the CAPEX cost breakdown.
 \end{figure}
 \BLOCK{endif}
 
+\BLOCK{if charts.get('voltage_drift')}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{\VAR{charts.voltage_drift}}
+\caption{Voltage drift over operating time.}
+\end{figure}
+\BLOCK{endif}
+
 \BLOCK{if charts.get('membrane_crossover')}
 \begin{figure}[H]
 \centering

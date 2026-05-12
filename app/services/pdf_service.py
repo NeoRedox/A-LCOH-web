@@ -35,6 +35,7 @@ from app.services.chart_service import (
     generate_polarization_chart,
     generate_power_profile_chart,
     generate_power_profile_stacked_chart,
+    generate_voltage_drift_chart,
     generate_voltage_over_time_chart,
 )
 from app.services.artifact_service import load_artifact_by_type
@@ -313,6 +314,12 @@ async def generate_pdf(
                 chart_paths["current_density_drop"] = str(p)
             except Exception as exc:
                 logger.warning("Failed to generate current density chart: %s", exc)
+            # Chart 9: Voltage drift over time
+            try:
+                p = generate_voltage_drift_chart(s5, tmppath)
+                chart_paths["voltage_drift"] = str(p)
+            except Exception as exc:
+                logger.warning("Failed to generate voltage drift chart: %s", exc)
             # Chart 7: Membrane & catalyst degradation
             try:
                 p = generate_membrane_catalyst_chart(s5, tmppath)

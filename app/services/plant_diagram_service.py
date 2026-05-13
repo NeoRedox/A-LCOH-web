@@ -36,7 +36,7 @@ _COPYRIGHT_FONT_SIZE = 20
 _TITLE_XY = (75, 70)
 _WATER_XY = (73, 565)
 _POWER_XY = (73, 955)
-_H2_XY = (1404, 410)
+_H2_XY = (1295, 525)
 _DOTS_XY = (835, 900)
 _COPYRIGHT_XY = (505, 1115)
 _NSTACKS_XY = (809, 1007)
@@ -60,12 +60,13 @@ _FONT_CANDIDATES = [
 # Maps artifact column names → (short display label, pixel width, is_numeric).
 # Only columns listed here appear in the PFD table; order determines left-to-right sequence.
 _STREAM_COL_SPEC: list[tuple[str, str, int, bool]] = [
-    ("Stream",                 "Stream",      55, False),
-    ("Components",             "Comp.",       58, False),
-    ("Phase",                  "Ph.",         45, False),
-    ("Flow (kg/h)",            "Flow\nkg/h", 105, True),
-    ("Pressure (bar)",         "P\nbar",      72, True),
-    ("Temperature (C)",        "T\n°C",       63, True),
+    ("Stream",                 "Stream",       55, False),
+    ("Components",             "Comp.",        58, False),
+    ("Phase",                  "Ph.",          45, False),
+    ("Flow per train (kg/h)",  "Flow/train\nkg/h", 88, True),
+    ("Flow (kg/h)",            "Flow plant\nkg/h", 92, True),
+    ("Pressure (bar)",         "P\nbar",       60, True),
+    ("Temperature (C)",        "T\n°C",        55, True),
 ]
 
 # Pre-computed col widths list for _draw_table (derived from _STREAM_COL_SPEC above).
@@ -218,6 +219,7 @@ def generate_plant_diagram(
     overlay_image_path: Path,
     n_stacks: int,
     n_cells_per_stack: int,
+    n_trains: int,
     max_power_kw: float,
     capacity_factor: float,
     yearly_h2_ton: float,
@@ -227,7 +229,11 @@ def generate_plant_diagram(
 ) -> Path:
     """Compose annotated PFD PNG and return its filesystem path.
 
-    Cyclomatic complexity: 4
+    All extensive inputs (max_power_kw, yearly_h2_ton, yearly_water_ton, and
+    the Flow column of streams_at_peak) are interpreted as plant-wide values;
+    per-train counterparts are derived by dividing by n_trains.
+
+    Cyclomatic complexity: 5
     Algorithmic complexity: O(P) where P is the pixel count of the base image
     """
     img = Image.open(base_image_path).convert("RGB")
@@ -239,30 +245,50 @@ def generate_plant_diagram(
     dots_font = _resolve_font(_DOTS_FONT_SIZE)
     copyright_font = _resolve_font(_COPYRIGHT_FONT_SIZE)
 
+    n_trains = max(1, int(n_trains))
+
     # Title (top-left, large)
     draw.text(_TITLE_XY, "Train 1- PFD: \nHydrogen Plant", fill="black", font=title_font)
 
-    # Water consumption (left side)
+    # Water consumption (left side) — per train and plant
+    water_per_train = yearly_water_ton / n_trains
     draw.text(
         _WATER_XY,
-        f"■ Average water \n consumption: \n {yearly_water_ton:,.3f} Ton/year",
+        (
+            f"■ Average water consumption:\n"
+            f"  per train: {water_per_train:,.3f} Ton/year\n"
+            f"  plant:     {yearly_water_ton:,.3f} Ton/year"
+        ),
         fill="black",
         font=label_font,
     )
 
-    # Peak power + capacity factor (bottom-left)
+    # Peak power + capacity factor (bottom-left) — per train and plant
     max_power_mw = max_power_kw / 1000.0
+    max_power_mw_per_train = max_power_mw / n_trains
     draw.text(
         _POWER_XY,
-        f"■ Peak Power input \n generation: \n {max_power_mw:,.3f} MW \n Capacity factor : {capacity_factor:.3f}",
+        (
+            f"■ Peak Power input generation:\n"
+            f"  per train: {max_power_mw_per_train:,.3f} MW\n"
+            f"  plant:     {max_power_mw:,.3f} MW\n"
+            f"  Capacity factor: {capacity_factor:.3f}"
+        ),
         fill="black",
         font=label_font,
     )
 
-    # H2 generation (top-right)
+    # H2 generation (top-right) — per train and plant. First line is split
+    # across two lines because the box hugs the right edge of the PFD image.
+    h2_per_train = yearly_h2_ton / n_trains
     draw.text(
         _H2_XY,
-        f"■ Average Hydrogen \n generation: \n {yearly_h2_ton:,.3f} Ton/year",
+        (
+            f"■ Average Hydrogen\n"
+            f"  generation:\n"
+            f"  per train: {h2_per_train:,.3f} Ton/year\n"
+            f"  plant:     {yearly_h2_ton:,.3f} Ton/year"
+        ),
         fill="black",
         font=label_font,
     )
@@ -282,11 +308,21 @@ def generate_plant_diagram(
         font=copyright_font,
     )
 
-    # Streams table: rename columns and format numeric values before drawing
+    # Streams table: derive per-train Flow from plant Flow, then format & draw.
+    streams_with_per_train: list[dict] = []
+    for row in streams_at_peak:
+        try:
+            plant_flow = float(row.get("Flow (kg/h)", row.get("Flow", 0.0)))
+        except (TypeError, ValueError):
+            plant_flow = 0.0
+        streams_with_per_train.append(
+            {**row, "Flow per train (kg/h)": plant_flow / n_trains}
+        )
+
     _draw_table(
         draw=draw,
         top_left=_TABLE_XY,
-        table_data=_prepare_streams_table(streams_at_peak),
+        table_data=_prepare_streams_table(streams_with_per_train),
         col_widths=_TABLE_COL_WIDTHS,
         row_height=_TABLE_ROW_HEIGHT,
         font=table_font,

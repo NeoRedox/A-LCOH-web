@@ -121,14 +121,27 @@ async def _check_scenarios(
     for sid in scenario_ids:
         sc = scenarios.get(sid)
         if sc is None:
+            # Always include scenario_name so get_error_message's .format(**details)
+            # doesn't raise KeyError and leak the raw "{scenario_name}" placeholder.
             return OptimizationErrorCode.SCENARIO_NOT_READY, {
-                "scenario_id": str(sid), "reason": "not found or not owned",
+                "scenario_id": str(sid),
+                "scenario_name": f"(unknown / {sid})",
+                "reason": "not found or not owned",
             }
-        # App has 6 wizard steps; all must be completed
-        if len(sc.steps) < 6 or not all(s.status == "completed" for s in sc.steps):
-            return OptimizationErrorCode.SCENARIO_NOT_READY, {
-                "scenario_id": str(sid), "scenario_name": sc.name,
-            }
+        # App has 6 wizard steps; all must be finalized.
+        # Source of truth: scenario.status == "finished" (set only by the
+        # wizard's commit-step-6 path or by the optimization promoter). If
+        # that flag is set, trust it — step rows may carry transient states
+        # like "ready_to_commit" from earlier wizard interactions without
+        # invalidating the sealed scenario. Otherwise fall back to the
+        # per-step check ("locked" for user commits, "committed" for legacy
+        # derived scenarios from before the locked/committed unification).
+        if sc.status != "finished":
+            _step_done = {"locked", "committed"}
+            if len(sc.steps) < 6 or not all(s.status in _step_done for s in sc.steps):
+                return OptimizationErrorCode.SCENARIO_NOT_READY, {
+                    "scenario_id": str(sid), "scenario_name": sc.name,
+                }
         step1 = next((s for s in sc.steps if s.step_number == 1), None)
         if step1 and (step1.input_snapshot or {}).get("profile_kind") == "customized":
             csv = await _get_csv_artifact(db, sid)

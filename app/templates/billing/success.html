@@ -1,10 +1,10 @@
 {% extends "layouts/base.html" %}
 
-{% block title %}Procesando pago — Calicat{% endblock %}
+{% block title %}Processing payment — Calicat{% endblock %}
 
 {% block breadcrumb %}
 <li><span class="separator">/</span></li>
-<li><span class="current">Activación</span></li>
+<li><span class="current">Activation</span></li>
 {% endblock %}
 
 {% block content %}
@@ -13,11 +13,11 @@
     <div id="activation-status" class="py-4">
       <div class="d-flex justify-content-center align-items-center gap-3 mb-3">
         <div class="spinner-border text-primary" role="status">
-          <span class="visually-hidden">Cargando...</span>
+          <span class="visually-hidden">Loading...</span>
         </div>
-        <span class="fs-5">Activando tu cuenta...</span>
+        <span class="fs-5">Activating your account...</span>
       </div>
-      <p class="text-muted small">Estamos confirmando tu pago con Stripe. Esto tarda solo unos segundos.</p>
+      <p class="text-muted small">We're confirming your payment with Stripe. This only takes a few seconds.</p>
     </div>
   </div>
 </div>
@@ -38,24 +38,24 @@
         if (data.active) {
           var d = '';
           if (data.expires_at) {
-            d = new Date(data.expires_at).toLocaleDateString('es-CL', {
+            d = new Date(data.expires_at).toLocaleDateString('en-US', {
               year: 'numeric', month: 'long', day: 'numeric'
             });
           }
           el.innerHTML =
             '<div class="text-success mb-3"><i class="bi bi-check-circle-fill" style="font-size:3rem"></i></div>' +
-            '<h4 class="text-success">¡Cuenta activada!</h4>' +
+            '<h4 class="text-success">Account activated!</h4>' +
             '<p class="text-muted">Plan <strong>' + data.tier_name + '</strong>' +
-            (d ? ' activo hasta <strong>' + d + '</strong>' : '') + '.</p>' +
-            '<a href="/dashboard" class="btn btn-primary mt-2">Ir al dashboard</a>';
+            (d ? ' active until <strong>' + d + '</strong>' : '') + '.</p>' +
+            '<a href="/dashboard" class="btn btn-primary mt-2">Go to dashboard</a>';
           return;
         }
         if (attempts < maxAttempts) {
           setTimeout(poll, 2000);
         } else {
           el.innerHTML =
-            '<p class="text-muted">El pago fue recibido. Tu cuenta se activará en segundos.</p>' +
-            '<a href="" class="btn btn-outline-primary" onclick="location.reload(); return false;">Recargar página</a>';
+            '<p class="text-muted">Payment received. Your account will be activated within seconds.</p>' +
+            '<a href="" class="btn btn-outline-primary" onclick="location.reload(); return false;">Reload page</a>';
         }
       })
       .catch(function () {

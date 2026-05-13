@@ -45,7 +45,7 @@ _TEMPLATES: dict[OptimizationErrorCode, ErrorMessage] = {
         title="Scenario not ready",
         description="Scenario {scenario_name} has incomplete steps.",
         severity="error",
-        action_hint="Complete all 7 wizard steps before optimizing.",
+        action_hint="Complete all 6 wizard steps before optimizing.",
     ),
     OptimizationErrorCode.MISSING_CSV_PROFILE: ErrorMessage(
         title="Missing profile CSV",

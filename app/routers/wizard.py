@@ -80,7 +80,7 @@ async def _run_engine_background(
         stage4_capex,
         stage5_lcoh_scenario,
     )
-    from app.engine.stages._engine_imports import setup_engine_path
+    from app.engine.stages._engine_imports import get_engine_data_path
     from app.services.artifact_service import save_artifact
 
     async with async_session_factory() as db:
@@ -100,7 +100,7 @@ async def _run_engine_background(
                     step_row.current_stage = stage
                     await db.commit()
 
-            engine_path = await asyncio.to_thread(setup_engine_path)
+            engine_path = get_engine_data_path()
 
             s1_result: dict[str, Any] | None = None
             s2_result: dict[str, Any] | None = None
@@ -634,6 +634,8 @@ async def run_step(
                 "exchange_current_inf_60c": cat_row.exchange_current_inf_60c,
                 "potential_step_dissolution": cat_row.potential_step_dissolution,
                 "shutdown_degradation_factor": cat_row.shutdown_degradation_factor,
+                "grc_thickness_cm3_per_mg": cat_row.grc_thickness_cm3_per_mg,
+                "grc_kinetic_constant": cat_row.grc_kinetic_constant,
             }
     if step2_inputs.get("membrane_name") and "_membrane_db_data" not in step2_inputs:
         from app.models.membrane import Membrane as MembraneModel
@@ -648,6 +650,8 @@ async def run_step(
                 "initial_thickness_cm": mem_row.initial_thickness_cm,
                 "density_g_per_cm3": mem_row.density_g_per_cm3,
                 "frr_data": mem_row.frr_data,
+                "f_mass_fraction": mem_row.f_mass_fraction,
+                "water_content_lambda": mem_row.water_content_lambda,
             }
     inputs_by_step[2] = step2_inputs
 

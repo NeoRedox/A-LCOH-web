@@ -35,7 +35,7 @@
   <div class="col-lg-4 col-md-6">
     <div class="card shadow-sm h-100">
       <div class="card-header">
-        <i class="bi bi-credit-card me-2 text-primary"></i><strong>Suscripción</strong>
+        <i class="bi bi-credit-card me-2 text-primary"></i><strong>Subscription</strong>
       </div>
       <div class="card-body">
         {% set sub = active_subscription %}
@@ -43,51 +43,51 @@
 
         {% if request.query_params.get('info') == 'cancelled' %}
         <div class="alert alert-info py-2 small mb-3">
-          Tu suscripción fue cancelada. Mantendrás acceso hasta el vencimiento.
+          Your subscription was cancelled. You will keep access until the expiration date.
         </div>
         {% endif %}
 
         {% if tier and sub %}
-          <p class="mb-1 text-muted small">Plan actual</p>
+          <p class="mb-1 text-muted small">Current plan</p>
           <p class="mb-1 fs-5 fw-semibold">{{ tier.name }}</p>
 
           {% if tier.price_usd_month %}
           <p class="text-muted mb-2">
-            ${{ "%.0f"|format(tier.price_usd_month) }}/{{ "mes" if sub.mode == "recurring" else "único" }}
+            ${{ "%.0f"|format(tier.price_usd_month) }}/{{ "month" if sub.mode == "recurring" else "one-time" }}
           </p>
           {% else %}
-          <p class="text-muted mb-2">Gratis</p>
+          <p class="text-muted mb-2">Free</p>
           {% endif %}
 
           {% if sub.current_period_end %}
             {% set days_left = (sub.current_period_end - now).days %}
             {% if sub.status == "cancelling" %}
-              <span class="badge bg-warning text-dark mb-2">Cancelada</span>
+              <span class="badge bg-warning text-dark mb-2">Cancelled</span>
               <p class="small text-muted mb-3">
-                Acceso hasta: {{ sub.current_period_end.strftime('%Y-%m-%d') }}
+                Access until: {{ sub.current_period_end.strftime('%Y-%m-%d') }}
               </p>
             {% elif sub.mode == "recurring" %}
               <p class="small text-muted mb-1">
-                Próxima facturación: {{ sub.current_period_end.strftime('%Y-%m-%d') }}
+                Next billing: {{ sub.current_period_end.strftime('%Y-%m-%d') }}
               </p>
               <p class="small text-muted mb-2">
-                Acceso expira: {{ sub.current_period_end.strftime('%Y-%m-%d') }}
+                Access expires: {{ sub.current_period_end.strftime('%Y-%m-%d') }}
                 {% if days_left <= 5 %}
-                <span class="badge bg-warning text-dark ms-1">Expira pronto</span>
+                <span class="badge bg-warning text-dark ms-1">Expires soon</span>
                 {% endif %}
               </p>
             {% else %}
               <p class="small text-muted mb-2">
-                Acceso expira: {{ sub.current_period_end.strftime('%Y-%m-%d') }}
+                Access expires: {{ sub.current_period_end.strftime('%Y-%m-%d') }}
                 {% if days_left <= 5 %}
-                <span class="badge bg-warning text-dark ms-1">Expira pronto</span>
+                <span class="badge bg-warning text-dark ms-1">Expires soon</span>
                 {% endif %}
               </p>
             {% endif %}
           {% endif %}
 
           <a href="{{ request.url_for('billing_upgrade_get') }}" class="btn btn-primary btn-sm me-2">
-            Cambiar plan
+            Change plan
           </a>
 
           {% if tier.price_usd_month and sub.mode == "recurring" and sub.status == "active" %}
@@ -95,22 +95,22 @@
                   class="btn btn-link btn-sm ps-0 text-danger text-decoration-none"
                   data-bs-toggle="modal"
                   data-bs-target="#cancel-modal">
-            Cancelar suscripción
+            Cancel subscription
           </button>
           {% endif %}
 
         {% elif sub and sub.status == "past_due" %}
           <p class="text-danger mb-3">
-            Problema con tu pago — por favor actualiza tu método de pago.
+            Payment issue — please update your payment method.
           </p>
           <a href="{{ request.url_for('billing_upgrade_get') }}" class="btn btn-primary btn-sm">
-            Cambiar plan
+            Change plan
           </a>
         {% else %}
-          <p class="mb-1 text-muted small">Plan actual</p>
+          <p class="mb-1 text-muted small">Current plan</p>
           <p class="mb-3 fs-5 fw-semibold">Free</p>
           <a href="{{ request.url_for('billing_upgrade_get') }}" class="btn btn-primary btn-sm">
-            Actualizar plan
+            Upgrade plan
           </a>
         {% endif %}
 
@@ -152,6 +152,26 @@
     </div>
   </div>
 
+  <!-- API Keys -->
+  <div class="col-lg-4 col-md-6">
+    <div class="card shadow-sm h-100">
+      <div class="card-header">
+        <i class="bi bi-key-fill me-2 text-primary"></i><strong>API Keys</strong>
+      </div>
+      <div class="card-body">
+        <p class="text-muted small mb-3">
+          Authenticate the Python SDK or any HTTP client against
+          <code>/api/v1/*</code>. Keys act on your account — treat them
+          like passwords.
+        </p>
+        <a href="{{ request.url_for('api_keys_page') }}"
+           class="btn btn-primary btn-sm">
+          Manage API keys
+        </a>
+      </div>
+    </div>
+  </div>
+
 </div>
 
 {% if active_subscription and active_subscription.mode == "recurring" and active_subscription.status == "active" %}
@@ -159,21 +179,21 @@
   <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title" id="cancel-modal-label">¿Cancelar tu suscripción?</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        <h5 class="modal-title" id="cancel-modal-label">Cancel your subscription?</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body">
-        <p>¿Cancelar tu suscripción <strong>{{ active_tier.name if active_tier else "" }}</strong>?</p>
+        <p>Cancel your <strong>{{ active_tier.name if active_tier else "" }}</strong> subscription?</p>
         <p class="text-muted small">
-          Mantendrás acceso hasta
-          <strong>{{ active_subscription.current_period_end.strftime('%Y-%m-%d') if active_subscription.current_period_end else "la fecha de vencimiento" }}</strong>.
-          A partir de esa fecha tu cuenta volverá al plan Free.
+          You will keep access until
+          <strong>{{ active_subscription.current_period_end.strftime('%Y-%m-%d') if active_subscription.current_period_end else "the expiration date" }}</strong>.
+          After that date your account will revert to the Free plan.
         </p>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Volver</button>
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Back</button>
         <form method="post" action="{{ request.url_for('billing_cancel_subscription') }}" class="d-inline">
-          <button type="submit" class="btn btn-danger">Cancelar suscripción</button>
+          <button type="submit" class="btn btn-danger">Cancel subscription</button>
         </form>
       </div>
     </div>

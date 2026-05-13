@@ -105,12 +105,12 @@ def _timeout_fsm_state_runs(db: SASession, now: datetime) -> None:
                 run.id, state_str, timeout_s,
             )
             try:
-                asyncio.run(sm.fail(
+                sm.fail_sync(
                     run.id,
                     from_state=OptimizationState(state_str),
                     error_code=OptimizationErrorCode.STATE_TIMEOUT,
                     details={"state": state_str, "timeout_seconds": timeout_s},
-                ))
+                )
             except Exception:
                 logger.exception("Failed to fail run %s via SM", run.id)
 
@@ -153,13 +153,13 @@ def _timeout_fsm_state_session_runs(db: SASession, now: datetime) -> None:
                 sr.id, state_str, timeout_s,
             )
             try:
-                asyncio.run(sm.fail(
+                sm.fail_sync(
                     sr.id,
                     from_state=OptimizationState(state_str),
                     error_code=OptimizationErrorCode.STATE_TIMEOUT,
                     details={"state": state_str, "timeout_seconds": timeout_s},
                     is_session_run=True,
-                ))
+                )
             except Exception:
                 logger.exception("Failed to fail session run %s via SM", sr.id)
 

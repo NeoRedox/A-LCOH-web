@@ -48,7 +48,7 @@ logger = logging.getLogger(__name__)
 _TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "templates" / "pdf"
 
 _latex_env = jinja2.Environment(  # nosec B701
-    # autoescape=False es CORRECTO acá: este Environment renderea LaTeX (no HTML).
+    # autoescape=False is CORRECT here: this Environment renders LaTeX (not HTML).
     # El escape de HTML (<, >, &) no aplica; LaTeX tiene caracteres especiales
     # distintos (& % $ # _ { } \ ^ ~) que se manejan en _latex_escape() abajo.
     # Test: tests/test_pdf_service.py::test_latex_escape_function valida el escape.
@@ -100,15 +100,24 @@ def _humanize_key(key: str) -> str:
 def _format_number(value: Any) -> str:
     """Format a value for display in LaTeX, escaping special characters.
 
-    Cyclomatic complexity: 5
+    Decimal rule (magnitude-based, applies to floats):
+      |x| <  10  -> 3 decimals
+      |x| < 100  -> 2 decimals
+      |x| >= 100 -> 1 decimal (with thousands separator)
+    Very small non-zero values (|x| < 1e-4) keep scientific notation.
+
+    Cyclomatic complexity: 6
     Algorithmic complexity: O(L) where L is the length of the string representation
     """
     if isinstance(value, float):
-        if abs(value) >= 1000:
-            return f"{value:,.0f}"
-        if 0 < abs(value) < 0.0001:
+        a = abs(value)
+        if 0 < a < 0.0001:
             return f"{value:.6e}"
-        return f"{value:.4f}"
+        if a < 10:
+            return f"{value:.3f}"
+        if a < 100:
+            return f"{value:.2f}"
+        return f"{value:,.1f}"
     if isinstance(value, int):
         return f"{value:,}"
     if isinstance(value, (dict, list)):
@@ -169,6 +178,7 @@ def _compute_pfd_inputs(
 
     n_stacks = int(step3_input.get("n_stacks_per_train", 1))
     n_cells = int(step3_input.get("n_cells_per_stack", 1))
+    n_trains = max(1, int(step3_input.get("n_trains", 1) or 1))
 
     # Water consumption: average S-101 (DI Water inlet) flow over 24h * 8760 / 1000.
     yearly_water_ton = 0.0
@@ -193,6 +203,7 @@ def _compute_pfd_inputs(
     return {
         "n_stacks": n_stacks,
         "n_cells_per_stack": n_cells,
+        "n_trains": n_trains,
         "max_power_kw": max_power_kw,
         "capacity_factor": capacity_factor,
         "yearly_h2_ton": yearly_h2_ton,

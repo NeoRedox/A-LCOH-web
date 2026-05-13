@@ -115,7 +115,7 @@ async def create_checkout(
     await db.refresh(subscription)
 
     description = (
-        f"{tier.name} — mensual" if mode == "subscription" else f"{tier.name} — pago único"
+        f"{tier.name} — monthly" if mode == "subscription" else f"{tier.name} — one-time"
     )
     checkout = await gateway.create_checkout_session(
         external_ref=str(subscription.id),

@@ -9,6 +9,7 @@ Algorithmic complexity: O(1)
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock
 
 from app.services.concurrency_service import user_active_optimization
@@ -55,16 +56,27 @@ async def test_active_session_run_returned():
     row.name = "Test Session"
     row.runs_completed = 3
     row.total_runs = 10
+    row.status = "executing"
+    row.started_at = datetime.now(timezone.utc) - timedelta(seconds=84)
 
     yes_result = MagicMock()
     yes_result.first.return_value = row
-    db.execute.return_value = yes_result
+
+    # Second execute call inside the session branch aggregates child runs'
+    # completed_cases / total_cases for live case progress.
+    case_row = (100, 616)
+    case_result = MagicMock()
+    case_result.first.return_value = case_row
+    db.execute.side_effect = [yes_result, case_result]
 
     result = await user_active_optimization(db, uuid.uuid4())
     assert result is not None
     assert result["type"] == "session"
     assert result["id"] == run_id
-    assert result["progress"] == "3/10"
+    assert result["progress"] == "3/10 scenarios"
+    assert result["case_progress"] == "100/616 cases"
+    assert result["state"] == "executing"
+    assert result["elapsed"] == "1m 24s"
 
 
 async def test_active_scenario_run_returned():
@@ -86,6 +98,8 @@ async def test_active_scenario_run_returned():
     row.name = "Test Scenario"
     row.completed_cases = 50
     row.total_cases = 308
+    row.status = "executing"
+    row.started_at = datetime.now(timezone.utc) - timedelta(seconds=30)
 
     yes_result = MagicMock()
     yes_result.first.return_value = row
@@ -97,7 +111,10 @@ async def test_active_scenario_run_returned():
     assert result is not None
     assert result["type"] == "scenario"
     assert result["id"] == run_id
-    assert result["progress"] == "50/308"
+    assert result["progress"] == "50/308 cases"
+    assert result["case_progress"] is None
+    assert result["state"] == "executing"
+    assert result["elapsed"] == "30s"
 
 
 async def test_completed_run_not_returned():

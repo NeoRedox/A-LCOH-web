@@ -162,9 +162,9 @@ async def promote_case_to_scenario(
         user_id=parent.user_id,
         session_id=parent.session_id,
         parent_scenario_id=parent.id,
-        name=f"Optimo de '{parent.name}' - {case.membrane_name}, {case.cathode_pressure_bar} bar",
-        status="completed",
-        current_step=5,
+        name=f"Optimum of '{parent.name}' - {case.membrane_name}, {case.cathode_pressure_bar} bar",
+        status="finished",
+        current_step=6,
         method_version=parent.method_version,
         final_lcoh_usd_per_kg=case.lcoh_usd_per_kg,
         finished_at=now,
@@ -172,10 +172,13 @@ async def promote_case_to_scenario(
     db.add(new_scenario)
     await db.flush()
 
-    # Step 1: same as parent
+    # Steps 1-6 are all sealed ("locked"): the wizard's green-tick + read-only
+    # rendering keys off step.status == "locked" and scenario.status == "finished".
+    # Step 4 has no user inputs (engine-driven from step 3); step 6 is a results
+    # placeholder so it carries no input_snapshot.
     p1 = parent_steps.get(1)
     db.add(ScenarioStep(
-        scenario_id=new_scenario.id, step_number=1, status="committed",
+        scenario_id=new_scenario.id, step_number=1, status="locked",
         input_snapshot=p1.input_snapshot if p1 else None,
         output_summary=p1.output_summary if p1 else None,
         committed_at=now,
@@ -184,54 +187,48 @@ async def promote_case_to_scenario(
     # result_summary is the flat extracted step-5 output dict (from
     # output_extractor._extract_step5). It has no stage_N sub-dicts.
     # Steps 2-4 copy the parent's output. Step 5 gets the case's KPI summary.
-
-    # Step 2: membrane + pressure from case
     p2 = parent_steps.get(2)
     step2_inputs = {**(p2.input_snapshot or {}),
         "membrane_name": case.membrane_name,
         "cathode_pressure_bar": float(case.cathode_pressure_bar),
     }
     db.add(ScenarioStep(
-        scenario_id=new_scenario.id, step_number=2, status="committed",
+        scenario_id=new_scenario.id, step_number=2, status="locked",
         input_snapshot=step2_inputs,
         output_summary=p2.output_summary if p2 else None,
         committed_at=now,
     ))
 
-    # Step 3: geometry from case
     p3 = parent_steps.get(3)
     step3_inputs = {**(p3.input_snapshot or {}),
         "n_stacks_per_train": case.n_stacks_per_train,
         "n_trains": case.n_trains,
     }
     db.add(ScenarioStep(
-        scenario_id=new_scenario.id, step_number=3, status="committed",
+        scenario_id=new_scenario.id, step_number=3, status="locked",
         input_snapshot=step3_inputs,
         output_summary=p3.output_summary if p3 else None,
         committed_at=now,
     ))
 
-    # Step 4: CAPEX — copy parent output (CAPEX structure unchanged)
     p4 = parent_steps.get(4)
     db.add(ScenarioStep(
-        scenario_id=new_scenario.id, step_number=4, status="committed",
+        scenario_id=new_scenario.id, step_number=4, status="locked",
         output_summary=p4.output_summary if p4 else None,
         committed_at=now,
     ))
 
-    # Step 5: case's own KPI summary (flat extracted dict with lcoh_usd_per_kg, etc.)
     p5 = parent_steps.get(5)
     db.add(ScenarioStep(
-        scenario_id=new_scenario.id, step_number=5, status="committed",
+        scenario_id=new_scenario.id, step_number=5, status="locked",
         input_snapshot=p5.input_snapshot if p5 else None,
         output_summary=result_summary,
         committed_at=now,
     ))
 
-    # Step 6: consolidation placeholder
     db.add(ScenarioStep(
-        scenario_id=new_scenario.id, step_number=6, status="disabled",
-        committed_at=None,
+        scenario_id=new_scenario.id, step_number=6, status="locked",
+        committed_at=now,
     ))
 
     await db.flush()

@@ -19,6 +19,7 @@ from app.models.session import Session
 from app.models.session_optimization import SessionOptimizationRun
 from app.models.user import User
 from app.services.billing_service import get_user_active_tier
+from app.services.concurrency_service import ACTIVE_STATUSES
 from app.services.scenario_service import (
     count_user_runs_this_month,
     count_user_scenarios,
@@ -108,12 +109,16 @@ async def session_detail(
 
     scenarios = await list_user_scenarios(db, user.id, session_id=session_id)
 
-    # Find latest active session optimization run to restore HTMX polling on page reload
+    # Find latest active session optimization run to restore HTMX polling on
+    # page reload. Use the same ACTIVE_STATUSES list that concurrency_service
+    # uses for the global banner so both surfaces agree on what counts as
+    # "in-flight" (created → validating → dispatching → orchestrating →
+    # finalizing, plus legacy running/pending).
     active_session_run_result = await db.execute(
         select(SessionOptimizationRun)
         .where(
             SessionOptimizationRun.session_id == session_id,
-            SessionOptimizationRun.status.in_(["running", "finalizing"]),
+            SessionOptimizationRun.status.in_(ACTIVE_STATUSES),
         )
         .order_by(SessionOptimizationRun.created_at.desc())
         .limit(1)

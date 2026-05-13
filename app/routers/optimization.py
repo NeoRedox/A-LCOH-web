@@ -99,10 +99,11 @@ async def start_scenario_optimization(
                 {"request": request, "msg": msg, "code": report.error_code.value},
                 status_code=200,
             )
-        return RedirectResponse(
-            url=f"/scenarios/{scenario_id}?opt_error={report.error_code.value}",
-            status_code=303,
-        )
+        # JSON callers (step6.html fetch) expect {"detail": "<string>"}.
+        detail_text = f"{msg.title} — {msg.description}"
+        if msg.action_hint:
+            detail_text = f"{detail_text} {msg.action_hint}"
+        raise HTTPException(status_code=400, detail=detail_text)
 
     mesh_gen = MeshGenerator()
     step3 = await _get_step(db, scenario_id, 3)
@@ -324,6 +325,7 @@ async def start_session_optimization(
             Scenario.session_id == session_id,
             Scenario.user_id == user.id,
             Scenario.current_step >= 5,
+            Scenario.deleted_at.is_(None),
         )
     )
     result = await db.execute(stmt)
@@ -364,10 +366,11 @@ async def start_session_optimization(
                 {"request": request, "msg": msg, "code": report.error_code.value},
                 status_code=200,
             )
-        return RedirectResponse(
-            url=f"/sessions/{session_id}?opt_error={report.error_code.value}",
-            status_code=303,
-        )
+        # JSON callers (session_detail.html fetch) expect {"detail": "<string>"}.
+        detail_text = f"{msg.title} — {msg.description}"
+        if msg.action_hint:
+            detail_text = f"{detail_text} {msg.action_hint}"
+        raise HTTPException(status_code=400, detail=detail_text)
 
     session_run = await create_session_optimization_run(
         db=db, session_id=session_id, config=config, scenario_count=len(scenarios),

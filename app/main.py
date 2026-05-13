@@ -11,10 +11,10 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-# Activar guards server-wide ANTES de configurar SQLAlchemy/Alembic.
+# Activate server-wide guards BEFORE configuring SQLAlchemy/Alembic.
 # Spec: docs/superpowers/specs/2026-05-02-pipeline-dev-hml-prod-design.md §4.3
-from app import safety as _safety  # noqa: F401  (importado por sus side-effects al boot)
-_safety.get_environment()  # falla rápido si ENVIRONMENT no está bien definido
+from app import safety as _safety  # noqa: F401  (imported for its boot-time side effects)
+_safety.get_environment()  # fail fast if ENVIRONMENT is not properly set
 
 from app.config import get_settings
 from app.db import async_session_factory

@@ -18,10 +18,28 @@
         {% include "components/step_results_full.html" %}
         {% endif %}
 
-        <div class="mt-4 d-flex gap-2 flex-wrap">
-            <a href="/scenarios/{{ scenario.id }}/pdf" class="btn btn-primary">
-                <i class="bi bi-file-earmark-pdf me-1"></i>Download PDF Report
-            </a>
+        <div class="card mt-3">
+            <div class="card-header">
+                <i class="bi bi-list-task me-1 text-primary"></i> Report
+            </div>
+            <div class="card-body">
+                <div class="d-inline-flex flex-column gap-2" style="width:160px;">
+                    <a href="/scenarios/{{ scenario.id }}/pdf"
+                       class="cc-panel-inset text-center text-decoration-none"
+                       title="Download PDF Report"
+                       aria-label="Download PDF Report">
+                        <i class="bi bi-file-earmark-pdf text-secondary" style="font-size:2.5rem;"></i>
+                        <div class="small fw-bold text-secondary">PDF</div>
+                    </a>
+                    <div class="text-truncate small" title="Report_Scenario_{{ scenario.name or scenario.id }}.pdf">
+                        Report_Scenario_{{ scenario.name or scenario.id }}.pdf
+                    </div>
+                    <a href="/scenarios/{{ scenario.id }}/pdf"
+                       class="btn btn-outline-primary btn-sm">
+                        <i class="bi bi-download me-1"></i>Download report
+                    </a>
+                </div>
+            </div>
         </div>
 
         {# ── Optimization section ─────────────────────────────────── #}
@@ -31,12 +49,6 @@
                     data-bs-toggle="modal" data-bs-target="#optimizeModal">
                 <i class="bi bi-lightning-fill me-1"></i>Optimize Plant
             </button>
-            <button type="button" class="btn btn-outline-secondary btn-sm" id="btn-baseline">
-                <i class="bi bi-flag me-1"></i>Run Baseline
-            </button>
-            <span id="baseline-indicator" class="d-none">
-                <span class="spinner-border spinner-border-sm text-primary" role="status"></span>
-            </span>
         </div>
         <div id="optimization-section" class="mt-3"></div>
         {% include "components/optimization_config_modal.html" %}
@@ -63,68 +75,4 @@
 {% block extra_js %}
 {{ super() }}
 {% include "components/optimization_submit_js.html" %}
-<script>
-    /**
-     * Baseline optimization: POST with all-default parameters (no modal needed).
-     * Cyclomatic complexity: 3
-     * Algorithmic complexity: O(1)
-     */
-    (function() {
-        var btn = document.getElementById('btn-baseline');
-        if (!btn) return;
-        btn.addEventListener('click', function() {
-            var indicator = document.getElementById('baseline-indicator');
-            var section   = document.getElementById('optimization-section');
-            btn.disabled = true;
-            if (indicator) indicator.style.display = '';
-            if (section) {
-                section.innerHTML = '<div class="text-center py-3">' +
-                    '<div class="spinner-border text-primary" role="status"></div>' +
-                    '</div>';
-            }
-            var defaultBody = {
-                objective: 'min_lcoh',
-                membrane_candidates: ['Nafion 212', 'Gore 80', 'Nafion 115', 'Nafion 117'],
-                pressure_range_bar: [1, 15, 30, 45, 60, 75, 90],
-                mesh_points: 11,
-                modular_stack_unit: 25
-            };
-            fetch('/scenarios/{{ scenario.id }}/optimize', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-                body: JSON.stringify(defaultBody)
-            })
-            .then(function(resp) {
-                if (resp.status === 202) {
-                    return resp.json().then(function(data) {
-                        if (section && data.run_id) {
-                            var placeholder = document.createElement('div');
-                            placeholder.setAttribute('hx-get', '/optimization/' + data.run_id + '/progress-partial');
-                            placeholder.setAttribute('hx-trigger', 'load');
-                            placeholder.setAttribute('hx-swap', 'outerHTML');
-                            placeholder.style.minHeight = '80px';
-                            section.innerHTML = '';
-                            section.appendChild(placeholder);
-                            htmx.process(placeholder);
-                        }
-                    });
-                } else {
-                    btn.disabled = false;
-                    if (indicator) indicator.style.display = 'none';
-                    return resp.json().then(function(err) {
-                        var msg = (err && err.detail) ? err.detail : 'Error starting baseline run.';
-                        if (section) section.innerHTML = '<div class="alert alert-danger">' +
-                            '<i class="bi bi-x-circle-fill me-1"></i>' + msg + '</div>';
-                    });
-                }
-            })
-            .catch(function() {
-                btn.disabled = false;
-                if (indicator) indicator.style.display = 'none';
-                if (section) section.innerHTML = '<div class="alert alert-danger">' +
-                    '<i class="bi bi-x-circle-fill me-1"></i>Network error starting baseline run.</div>';
-            });
-        });
-    })();
-</script>
 {% endblock %}

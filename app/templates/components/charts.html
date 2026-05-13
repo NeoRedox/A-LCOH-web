@@ -328,14 +328,20 @@
 
         /**
          * Derive chart arrays from a daily series { stackE, plantE, powerIn, h2Cum }.
+         * stackE is already "per train"; plantE is whole-plant.
+         * All outputs are normalised to one train for consistent display.
          * Cyclomatic complexity: 2   Algorithmic complexity: O(24)
          */
         function _buildDatasets(d) {
-            var singleStack = d.stackE.map(function (v) { return v * nTrains / Math.max(nStacks, 1); });
-            var allStacksT  = d.stackE.map(function (v) { return v * nTrains; });
-            var plantT      = d.plantE.map(function (v) { return v * nTrains; });
+            var nT = Math.max(nTrains, 1);
+            var nS = Math.max(nStacks, 1);
+            var singleStack = d.stackE.map(function (v) { return v / nS; });
+            var allStacksT  = d.stackE;
+            var plantT      = d.plantE.map(function (v) { return v / nT; });
             var bopDelta    = plantT.map(function (pt, i) { return Math.max(0, pt - allStacksT[i]); });
-            return { singleStack: singleStack, bopDelta: bopDelta, powerIn: d.powerIn, h2Cum: d.h2Cum };
+            var powerIn     = d.powerIn.map(function (v) { return v / nT; });
+            var h2Cum       = d.h2Cum.map(function (v) { return v / nT; });
+            return { singleStack: singleStack, bopDelta: bopDelta, powerIn: powerIn, h2Cum: h2Cum };
         }
 
         /* Initial data: yearly → annual average day; daily → chart_pp_* directly */
@@ -353,15 +359,18 @@
         var _h2Cum      = {{ output_summary.chart_pp_h2_cumulative | tojson }};
         var _plantE     = {{ output_summary.get('chart_pp_plant_energy', []) | tojson }};
         var _powerIn    = {{ output_summary.get('chart_pp_power_input', []) | tojson }};
-        var _singleStack = _stackE.map(function (v) { return v * nTrains / Math.max(nStacks, 1); });
-        var _allStacksT  = _stackE.map(function (v) { return v * nTrains; });
+        /* stackE is already per-train; plantE and powerIn are whole-plant — normalise to one train */
+        var _nT = Math.max(nTrains, 1);
+        var _nS = Math.max(nStacks, 1);
+        var _singleStack = _stackE.map(function (v) { return v / _nS; });
+        var _allStacksT  = _stackE;
         var _plantT      = _plantE.length === _hours.length
-            ? _plantE.map(function (v) { return v * nTrains; }) : _allStacksT;
+            ? _plantE.map(function (v) { return v / _nT; }) : _allStacksT;
         var _bopDelta    = _plantT.map(function (pt, i) { return Math.max(0, pt - _allStacksT[i]); });
         var initSingle   = _singleStack;
         var initBop      = _bopDelta;
-        var initPowerIn  = _powerIn;
-        var initH2Cum    = _h2Cum;
+        var initPowerIn  = _powerIn.map(function (v) { return v / _nT; });
+        var initH2Cum    = _h2Cum.map(function (v) { return v / _nT; });
         var labels = _hours.map(function (h) { return h.toFixed(0); });
         var hasPowerIn   = _powerIn.length === _hours.length;
         {% endif %}
@@ -968,17 +977,17 @@
             data: {
                 labels: labels,
                 datasets: [{
-                    label: 'CAPEX/H\u2082 production ($/kg)',
+                    label: 'CAPEX/H\u2082 production ($USD/kg)',
                     data: capex,
                     backgroundColor: CALICAT_THEME.colors.c3,
                     borderWidth: 0
                 }, {
-                    label: 'Stack replacement ($/kg)',
+                    label: 'Stack replacement ($USD/kg)',
                     data: repl,
                     backgroundColor: CALICAT_THEME.colors.c2,
                     borderWidth: 0
                 }, {
-                    label: 'Electricity ($/kg)',
+                    label: 'Electricity ($USD/kg)',
                     data: elec,
                     backgroundColor: CALICAT_THEME.colors.c1,
                     borderWidth: 0
@@ -990,7 +999,7 @@
                 plugins: { legend: { display: true, position: 'top' } },
                 scales: {
                     x: { title: { display: true, text: 'Project Year' } },
-                    y: { title: { display: true, text: 'Costs ratios ($/kg of H\u2082)' }, beginAtZero: true }
+                    y: { title: { display: true, text: 'Costs ratios ($USD/kg of H\u2082)' }, beginAtZero: true }
                 }
             }
         });
@@ -1036,7 +1045,7 @@
             data: {
                 labels: labels,
                 datasets: [{
-                    label: 'LCOH Contribution ($/kg)',
+                    label: 'LCOH Contribution ($USD/kg)',
                     data: data,
                     backgroundColor: colors,
                     borderWidth: 0
@@ -1047,10 +1056,10 @@
                 maintainAspectRatio: false,
                 plugins: {
                     legend: { display: false },
-                    title: { display: true, text: 'LCOH Contributions ($/kg)' }
+                    title: { display: true, text: 'LCOH Contributions ($USD/kg)' }
                 },
                 scales: {
-                    y: { beginAtZero: true, title: { display: true, text: 'Cost ($/kg H\u2082)' } }
+                    y: { beginAtZero: true, title: { display: true, text: 'Cost ($USD/kg H\u2082)' } }
                 }
             }
         });
@@ -1143,7 +1152,7 @@
                     yAxisID: 'y',
                     order: 1
                 }, {
-                    label: 'Opex costs per kg ($/kg)',
+                    label: 'Opex costs per kg ($USD/kg)',
                     data: opexPerKg,
                     backgroundColor: CALICAT_THEME.colors.c1,
                     borderWidth: 0,
@@ -1163,7 +1172,7 @@
                          ticks: { color: CALICAT_THEME.colors.c4 },
                          beginAtZero: true },
                     y1: { type: 'linear', position: 'right',
-                          title: { display: true, text: 'Opex ($/kg)',
+                          title: { display: true, text: 'Opex ($USD/kg)',
                                    color: CALICAT_THEME.colors.c1 },
                           ticks: { color: CALICAT_THEME.colors.c1 },
                           grid: { drawOnChartArea: false }, beginAtZero: true }

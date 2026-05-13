@@ -71,7 +71,15 @@
                             <i class="bi bi-lock-fill text-secondary" title="System record"></i>
                             {% endif %}
                         </td>
-                        <td class="fw-semibold">{{ cat.name }}</td>
+                        <td class="fw-semibold">
+                            {% if is_real_admin %}
+                            <a href="/admin/catalysts/{{ cat.id }}/edit"
+                               class="text-decoration-none"
+                               title="Edit catalyst">{{ cat.name }}</a>
+                            {% else %}
+                            {{ cat.name }}
+                            {% endif %}
+                        </td>
                         <td class="numeric">{{ "%.2e"|format(cat.exchange_current_298k) }}</td>
                         <td class="numeric">{{ "%.2e"|format(cat.hfr_growth_constant) }}</td>
                         <td class="numeric">{{ cat.initial_loading }}</td>

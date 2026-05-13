@@ -1,11 +1,11 @@
-"""Helper para bloquear operaciones destructivas en HML/PROD.
+"""Helper to block destructive operations in HML/PROD.
 
-Importar al boot en `app/main.py` ANTES de configurar SQLAlchemy o Alembic.
-Cumple §4.3 del spec del pipeline.
+Import at boot in `app/main.py` BEFORE configuring SQLAlchemy or Alembic.
+Implements §4.3 of the pipeline spec.
 
 Spec: /srv/docker/admin/docs/superpowers/specs/2026-05-02-pipeline-dev-hml-prod-design.md §4.3
 
-# Cyclomatic complexity: por función.
+# Cyclomatic complexity: per function.
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ Environment = Literal["dev", "hml", "prod"]
 
 
 def get_environment() -> Environment:
-    """Lee ENVIRONMENT (acepta LCOH_ENVIRONMENT como fallback) y valida.
+    """Read ENVIRONMENT (with LCOH_ENVIRONMENT as fallback) and validate.
 
     # Cyclomatic complexity: 2
     # Algorithmic complexity: O(1)
@@ -24,19 +24,19 @@ def get_environment() -> Environment:
     val = (os.environ.get("ENVIRONMENT") or os.environ.get("LCOH_ENVIRONMENT") or "").lower()
     if val not in ("dev", "hml", "prod"):
         raise RuntimeError(
-            f"ENVIRONMENT inválido o ausente: {val!r}. "
-            "Debe ser 'dev', 'hml' o 'prod'."
+            f"ENVIRONMENT invalid or missing: {val!r}. "
+            "Must be 'dev', 'hml' or 'prod'."
         )
     return val  # type: ignore[return-value]
 
 
 def assert_dev_only(operation: str) -> None:
-    """Aborta si la operación se intenta fuera de DEV.
+    """Abort if the operation is attempted outside DEV.
 
-    Para usar en código que ejecuta drop_all, downgrade, truncate, flushdb,
-    etc. — cualquier cosa irreversible. Si el operador realmente necesita
-    ejecutar la operación en HML/PROD, debe hacerlo manualmente con
-    autorización explícita según CLAUDE.md.
+    Use in code that runs drop_all, downgrade, truncate, flushdb, etc. —
+    anything irreversible. If the operator really needs to run the
+    operation in HML/PROD, they must do it manually with explicit
+    authorization per CLAUDE.md.
 
     # Cyclomatic complexity: 2
     # Algorithmic complexity: O(1)
@@ -44,18 +44,18 @@ def assert_dev_only(operation: str) -> None:
     env = get_environment()
     if env != "dev":
         raise RuntimeError(
-            f"OPERACIÓN BLOQUEADA: '{operation}' solo permitida en ENVIRONMENT=dev "
-            f"(actual: {env!r}). Si realmente necesitas hacerlo en {env}, "
-            "ejecutarlo manualmente con autorización explícita según CLAUDE.md."
+            f"OPERATION BLOCKED: '{operation}' only allowed in ENVIRONMENT=dev "
+            f"(current: {env!r}). If you really need to run it in {env}, "
+            "do it manually with explicit authorization per CLAUDE.md."
         )
 
 
 def install_sqlalchemy_guard(metadata) -> None:
-    """Monkey-patchea Base.metadata.drop_all para bloquear fuera de dev.
+    """Monkey-patch Base.metadata.drop_all to block outside dev.
 
-    Llamar UNA vez al boot (típicamente en app/main.py) pasando Base.metadata.
-    Cualquier llamada posterior a metadata.drop_all() en HML/PROD aborta antes
-    de tocar la DB.
+    Call ONCE at boot (typically in app/main.py) passing Base.metadata.
+    Any later call to metadata.drop_all() in HML/PROD aborts before
+    touching the DB.
 
     # Cyclomatic complexity: 1
     # Algorithmic complexity: O(1)

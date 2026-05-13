@@ -49,9 +49,9 @@ def finalize_optimization_run(run_id: str) -> None:
         # Atomic idempotency gate via FSM: try to transition executing → selecting.
         # Falls back to legacy "running" → "selecting" for pre-migration runs.
         try:
-            asyncio.run(sm.transition(
+            sm.transition_sync(
                 run_uuid, OptimizationState.executing, OptimizationState.selecting,
-            ))
+            )
         except InvalidTransition:
             # Check if this is a legacy run still in "running" state
             legacy_rows = db.execute(
@@ -71,10 +71,10 @@ def finalize_optimization_run(run_id: str) -> None:
         ).scalar_one()
 
         if run.completed_cases == 0:
-            asyncio.run(sm.fail(
+            sm.fail_sync(
                 run_uuid, OptimizationState.selecting,
                 OptimizationErrorCode.EXECUTION_ALL_FAILED, {},
-            ))
+            )
             db.refresh(run)
             _check_session_run_complete(db, run)
             return
@@ -96,29 +96,29 @@ def finalize_optimization_run(run_id: str) -> None:
         ).scalar_one_or_none()
 
         if best_case is None:
-            asyncio.run(sm.fail(
+            sm.fail_sync(
                 run_uuid, OptimizationState.selecting,
                 OptimizationErrorCode.EXECUTION_ALL_FAILED, {},
-            ))
+            )
             db.refresh(run)
             _check_session_run_complete(db, run)
             return
 
         if run.failed_cases > run.total_cases * _PARTIAL_FAILURE_THRESHOLD:
             # Partial: enough failures that we downgrade, but a best case exists
-            asyncio.run(sm.transition(
+            sm.transition_sync(
                 run_uuid, OptimizationState.selecting, OptimizationState.partial,
                 extra={"completed_at": datetime.now(timezone.utc)},
-            ))
+            )
             db.refresh(run)
             run.best_case_id = best_case.id
             db.commit()
             _check_session_run_complete(db, run)
             return
 
-        asyncio.run(sm.transition(
+        sm.transition_sync(
             run_uuid, OptimizationState.selecting, OptimizationState.promoting,
-        ))
+        )
 
         run.best_case_id = best_case.id
         db.commit()
@@ -136,27 +136,30 @@ def finalize_optimization_run(run_id: str) -> None:
                 db.execute(
                     delete(OptimizationCase).where(OptimizationCase.run_id == run_uuid)
                 )
-                db.flush()
+                # Commit BEFORE the FSM transition so transition_sync (which opens
+                # its own session) can see the new scenario via FK. Otherwise the
+                # promoted_scenario_id FK fails with ForeignKeyViolation.
+                db.commit()
 
-                asyncio.run(sm.transition(
+                sm.transition_sync(
                     run_uuid, OptimizationState.promoting, OptimizationState.completed,
                     extra={
                         "promoted_scenario_id": new_scenario.id,
                         "completed_at": datetime.now(timezone.utc),
                     },
-                ))
+                )
             except Exception as exc:
-                asyncio.run(sm.fail(
+                sm.fail_sync(
                     run_uuid, OptimizationState.promoting,
                     OptimizationErrorCode.PROMOTION_FAILED, {"reason": str(exc)[:500]},
-                ))
+                )
                 raise
         else:
             # Session-mode: promotion happens at session level (finalize_session_optimization_run)
-            asyncio.run(sm.transition(
+            sm.transition_sync(
                 run_uuid, OptimizationState.promoting, OptimizationState.completed,
                 extra={"completed_at": datetime.now(timezone.utc)},
-            ))
+            )
 
         db.refresh(run)
         _check_session_run_complete(db, run)
@@ -209,9 +212,9 @@ def _promote_case_sync(
         user_id=parent.user_id,
         session_id=parent.session_id,
         parent_scenario_id=parent.id,
-        name=f"Optimo de '{parent.name}' - {case.membrane_name}, {case.cathode_pressure_bar} bar",
-        status="completed",
-        current_step=5,
+        name=f"Optimum of '{parent.name}' - {case.membrane_name}, {case.cathode_pressure_bar} bar",
+        status="finished",
+        current_step=6,
         method_version=parent.method_version,
         final_lcoh_usd_per_kg=case.lcoh_usd_per_kg,
         finished_at=now,
@@ -219,6 +222,8 @@ def _promote_case_sync(
     db.add(new_scenario)
     db.flush()
 
+    # Step 4 has no user inputs (engine-driven from step 3) but still has a
+    # parent output_summary — copy it. Step 6 is a results-only placeholder.
     step_data = [
         (1, parent_steps.get(1), None),
         (2, parent_steps.get(2), {
@@ -229,7 +234,7 @@ def _promote_case_sync(
             "n_stacks_per_train": case.n_stacks_per_train,
             "n_trains": case.n_trains,
         }),
-        (4, None, None),
+        (4, parent_steps.get(4), None),
         (5, parent_steps.get(5), None),
         (6, None, None),
     ]
@@ -240,6 +245,8 @@ def _promote_case_sync(
     # except the optimized overrides). Step 5 gets the case's own KPI summary.
     step5_output: dict = result_summary  # flat: lcoh_usd_per_kg, contributions, etc.
 
+    # All steps are marked "locked" so the wizard's green-tick + read-only
+    # rendering applies. scenario.status == "finished" seals the wizard.
     for step_num, parent_step, input_overrides in step_data:
         base_inputs = (parent_step.input_snapshot or {}) if parent_step else None
         if input_overrides and base_inputs:
@@ -259,10 +266,10 @@ def _promote_case_sync(
         db.add(ScenarioStep(
             scenario_id=new_scenario.id,
             step_number=step_num,
-            status="committed" if step_num <= 5 else "disabled",
+            status="locked",
             input_snapshot=inputs,
             output_summary=output,
-            committed_at=now if step_num <= 5 else None,
+            committed_at=now,
         ))
 
     db.flush()

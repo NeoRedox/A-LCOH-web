@@ -136,3 +136,103 @@ class StateMachine:
             extra={"completed_at": datetime.now(timezone.utc)},
             is_session_run=is_session_run,
         )
+
+    # ------------------------------------------------------------------
+    # Synchronous variants for Celery workers.
+    #
+    # Celery workers are sync. Calling `asyncio.run(self.transition(...))`
+    # multiple times inside the same worker triggers the
+    # "got Future attached to a different loop" error because the asyncpg
+    # pool of the global engine stays bound to the first event loop, which
+    # is then closed. These variants use the shared sync engine
+    # (_get_sync_session) and avoid asyncio entirely: a transition is just
+    # a single UPDATE.
+    # ------------------------------------------------------------------
+
+    def transition_sync(
+        self,
+        run_id: uuid.UUID,
+        from_state: OptimizationState,
+        to_state: OptimizationState,
+        extra: dict[str, Any] | None = None,
+        is_session_run: bool = False,
+    ) -> None:
+        """Synchronous version of `transition` for Celery tasks.
+
+        # Cyclomatic complexity: 4
+        # Algorithmic complexity: O(1)
+        """
+        edges = _SESSION_EDGES if is_session_run else _RUN_EDGES
+        allowed = edges.get(from_state, frozenset())
+        if to_state not in allowed:
+            raise InvalidTransition(
+                f"{from_state.value} -> {to_state.value} not allowed"
+            )
+        model = SessionOptimizationRun if is_session_run else OptimizationRun
+        now = datetime.now(timezone.utc)
+        values: dict[str, Any] = {
+            "status": to_state.value,
+            "state_entered_at": now,
+        }
+        if extra:
+            values.update(extra)
+
+        from app.tasks._sync_db import _get_sync_session
+        db = _get_sync_session()
+        try:
+            result = db.execute(
+                update(model)
+                .where(model.id == run_id, model.status == from_state.value)
+                .values(**values)
+            )
+            if result.rowcount == 0:
+                raise InvalidTransition(
+                    f"Run {run_id} not in state {from_state.value}"
+                )
+            db.commit()
+        finally:
+            db.close()
+        _log.info(
+            "[opt] run=%s state: %s → %s (extra=%s)",
+            run_id, from_state.value, to_state.value, (extra or {}),
+        )
+
+    def fail_sync(
+        self,
+        run_id: uuid.UUID,
+        from_state: OptimizationState,
+        error_code: OptimizationErrorCode,
+        details: dict[str, Any] | None = None,
+        is_session_run: bool = False,
+    ) -> None:
+        """Synchronous version of `fail` for Celery tasks.
+
+        # Cyclomatic complexity: 1
+        # Algorithmic complexity: O(1)
+        """
+        self.transition_sync(
+            run_id, from_state, OptimizationState.failed,
+            extra={
+                "error_code": error_code.value,
+                "error_details": details or {},
+                "completed_at": datetime.now(timezone.utc),
+            },
+            is_session_run=is_session_run,
+        )
+
+    def cancel_sync(
+        self,
+        run_id: uuid.UUID,
+        from_state: OptimizationState,
+        is_session_run: bool = False,
+    ) -> None:
+        """Synchronous version of `cancel` for Celery tasks.
+
+        # Cyclomatic complexity: 1
+        # Algorithmic complexity: O(1)
+        """
+        self.transition_sync(
+            run_id, from_state, OptimizationState.cancelled,
+            extra={"completed_at": datetime.now(timezone.utc)},
+            is_session_run=is_session_run,
+        )

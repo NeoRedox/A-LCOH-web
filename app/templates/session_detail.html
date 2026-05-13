@@ -112,8 +112,8 @@
                         <th class="ps-4">Created</th>
                         <th>Scenario</th>
                         <th>Description</th>
-                        <th>LCOH (USD/kg-H₂)</th>
-                        <th>Estado</th>
+                        <th>LCOH ($USD/kg-H₂)</th>
+                        <th>Status</th>
                         <th class="text-end pe-3">Actions</th>
                     </tr>
                 </thead>
@@ -193,20 +193,28 @@
     </div>
 </div>
 
-{# ── Session optimization progress — restores on page reload if a run is active ── #}
-{% if active_session_run %}
-<div id="session-optimization-section" class="mt-3"
-     hx-get="/session-optimization/{{ active_session_run.id }}/progress-partial"
-     hx-trigger="load"
-     hx-swap="innerHTML">
-    <div class="text-center py-3">
-        <div class="spinner-border spinner-border-sm text-primary" role="status"></div>
-        <span class="ms-2 text-muted">Cargando estado de optimización...</span>
+{# ── Session optimization progress — uses the same `card` / `card-body`
+   shell as the scenarios table above so both panels share padding, border,
+   and elevation. The card stays in the DOM (hidden when empty) so the JS
+   that handles "Start Session Optimization" can populate it in place. #}
+<div id="session-optimization-card"
+     class="card mt-3{% if not active_session_run %} d-none{% endif %}">
+    <div class="card-body">
+        <div id="session-optimization-section"
+             {% if active_session_run %}
+             hx-get="/session-optimization/{{ active_session_run.id }}/progress-partial"
+             hx-trigger="load"
+             hx-swap="innerHTML"
+             {% endif %}>
+            {% if active_session_run %}
+            <div class="text-center py-3">
+                <div class="spinner-border spinner-border-sm text-primary" role="status"></div>
+                <span class="ms-2 text-muted">Loading optimization status...</span>
+            </div>
+            {% endif %}
+        </div>
     </div>
 </div>
-{% else %}
-<div id="session-optimization-section" class="mt-3"></div>
-{% endif %}
 
 {# ── Session optimization modal ────────────────────────────── #}
 {% if completed_scenarios | length >= 2 %}
@@ -266,7 +274,7 @@
                          hx-target="this"
                          hx-swap="outerHTML"
                          class="mt-2">
-                      <div class="text-muted small">Calculando estimado…</div>
+                      <div class="text-muted small">Calculating estimate…</div>
                     </div>
                 </form>
             </div>
@@ -280,7 +288,7 @@
                     <i class="bi bi-lock me-1"></i>Optimize (run in progress)
                 </button>
                 <a href="/sessions/{{ session.id }}" class="btn btn-outline-primary ms-2">
-                    View active run &rarr;
+                    View active run
                 </a>
                 {% else %}
                 <button type="button" class="btn btn-primary" id="btn-start-session-optimization">
@@ -320,6 +328,8 @@
             }
 
             var section = document.getElementById('session-optimization-section');
+            var card = document.getElementById('session-optimization-card');
+            if (card) card.classList.remove('d-none');
             if (section) {
                 section.innerHTML = '<div class="text-center py-3">' +
                     '<div class="spinner-border text-primary" role="status"></div>' +

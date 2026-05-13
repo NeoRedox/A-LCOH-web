@@ -711,22 +711,24 @@ h1, h2, h3, h4, h5, h6 {
 /* --- Stepper (Wizard Steps) — pill cards with status icon --- */
 .cc-stepper { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
 .cc-stepper li {
-  padding: 10px 14px;
+  display: flex;
   border: 1px solid var(--cc-border);
   border-radius: var(--cc-radius-md);
   background: var(--cc-white);
   font-size: 0.9rem;
   color: var(--cc-secondary);
-  cursor: default;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
+  overflow: hidden;
 }
 .cc-stepper li a, .cc-stepper li > span {
+  flex: 1;
   text-decoration: none;
   color: inherit;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--cc-space-xs);
+  padding: 10px 14px;
 }
 .cc-stepper li.active {
   background: var(--cc-primary-light);
@@ -770,24 +772,25 @@ h1, h2, h3, h4, h5, h6 {
     min-width: 100px;
     max-width: 140px;
     min-height: 72px;
-    justify-content: space-between;
   }
   .cc-stepper li a,
   .cc-stepper li > span {
     flex-direction: column;
-    align-items: flex-start;
+    align-items: center;
+    justify-content: center;
     gap: 8px;
     width: 100%;
   }
 }
 
-/* ── Segmented Pill Toggle (Figma: two touching pills sharing a dark border)
-   Each radio renders as a pill-shaped button. Active has secondary-filled bg
-   with white text; inactive has white bg with secondary text. Buttons overlap
-   by 1px so adjacent borders merge into a single line. */
+/* ── Segmented Pill Toggle
+   Each radio renders as a pill-shaped button separated by an 8px gap, with a
+   fixed minimum width per pill so adjacent toggle groups align on the grid.
+   Active has secondary-filled bg with white text; inactive has white bg with
+   secondary text. */
 .cc-pill-toggle {
   display: inline-flex;
-  gap: 0;
+  gap: 8px;
 }
 .cc-pill-toggle .form-check {
   margin: 0;
@@ -804,6 +807,7 @@ h1, h2, h3, h4, h5, h6 {
   align-items: center;
   justify-content: center;
   padding: 4px 16px;
+  min-width: 200px;
   min-height: 31px;
   border: 1px solid var(--cc-secondary);
   border-radius: 999px;
@@ -816,8 +820,6 @@ h1, h2, h3, h4, h5, h6 {
   user-select: none;
   white-space: nowrap;
 }
-/* Overlap adjacent pills by 1px so shared borders render as one line */
-.cc-pill-toggle .form-check:not(:first-child) .form-check-label { margin-left: -1px; }
 .cc-pill-toggle .form-check-input:checked + .form-check-label {
   background: var(--cc-secondary);
   color: #fff;
@@ -1153,6 +1155,12 @@ h1, h2, h3, h4, h5, h6 {
 [data-theme="dark"] .cc-logo-dark-mode  { display: block; }
 
 /* --- Welcome Banner (dashboard) --- */
+.cc-welcome {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-self: stretch;
+}
 .cc-welcome h2 {
   font-family: var(--cc-font-heading);
   font-size: 1.875rem;
@@ -1214,9 +1222,21 @@ h1, h2, h3, h4, h5, h6 {
   color: inherit;
 }
 
-/* Slim progress bar (10px tall, small radius) */
-.cc-progress-slim { height: 10px; border-radius: var(--cc-radius-sm); }
-.cc-progress-xs   { height: 8px;  border-radius: var(--cc-radius-sm); }
+/* Brand-color every Bootstrap progress bar by repointing the
+   --bs-progress-bar-bg variable. `.bg-success/.bg-warning/.bg-danger`
+   modifiers on .progress-bar still win because Bootstrap's utility rules
+   carry !important — so contextual states (completed/in-progress/failed)
+   keep their semantic colors. */
+.progress {
+  --bs-progress-bar-bg: var(--cc-primary);
+}
+
+/* Slim progress bar (10px tall, small radius) used by the scenario-level
+   optimization panel; xs variant (8px) used by the session aggregate. */
+.cc-progress-slim,
+.cc-progress-xs { border-radius: var(--cc-radius-sm); }
+.cc-progress-slim { height: 10px; }
+.cc-progress-xs   { height: 8px;  }
 
 /* Meta-text (secondary descriptive text in lists/cards) */
 .cc-meta-text    { font-size: 0.95rem; color: var(--cc-secondary); }

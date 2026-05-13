@@ -68,7 +68,7 @@
                     <div class="form-text">≥ 1 cm²</div>
                     {% if baseline_suggestions and baseline_suggestions.get('electrode_area_cm2') is not none %}
                     <div class="form-text text-info">
-                        <i class="bi bi-info-circle me-1"></i>System suggested value: {{ baseline_suggestions.get('electrode_area_cm2') }}
+                        <i class="bi bi-info-circle me-1"></i>System representative value: {{ baseline_suggestions.get('electrode_area_cm2') }}
                     </div>
                     {% endif %}
                     <div class="invalid-feedback">Enter the electrode area (> 0 cm²).</div>
@@ -84,7 +84,7 @@
                     <div class="form-text">≥ 1</div>
                     {% if baseline_suggestions and baseline_suggestions.get('n_cells_per_stack') is not none %}
                     <div class="form-text text-info">
-                        <i class="bi bi-info-circle me-1"></i>System suggested value: {{ baseline_suggestions.get('n_cells_per_stack') }}
+                        <i class="bi bi-info-circle me-1"></i>System representative value: {{ baseline_suggestions.get('n_cells_per_stack') }}
                     </div>
                     {% endif %}
                     <div class="invalid-feedback">Enter the number of cells per stack (≥ 1).</div>
@@ -103,7 +103,7 @@
                     <div class="form-text">≥ 1</div>
                     {% if baseline_suggestions and baseline_suggestions.get('n_stacks_per_train') is not none %}
                     <div class="form-text text-info">
-                        <i class="bi bi-info-circle me-1"></i>System suggested value: {{ baseline_suggestions.get('n_stacks_per_train') }}
+                        <i class="bi bi-info-circle me-1"></i>System representative value: {{ baseline_suggestions.get('n_stacks_per_train') }}
                     </div>
                     {% endif %}
                     <div class="invalid-feedback">Enter stacks per train (≥ 1).</div>
@@ -119,7 +119,7 @@
                     <div class="form-text">≥ 1</div>
                     {% if baseline_suggestions and baseline_suggestions.get('n_trains') is not none %}
                     <div class="form-text text-info">
-                        <i class="bi bi-info-circle me-1"></i>System suggested value: {{ baseline_suggestions.get('n_trains') }}
+                        <i class="bi bi-info-circle me-1"></i>System representative value: {{ baseline_suggestions.get('n_trains') }}
                     </div>
                     {% endif %}
                     <div class="invalid-feedback">Enter number of trains (≥ 1).</div>
@@ -135,7 +135,7 @@
                     <div class="form-text">≥ 1 bar</div>
                     {% if baseline_suggestions and baseline_suggestions.get('plant_pressure_target_bar') is not none %}
                     <div class="form-text text-info">
-                        <i class="bi bi-info-circle me-1"></i>System suggested value: {{ baseline_suggestions.get('plant_pressure_target_bar') }}
+                        <i class="bi bi-info-circle me-1"></i>System representative value: {{ baseline_suggestions.get('plant_pressure_target_bar') }}
                     </div>
                     {% endif %}
                     <div class="invalid-feedback">Enter plant pressure target (≥ 1 bar).</div>

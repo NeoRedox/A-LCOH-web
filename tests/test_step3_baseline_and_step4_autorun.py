@@ -58,7 +58,7 @@ def test_view_step_baseline_suggestions_in_ctx() -> None:
 
 
 def test_step3_template_renders_system_suggested_value_under_each_input() -> None:
-    """step3.html must render a 'System suggested value:' hint under each of the
+    """step3.html must render a 'System representative value:' hint under each of the
     five geometry inputs (electrode_area_cm2, n_cells_per_stack, n_stacks_per_train,
     n_trains, plant_pressure_target_bar).
 
@@ -78,10 +78,10 @@ def test_step3_template_renders_system_suggested_value_under_each_input() -> Non
         "plant_pressure_target_bar",
     ]
 
-    # Count occurrences of "System suggested value:" — must be at least 5
-    n_hints = content.count("System suggested value:")
+    # Count occurrences of "System representative value:" — must be at least 5
+    n_hints = content.count("System representative value:")
     assert n_hints >= 5, (
-        f"step3.html must contain 'System suggested value:' hint at least 5 times "
+        f"step3.html must contain 'System representative value:' hint at least 5 times "
         f"(one per geometry input). Found {n_hints}."
     )
 

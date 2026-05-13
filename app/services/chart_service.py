@@ -142,9 +142,18 @@ def generate_crossover_chart(
     ax1.set_ylabel("Percentage of H\u2082 in O\u2082 (%)")
     ax1.set_xlabel("Current Density (A/cm\u00B2)")
     plt.title("Hydrogen Crossover", y=1.01)
-    fig.legend(loc="center", bbox_to_anchor=(0.53, 0.77))
     ax1.set_ylim(-0.5)
     _twin_accent(ax2)
+    h1, l1 = ax1.get_legend_handles_labels()
+    h2_, l2 = ax2.get_legend_handles_labels()
+    ax1.legend(
+        h1 + h2_, l1 + l2,
+        loc="upper center",
+        bbox_to_anchor=(0.5, -0.30),
+        ncol=1,
+        frameon=False,
+        fontsize="small",
+    )
     return _save(fig, output_dir / "crossover.png")
 
 
@@ -511,18 +520,18 @@ def generate_lcoh_yearly_stacked_chart(
 
     fig, _ax = plt.subplots(figsize=(6.5, 3.5))
     plt.bar(br1, capex, color=_C3, width=bar_w,
-            label="CAPEX/H\u2082 production ($/kg)")
+            label="CAPEX/H\u2082 production ($USD/kg)")
     plt.bar(br2, repl, color=_C2, width=bar_w,
-            label="Stack replacement cost/H\u2082 ($/kg)")
+            label="Stack replacement cost/H\u2082 ($USD/kg)")
     plt.bar(br3, elec, color=_C1, width=bar_w,
-            label="Electricity cost/H\u2082 ($/kg)")
+            label="Electricity cost/H\u2082 ($USD/kg)")
 
     plt.xlabel("Project Year")
-    plt.ylabel("Costs ratios over production ($/kg of H\u2082)")
+    plt.ylabel("Costs ratios over production ($USD/kg of H\u2082)")
     plt.xticks(br1 + bar_w, [str(y) for y in years])
     plt.legend()
     plt.title(
-        f"Costs of the electrolyzer plant, LCOH of {lcoh_val:.2f} ($/kg)",
+        f"Costs of the electrolyzer plant, LCOH of {lcoh_val:.2f} ($USD/kg)",
         y=1.008,
     )
 
@@ -570,11 +579,11 @@ def generate_lcoh_breakdown_chart(
         bar_obj.set_color(clr)
 
     plt.title(
-        f"LCOH Specific contributions, {lcoh_val:.2f} ($/kg) total",
+        f"LCOH Specific contributions, {lcoh_val:.2f} ($USD/kg) total",
         y=1.02,
     )
     plt.xlabel("Expenses")
-    plt.ylabel("Cost contribution per kg of H\u2082 ($/kg)")
+    plt.ylabel("Cost contribution per kg of H\u2082 ($USD/kg)")
 
     fig = plt.gcf()
     return _save(fig, output_dir / "lcoh_breakdown.png")
@@ -667,14 +676,14 @@ def generate_h2_production_yearly_chart(
     ax2.bar(
         br1, opex_per_kg, width=0.7,
         color=_C1,
-        label="Opex costs per kg of hydrogen ($/kg)",
+        label="Opex costs per kg of hydrogen ($USD/kg)",
     )
 
     ax1.set_xlabel(
         f"Project Year, Produced hydrogen over lifetime: {total_ton:.0f} (Ton)",
     )
     ax1.set_ylabel("Hydrogen production rate (Ton/year)")
-    ax2.set_ylabel("Opex Costs per kg of hydrogen ($/kg)")
+    ax2.set_ylabel("Opex Costs per kg of hydrogen ($USD/kg)")
     plt.xticks(br1, [str(y) for y in years])
     plt.title("Hydrogen Production Variation",
               y=1.008)
@@ -716,16 +725,27 @@ def generate_capex_breakdown_chart(
 
     fig, ax = plt.subplots(figsize=(6, 3))
     bars = ax.barh(categories, values, color=colors, height=0.5)
-    ax.set_xlabel("Cost (USD)")
+    ax.set_xlabel("Cost ($USD)")
     ax.set_title("CAPEX Breakdown")
-    ax.xaxis.set_major_formatter(
-        mticker.FuncFormatter(lambda x, _: f"${x:,.0f}")
-    )
+
+    def _fmt_compact(x: float, _: int) -> str:
+        ax_ = abs(x)
+        if ax_ >= 1e9:
+            return f"{x/1e9:.1f}B $USD"
+        if ax_ >= 1e6:
+            return f"{x/1e6:.1f}M $USD"
+        if ax_ >= 1e3:
+            return f"{x/1e3:.0f}K $USD"
+        return f"{x:.0f} $USD"
+
+    ax.xaxis.set_major_locator(mticker.MaxNLocator(nbins=5))
+    ax.xaxis.set_major_formatter(mticker.FuncFormatter(_fmt_compact))
+    ax.margins(x=0.18)
     for bar_obj, val in zip(bars, values):
         ax.text(
             bar_obj.get_width() + max(values) * 0.01,
             bar_obj.get_y() + bar_obj.get_height() / 2,
-            f"${val:,.0f}", va="center", fontsize=8,
+            f"{val:,.0f} $USD", va="center", fontsize=8,
         )
     return _save(fig, output_dir / "capex_breakdown.png")
 

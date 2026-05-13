@@ -61,7 +61,7 @@
                     });
                 } else {
                     return resp.json().then(function(err) {
-                        var msg = (err && err.detail) ? err.detail : 'Error al iniciar la optimización.';
+                        var msg = (err && err.detail) ? err.detail : 'Error starting the optimization.';
                         if (section) {
                             section.innerHTML = '<div class="alert alert-danger">' +
                                 '<i class="bi bi-x-circle-fill me-1"></i>' + msg + '</div>';
@@ -72,7 +72,7 @@
             .catch(function() {
                 if (section) {
                     section.innerHTML = '<div class="alert alert-danger">' +
-                        '<i class="bi bi-x-circle-fill me-1"></i>Error de red al iniciar la optimización.</div>';
+                        '<i class="bi bi-x-circle-fill me-1"></i>Network error starting the optimization.</div>';
                 }
             });
         });

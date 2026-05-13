@@ -13,12 +13,16 @@
   <span>
     <i class="bi bi-speedometer2 me-1"></i>
     <strong>Optimization running</strong>
-    &ensp;{{ active.label }} ({{ active.progress }})
+    &ensp;{{ active.label }}
+    &middot; {{ active.progress }}
+    {% if active.case_progress %}&middot; {{ active.case_progress }}{% endif %}
+    &middot; {{ active.state }}
+    {% if active.elapsed %}&middot; {{ active.elapsed }}{% endif %}
     &ensp;
     {% if active.type == "session" %}
-      <a href="/sessions/{{ active.parent_id }}">View progress &rarr;</a>
+      <a href="/sessions/{{ active.parent_id }}" class="alert-link">View Session</a>
     {% else %}
-      <a href="/scenarios/{{ active.parent_id }}">View progress &rarr;</a>
+      <a href="/scenarios/{{ active.parent_id }}/steps/6" class="alert-link">View Scenario</a>
     {% endif %}
   </span>
   <button class="btn btn-sm btn-outline-danger ms-3"

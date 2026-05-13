@@ -63,8 +63,8 @@
               <button class="btn btn-sm btn-outline-danger"
                       hx-delete="/api/v1/keys/{{ k.id }}"
                       hx-confirm="Revoke this key? This cannot be undone."
-                      hx-target="#key-{{ k.id }}"
-                      hx-swap="outerHTML">
+                      hx-swap="none"
+                      hx-on::after-request="if (event.detail.successful) window.location.reload();">
                 Revoke
               </button>
             </td>
@@ -155,8 +155,8 @@
                   '<button class="btn btn-sm btn-outline-danger" ' +
                           'hx-delete="/api/v1/keys/' + data.id + '" ' +
                           'hx-confirm="Revoke this key? This cannot be undone." ' +
-                          'hx-target="#key-' + data.id + '" ' +
-                          'hx-swap="outerHTML">Revoke</button>' +
+                          'hx-swap="none" ' +
+                          'hx-on::after-request="if (event.detail.successful) window.location.reload();">Revoke</button>' +
                 '</td>';
             tbody.insertBefore(tr, tbody.firstChild);
             if (window.htmx) window.htmx.process(tr);

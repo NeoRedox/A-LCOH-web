@@ -18,3 +18,4 @@
 ```
 
 (Se llena tras cada sesión exploratoria.)
+## eb3c0ce — UAT 2026-05-04 OK

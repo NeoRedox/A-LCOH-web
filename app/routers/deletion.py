@@ -117,7 +117,7 @@ async def delete_session(
         return RedirectResponse(
             f"/sessions/{session_id}?delete_error={e.error_code}", status_code=303,
         )
-    return RedirectResponse("/dashboard?deleted=session", status_code=303)
+    return RedirectResponse("/?deleted=session", status_code=303)
 
 
 @router.get("/scenarios/{scenario_id}/delete-confirm", response_class=HTMLResponse)

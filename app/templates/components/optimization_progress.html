@@ -20,27 +20,27 @@
     {# ── Header row with status badge ────────────────────────── #}
     <div class="d-flex align-items-center justify-content-between mb-3">
         <span class="cc-section-heading">
-            <i class="bi bi-speedometer2 me-1 text-primary"></i>Optimización en curso
+            <i class="bi bi-speedometer2 me-1 text-primary"></i>Optimization in progress
         </span>
         {% if run.status in ('running', 'finalizing') %}
         <span class="cc-status cc-status--primary cc-status--lg">
             <span class="spinner-border spinner-border-sm me-1 cc-status-spinner" role="status"></span>
-            Ejecutando...
+            Running...
         </span>
         {% elif run.status in ('completed', 'partial') %}
         <span class="cc-status cc-status--success cc-status--lg">
-            <i class="bi bi-check-circle-fill me-1"></i>Completado
+            <i class="bi bi-check-circle-fill me-1"></i>Completed
         </span>
         {% else %}
         <span class="cc-status cc-status--danger cc-status--lg">
-            <i class="bi bi-x-circle-fill me-1"></i>Fallido
+            <i class="bi bi-x-circle-fill me-1"></i>Failed
         </span>
         {% endif %}
     </div>
 
     {# ── Progress bar ────────────────────────────────────────── #}
     <div class="mb-1 d-flex justify-content-between cc-meta-muted">
-        <span>{{ run.completed_cases }} / {{ run.total_cases }} casos</span>
+        <span>{{ run.completed_cases }} / {{ run.total_cases }} cases</span>
         <span>{{ pct }}%</span>
     </div>
     <div class="progress cc-progress-slim mb-3">
@@ -58,21 +58,21 @@
     {% if best_so_far is not none %}
     <div class="cc-panel-inset mb-3">
         <p class="mb-1 fw-semibold cc-meta-text-sm">
-            <i class="bi bi-award me-1 text-primary"></i>Mejor caso encontrado
+            <i class="bi bi-award me-1 text-primary"></i>Best case found so far
         </p>
         <div class="d-flex gap-4 flex-wrap small">
             {% if best_so_far.lcoh is not none %}
             <span>
                 <span class="text-muted">LCOH:</span>
-                <strong class="text-primary">{{ "%.3f"|format(best_so_far.lcoh) }} USD/kg</strong>
+                <strong class="text-primary">{{ "%.3f"|format(best_so_far.lcoh) }} $USD/kg</strong>
             </span>
             {% endif %}
             <span>
-                <span class="text-muted">Membrana:</span>
+                <span class="text-muted">Membrane:</span>
                 <strong>{{ best_so_far.membrane }}</strong>
             </span>
             <span>
-                <span class="text-muted">Presión:</span>
+                <span class="text-muted">Pressure:</span>
                 <strong>{{ best_so_far.pressure_bar }} bar</strong>
             </span>
         </div>
@@ -83,7 +83,7 @@
     {% if run.status in ('completed', 'partial') %}
     <div class="alert alert-success mb-0 py-2 small">
         <i class="bi bi-check-circle-fill me-1"></i>
-        Optimización completada. Revisa los escenarios para ver el resultado promovido.
+        Optimization completed. Review the scenarios to see the promoted result.
     </div>
     {% endif %}
 

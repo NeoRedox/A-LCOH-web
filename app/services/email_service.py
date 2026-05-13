@@ -91,13 +91,13 @@ async def send_subscription_activated_email(
     """
     from datetime import datetime  # already imported at module level; here for clarity
     exp_str = expires_at.strftime("%Y-%m-%d")
-    subject = "¡Tu suscripción Calicat está activa!"
+    subject = "Your Calicat subscription is active!"
     html_body = (
-        f"<p>Tu suscripción al plan <strong>{tier_name}</strong> está activa.</p>"
-        f"<p>Acceso hasta: <strong>{exp_str}</strong></p>"
-        f'<p><a href="{_settings.app_base_url}/dashboard">Ir al dashboard →</a></p>'
+        f"<p>Your <strong>{tier_name}</strong> plan subscription is now active.</p>"
+        f"<p>Access until: <strong>{exp_str}</strong></p>"
+        f'<p><a href="{_settings.app_base_url}/dashboard">Go to dashboard →</a></p>'
     )
-    text_body = f"Tu suscripción {tier_name} está activa. Acceso hasta: {exp_str}."
+    text_body = f"Your {tier_name} subscription is active. Access until: {exp_str}."
     await send_email(to, subject, html_body, text_body)
 
 
@@ -110,12 +110,12 @@ async def send_subscription_renewed_email(
     # Algorithmic complexity: O(1)
     """
     exp_str = expires_at.strftime("%Y-%m-%d")
-    subject = f"Tu suscripción {tier_name} fue renovada"
+    subject = f"Your {tier_name} subscription was renewed"
     html_body = (
-        f"<p>Tu suscripción al plan <strong>{tier_name}</strong> fue renovada.</p>"
-        f"<p>Próxima renovación: <strong>{exp_str}</strong></p>"
+        f"<p>Your <strong>{tier_name}</strong> plan subscription was renewed.</p>"
+        f"<p>Next renewal: <strong>{exp_str}</strong></p>"
     )
-    text_body = f"Tu suscripción {tier_name} fue renovada. Próxima renovación: {exp_str}."
+    text_body = f"Your {tier_name} subscription was renewed. Next renewal: {exp_str}."
     await send_email(to, subject, html_body, text_body)
 
 
@@ -125,12 +125,12 @@ async def send_payment_failed_email(to: str, tier_name: str) -> None:
     # Cyclomatic complexity: 1
     # Algorithmic complexity: O(1)
     """
-    subject = "Problema con tu pago — Calicat"
+    subject = "Payment issue — Calicat"
     html_body = (
-        f"<p>No pudimos procesar el pago de tu plan <strong>{tier_name}</strong>.</p>"
-        "<p>Por favor actualiza tu método de pago para mantener tu acceso.</p>"
+        f"<p>We couldn't process the payment for your <strong>{tier_name}</strong> plan.</p>"
+        "<p>Please update your payment method to keep your access.</p>"
     )
-    text_body = f"No pudimos procesar el pago de tu plan {tier_name}. Actualiza tu método de pago."
+    text_body = f"We couldn't process the payment for your {tier_name} plan. Please update your payment method."
     await send_email(to, subject, html_body, text_body)
 
 
@@ -143,13 +143,13 @@ async def send_subscription_cancelled_email(
     # Algorithmic complexity: O(1)
     """
     until_str = access_until.strftime("%Y-%m-%d")
-    subject = f"Tu suscripción {tier_name} fue cancelada"
+    subject = f"Your {tier_name} subscription was cancelled"
     html_body = (
-        f"<p>Tu suscripción al plan <strong>{tier_name}</strong> fue cancelada.</p>"
-        f"<p>Tienes acceso hasta: <strong>{until_str}</strong></p>"
-        "<p>Después de esa fecha, tu cuenta volverá al plan Free.</p>"
+        f"<p>Your <strong>{tier_name}</strong> plan subscription was cancelled.</p>"
+        f"<p>You have access until: <strong>{until_str}</strong></p>"
+        "<p>After that date, your account will revert to the Free plan.</p>"
     )
-    text_body = f"Tu suscripción {tier_name} fue cancelada. Acceso hasta: {until_str}."
+    text_body = f"Your {tier_name} subscription was cancelled. Access until: {until_str}."
     await send_email(to, subject, html_body, text_body)
 
 
@@ -162,14 +162,14 @@ async def send_expiry_reminder_email(
     # Algorithmic complexity: O(1)
     """
     exp_str = expires_at.strftime("%Y-%m-%d")
-    subject = f"Tu plan {tier_name} vence en 5 días"
+    subject = f"Your {tier_name} plan expires in 5 days"
     html_body = (
-        f"<p>Tu plan <strong>{tier_name}</strong> vence el <strong>{exp_str}</strong>.</p>"
-        "<p>Renueva tu suscripción para no perder el acceso.</p>"
-        f'<p><a href="{_settings.app_base_url}/billing/upgrade">Renovar plan →</a></p>'
+        f"<p>Your <strong>{tier_name}</strong> plan expires on <strong>{exp_str}</strong>.</p>"
+        "<p>Renew your subscription so you don't lose access.</p>"
+        f'<p><a href="{_settings.app_base_url}/billing/upgrade">Renew plan →</a></p>'
     )
     text_body = (
-        f"Tu plan {tier_name} vence el {exp_str}. "
-        f"Renueva en: {_settings.app_base_url}/billing/upgrade"
+        f"Your {tier_name} plan expires on {exp_str}. "
+        f"Renew at: {_settings.app_base_url}/billing/upgrade"
     )
     await send_email(to, subject, html_body, text_body)

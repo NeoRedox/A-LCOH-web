@@ -19,8 +19,8 @@ def _validate_environment(value: str) -> str:
     val = value.lower().strip()
     if val not in ("dev", "hml", "prod"):
         raise RuntimeError(
-            f"ENVIRONMENT inválido o ausente: {value!r}. "
-            "Debe ser 'dev', 'hml' o 'prod'. Configurar via .env o compose."
+            f"ENVIRONMENT invalid or missing: {value!r}. "
+            "Must be 'dev', 'hml' or 'prod'. Configure via .env or compose."
         )
     return val
 
@@ -34,8 +34,8 @@ class Settings:
     """
 
     environment: str = field(
-        # Acepta ENVIRONMENT (server-wide) o LCOH_ENVIRONMENT (legacy).
-        # Falla rápido al boot si no está bien definido.
+        # Accepts ENVIRONMENT (server-wide) or LCOH_ENVIRONMENT (legacy).
+        # Fails fast at boot if not properly set.
         default_factory=lambda: _validate_environment(
             os.environ.get("ENVIRONMENT") or os.environ.get("LCOH_ENVIRONMENT") or ""
         )

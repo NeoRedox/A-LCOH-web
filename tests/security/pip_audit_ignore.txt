@@ -6,6 +6,10 @@ GHSA-2c2j-9gv5-cj73  # starlette: CVE de DoS en parsing multipart, dep transitiv
 GHSA-7f5h-v6xp-fcq8  # starlette: CVE en cookie handling, dep transitiva de FastAPI 0.115.* sin fix path en starlette<0.49.1
 GHSA-cfh3-3jmp-rvhc  # Pillow 11.3.0 — fix en 12.1.1. Upgrade a Pillow 12.x es cambio mayor (revisar compat con matplotlib en pdf_service); aceptar temporalmente.
 GHSA-whj4-6x5x-4v2j  # Pillow 11.3.0 — fix en 12.2.0. Misma razón: bundled con upgrade a Pillow 12.x.
+GHSA-wjx4-4jcj-g98j  # Pillow 11.3.0 — fix en 12.2.0. Mismo upgrade path; aceptar hasta rebuild con matplotlib compat check.
+GHSA-5xmw-vc9v-4wf2  # Pillow 11.3.0 — fix en 12.2.0. Mismo upgrade path; aceptar hasta rebuild con matplotlib compat check.
+GHSA-r73j-pqj5-w3x7  # Pillow 11.3.0 — fix en 12.2.0. Mismo upgrade path; aceptar hasta rebuild con matplotlib compat check.
+GHSA-pwv6-vv43-88gr  # Pillow 11.3.0 — fix en 12.2.0. Mismo upgrade path; aceptar hasta rebuild con matplotlib compat check.
 GHSA-4xh5-x5gv-qwph  # pip 25.0.1 — fix en 25.3. pip viene en jpfserver-py-base (python:3.12-slim upstream). Aceptar hasta rebuild de la base.
 GHSA-6vgw-5pg2-w6jp  # pip 25.0.1 — fix en 26.0 (no released). Mismo origen y trato que la anterior.
 GHSA-58qw-9mgm-455v  # pip 25.0.1 — sin fix release todavía. Mismo origen.

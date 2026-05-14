@@ -33,13 +33,17 @@ def test_scenario_start_enqueues_fsm_task():
 
 
 def test_scenario_fsm_task_drives_to_executing():
-    """Task _drive_scenario_pre_execution must transition through all pre-execution states.
+    """Task start_scenario_optimization_task must transition through all pre-execution states.
+
+    After the sync rewrite (asyncio cross-loop bug fix) the FSM transitions
+    live inline in the Celery task body rather than in a separate
+    `_drive_scenario_pre_execution` coroutine.
 
     Cyclomatic complexity: 1
     Algorithmic complexity: O(1)
     """
     from app.tasks import start_optimization
-    source = inspect.getsource(start_optimization._drive_scenario_pre_execution)
+    source = inspect.getsource(start_optimization.start_scenario_optimization_task)
     assert "validating" in source
     assert "meshing" in source
     assert "executing" in source

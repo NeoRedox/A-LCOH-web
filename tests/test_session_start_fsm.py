@@ -21,13 +21,17 @@ def test_session_start_creates_session_run_with_created_status():
 
 
 def test_session_fsm_task_drives_to_orchestrating():
-    """_drive_session_pre_execution must transition to orchestrating.
+    """start_session_optimization_task must transition to orchestrating.
+
+    After the sync rewrite (asyncio cross-loop bug fix) the FSM transitions
+    live inline in the Celery task body rather than in a separate
+    `_drive_session_pre_execution` coroutine.
 
     Cyclomatic complexity: 1
     Algorithmic complexity: O(1)
     """
     from app.tasks import start_optimization
-    source = inspect.getsource(start_optimization._drive_session_pre_execution)
+    source = inspect.getsource(start_optimization.start_session_optimization_task)
     assert "dispatching" in source
     assert "orchestrating" in source
 

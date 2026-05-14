@@ -69,7 +69,7 @@ def test_assert_dev_only_bloquea_en_hml(monkeypatch):
     """# Cyclomatic complexity: 1"""
     monkeypatch.setenv("ENVIRONMENT", "hml")
     from app.safety import assert_dev_only
-    with pytest.raises(RuntimeError, match="OPERACIÓN BLOQUEADA"):
+    with pytest.raises(RuntimeError, match="OPERATION BLOCKED"):
         assert_dev_only("Base.metadata.drop_all")
 
 
@@ -77,7 +77,7 @@ def test_assert_dev_only_bloquea_en_prod(monkeypatch):
     """# Cyclomatic complexity: 1"""
     monkeypatch.setenv("ENVIRONMENT", "prod")
     from app.safety import assert_dev_only
-    with pytest.raises(RuntimeError, match="OPERACIÓN BLOQUEADA"):
+    with pytest.raises(RuntimeError, match="OPERATION BLOCKED"):
         assert_dev_only("alembic downgrade")
 
 
@@ -92,7 +92,7 @@ def test_install_sqlalchemy_guard_bloquea_drop_all_en_hml(monkeypatch):
 
     md = FakeMetadata()
     install_sqlalchemy_guard(md)
-    with pytest.raises(RuntimeError, match="OPERACIÓN BLOQUEADA"):
+    with pytest.raises(RuntimeError, match="OPERATION BLOCKED"):
         md.drop_all()
 
 

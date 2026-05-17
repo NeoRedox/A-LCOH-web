@@ -54,11 +54,35 @@
     header.setAttribute('aria-controls', id);
     header.classList.add('cc-collapsible-header');
 
+    /* Group the chevron + any pre-existing right-side controls (fullscreen
+       button, refresh, select, etc.) in a single flex container that sits
+       flush against the right edge with consistent spacing. Without this,
+       headers that mix d-flex + justify-content-between + an injected
+       chevron end up with the original buttons stranded next to the title
+       (because justify-content-between distributes 3 unequal-width items
+       awkwardly). */
     if (!header.querySelector('.cc-chevron')) {
+      var actions = header.querySelector(':scope > .cc-card-actions');
+      if (!actions) {
+        actions = document.createElement('div');
+        actions.className = 'cc-card-actions d-flex align-items-center gap-2 ms-auto';
+        /* Move every non-title child (anything after the first element) into
+           the new container, preserving order. The first child is the title
+           (span or text node); everything after is a control. */
+        var movable = [];
+        for (var n = 0; n < header.children.length; n++) {
+          if (n > 0) movable.push(header.children[n]);
+        }
+        for (var m = 0; m < movable.length; m++) {
+          movable[m].classList.remove('ms-auto');  // strip stale auto-margins
+          actions.appendChild(movable[m]);
+        }
+        header.appendChild(actions);
+      }
       var chev = document.createElement('i');
-      chev.className = 'bi bi-chevron-down cc-chevron ms-auto';
+      chev.className = 'bi bi-chevron-down cc-chevron';
       chev.setAttribute('aria-hidden', 'true');
-      header.appendChild(chev);
+      actions.appendChild(chev);
     }
 
     /* Stop clicks on interactive children (buttons, links, inputs, selects,

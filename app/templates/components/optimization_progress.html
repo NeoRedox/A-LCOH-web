@@ -40,6 +40,12 @@
                     hx-swap="outerHTML">
                 <i class="bi bi-arrow-clockwise"></i>
             </button>
+            <button type="button" class="btn btn-outline-danger btn-sm"
+                    hx-post="/optimization/cancel-active"
+                    hx-confirm="Cancel the running optimization?"
+                    hx-swap="none">
+                Cancel
+            </button>
             {% endif %}
             {% if in_progress %}
             <span class="cc-status cc-status--primary cc-status--lg">

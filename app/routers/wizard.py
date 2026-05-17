@@ -1158,3 +1158,68 @@ async def download_csvs_zip(
         media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+_ALLOWED_OPTIMIZATION_CHARTS: frozenset[str] = frozenset({"voxel_3d", "faceted", "top_n"})
+
+
+@router.get("/scenarios/{scenario_id}/optimization-charts/{chart_name}.png")
+async def get_optimization_chart(
+    request: Request,
+    scenario_id: uuid.UUID,
+    chart_name: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    """Serve an optimization chart PNG, generated on-the-fly and HTTP-cached.
+
+    Cases are immutable once the run is finalized, so the chart is immutable
+    and an aggressive 1-year immutable cache is applied.
+
+    Returns 404 for unknown chart names, scenarios that don't belong to the
+    authenticated user, or scenarios that have no completed optimization run.
+
+    Cyclomatic complexity: 5
+    Algorithmic complexity: O(N) where N = mesh cases in the promoting run
+    """
+    import tempfile
+    from pathlib import Path as _Path
+
+    from app.services import chart_service
+    from app.services.optimization_report_service import build_report_context
+
+    if chart_name not in _ALLOWED_OPTIMIZATION_CHARTS:
+        return Response(status_code=404)
+
+    scenario = await get_scenario(db, scenario_id)
+    if scenario is None or scenario.user_id != user.id:
+        return Response(status_code=404)
+
+    context = await build_report_context(db, scenario_id)
+    if context is None or context.is_legacy or context.mesh_df.empty:
+        return Response(status_code=404)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_path = _Path(tmp)
+        if chart_name == "voxel_3d":
+            png_path = chart_service.optimization_3d_voxel_plot(
+                context.mesh_df, tmp_path, context.objective,
+            )
+        elif chart_name == "faceted":
+            png_path = chart_service.optimization_faceted_heatmap(
+                context.mesh_df, tmp_path, context.objective,
+            )
+        else:  # top_n
+            png_path = chart_service.optimization_top_n_chart(
+                context.top_n, tmp_path, n=5,
+            )
+        png_bytes = png_path.read_bytes()
+
+    return Response(
+        content=png_bytes,
+        media_type="image/png",
+        headers={
+            "Cache-Control": "public, max-age=31536000, immutable",
+            "ETag": f'"{context.run.id}-{chart_name}"',
+        },
+    )

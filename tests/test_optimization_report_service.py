@@ -1,0 +1,104 @@
+"""Tests for app.services.optimization_report_service.
+
+Uses module-scoped event loop (loop_scope="module") to avoid asyncpg
+"Future attached to a different loop" errors when the pool is reused
+across multiple async tests with function-scoped loops.
+
+Cyclomatic complexity: N/A (test module)
+Algorithmic complexity: O(1) per test
+"""
+from __future__ import annotations
+
+import uuid
+from datetime import datetime, timezone
+
+import pytest
+
+pytestmark = pytest.mark.asyncio(loop_scope="module")
+
+from app.db import async_session_factory
+from app.models.optimization_run import OptimizationRun
+from app.models.scenario import Scenario
+from app.models.user import User
+from app.services.optimization_report_service import (
+    OptimizationReportContext,
+    get_promoting_run,
+)
+
+
+async def _make_user_and_scenarios() -> tuple[uuid.UUID, uuid.UUID, uuid.UUID]:
+    """Create user + 2 scenarios (parent + promoted). Return (user_id, parent_id, promoted_id).
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(1)
+    """
+    async with async_session_factory() as db:
+        user = User(email=f"opt-rpt-{uuid.uuid4()}@example.com", password_hash="x")
+        db.add(user)
+        await db.flush()
+        parent = Scenario(user_id=user.id, name="parent")
+        db.add(parent)
+        await db.flush()
+        promoted = Scenario(user_id=user.id, name="optimum", parent_scenario_id=parent.id)
+        db.add(promoted)
+        await db.commit()
+        return user.id, parent.id, promoted.id
+
+
+async def test_get_promoting_run_returns_none_for_normal_scenario():
+    """get_promoting_run returns None when no completed run promotes the scenario.
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(1)
+    """
+    _user, parent_id, _promoted_id = await _make_user_and_scenarios()
+    async with async_session_factory() as db:
+        result = await get_promoting_run(db, parent_id)
+    assert result is None
+
+
+async def test_get_promoting_run_returns_run_for_promoted_scenario():
+    """get_promoting_run returns the completed run that set promoted_scenario_id.
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(1)
+    """
+    _user, parent_id, promoted_id = await _make_user_and_scenarios()
+    async with async_session_factory() as db:
+        run = OptimizationRun(
+            scenario_id=parent_id,
+            objective="min_lcoh",
+            status="completed",
+            promoted_scenario_id=promoted_id,
+            completed_at=datetime.now(timezone.utc),
+        )
+        db.add(run)
+        await db.commit()
+        run_id = run.id
+
+    async with async_session_factory() as db:
+        result = await get_promoting_run(db, promoted_id)
+    assert result is not None
+    assert result.id == run_id
+
+
+async def test_get_promoting_run_ignores_non_completed_runs():
+    """get_promoting_run ignores runs whose status is not 'completed'.
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(1)
+    """
+    _user, parent_id, promoted_id = await _make_user_and_scenarios()
+    async with async_session_factory() as db:
+        run = OptimizationRun(
+            scenario_id=parent_id,
+            objective="min_lcoh",
+            status="failed",
+            promoted_scenario_id=promoted_id,
+        )
+        db.add(run)
+        await db.commit()
+
+    async with async_session_factory() as db:
+        result = await get_promoting_run(db, promoted_id)
+    assert result is None

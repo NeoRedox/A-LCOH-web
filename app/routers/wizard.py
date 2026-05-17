@@ -1117,11 +1117,9 @@ async def download_csvs_zip(
         )
 
     artifacts = await load_all_current_artifacts(db, scenario_id)
-    if not artifacts:
-        return RedirectResponse(
-            url=f"/scenarios/{scenario_id}/steps/6?error=no_csv_data",
-            status_code=303,
-        )
+    # Do not short-circuit on empty artifacts here: an optimized scenario with no
+    # step artifacts can still produce a valid ZIP via the optimization/ folder.
+    # The written==0 guard below handles the truly empty case.
 
     buf = io.BytesIO()
     written: int = 0
@@ -1144,6 +1142,54 @@ async def download_csvs_zip(
             else:
                 zf.writestr(f"{arc_dir}/{original_name}", data)
             written += 1
+
+        # Optimization mesh data (only if this scenario was promoted from an optimization run).
+        # Must be placed inside the ZipFile context so zf is still open for writing.
+        # Cyclomatic complexity: 3  Algorithmic complexity: O(N) where N = mesh cases
+        from app.services.optimization_report_service import build_report_context
+
+        opt_context = await build_report_context(db, scenario_id)
+        if opt_context is not None and not opt_context.is_legacy and not opt_context.mesh_df.empty:
+            # optimization/mesh_points.csv
+            mesh_buf = io.StringIO()
+            opt_context.mesh_df.to_csv(mesh_buf, index=False)
+            zf.writestr("optimization/mesh_points.csv", mesh_buf.getvalue())
+
+            # optimization/run_summary.csv — single-row summary of the run metadata
+            run_summary_df = pd.DataFrame([{
+                "run_id": str(opt_context.run.id),
+                "objective": opt_context.run.objective,
+                "total_cases": opt_context.run.total_cases,
+                "completed_cases": opt_context.run.completed_cases,
+                "failed_cases": opt_context.run.failed_cases,
+                "best_case_id": str(opt_context.best_case_id) if opt_context.best_case_id else "",
+                "best_lcoh_usd_per_kg": (
+                    float(opt_context.top_n.iloc[0]["lcoh_usd_per_kg"])
+                    if not opt_context.top_n.empty else None
+                ),
+                "best_nav_musd": (
+                    float(opt_context.top_n.iloc[0]["nav_musd"])
+                    if not opt_context.top_n.empty else None
+                ),
+                "started_at": (
+                    opt_context.run.started_at.isoformat()
+                    if opt_context.run.started_at else ""
+                ),
+                "completed_at": (
+                    opt_context.run.completed_at.isoformat()
+                    if opt_context.run.completed_at else ""
+                ),
+            }])
+            summary_buf = io.StringIO()
+            run_summary_df.to_csv(summary_buf, index=False)
+            zf.writestr("optimization/run_summary.csv", summary_buf.getvalue())
+
+            # optimization/top_5_comparison.csv — top-N cases ranked by objective
+            top_n_buf = io.StringIO()
+            opt_context.top_n.to_csv(top_n_buf, index=False)
+            zf.writestr("optimization/top_5_comparison.csv", top_n_buf.getvalue())
+
+            written += 3
 
     if written == 0:
         return RedirectResponse(

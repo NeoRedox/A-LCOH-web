@@ -319,3 +319,54 @@ async def test_optimization_mesh_csv_paid_returns_csv(
         assert col in first_line, f"Expected column {col!r} in CSV header: {first_line!r}"
     # 4 cases + header row
     assert len(body.splitlines()) == 5, f"Expected 5 lines (header + 4 cases), got {len(body.splitlines())}"
+
+
+async def test_csv_zip_includes_optimization_folder(
+    db_session, client_authed_as,
+) -> None:
+    """Paid + optimized scenario -> CSV ZIP has optimization/ folder with 3 files.
+
+    Verifies that download_csvs_zip appends mesh_points.csv, run_summary.csv and
+    top_5_comparison.csv under an ``optimization/`` prefix when the scenario was
+    promoted from a completed optimization run.
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(N) where N = mesh cases in the run
+    """
+    import io
+    import zipfile
+
+    user, scenario_id = await _setup_optimized_scenario(db_session)
+
+    # Build a non-free Tier + active Subscription so get_user_active_tier
+    # returns slug != "free" (mirrors test_optimization_mesh_csv_paid_returns_csv).
+    paid_tier = Tier(
+        slug="pro",
+        name="Pro",
+        price_usd_month=29.0,
+        rank=10,
+        is_active=True,
+    )
+    db_session.add(paid_tier)
+    await db_session.flush()
+
+    sub = Subscription(
+        user_id=user.id,
+        tier_id=paid_tier.id,
+        status="active",
+        current_period_end=datetime.now(timezone.utc) + timedelta(days=30),
+    )
+    db_session.add(sub)
+    await db_session.flush()
+
+    transport = client_authed_as(user)
+
+    async with AsyncClient(transport=transport, base_url="http://t") as c:
+        resp = await c.get(f"/scenarios/{scenario_id}/csvs")
+
+    assert resp.status_code == 200, resp.text
+    zf = zipfile.ZipFile(io.BytesIO(resp.content))
+    names = zf.namelist()
+    assert "optimization/mesh_points.csv" in names, f"mesh_points.csv missing; zip contains: {names}"
+    assert "optimization/run_summary.csv" in names, f"run_summary.csv missing; zip contains: {names}"
+    assert "optimization/top_5_comparison.csv" in names, f"top_5_comparison.csv missing; zip contains: {names}"

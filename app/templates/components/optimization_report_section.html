@@ -116,12 +116,8 @@
   </div>
 </div>
 
-{# Optional download button — premium tier only #}
-{% if (optimization_report.tier_slug or 'free') != 'free' %}
-<a href="/scenarios/{{ scenario.id }}/optimization-mesh.csv"
-   class="btn btn-outline-primary btn-sm mt-3">
-  <i class="bi bi-download me-1"></i>Download mesh data (CSV)
-</a>
-{% endif %}
+{# Mesh data already ships inside the main Report CSV ZIP under
+   optimization/mesh_points.csv (see download_csvs_zip). No separate
+   button needed here. #}
 
 {% endif %}

@@ -920,3 +920,76 @@ def optimization_3d_voxel_plot(
     )
     fig.suptitle("Optimization sensitivity (3D)", fontweight="bold", y=0.94)
     return _save(fig, output_dir / "optimization_3d.png")
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# Optimization Chart 2 — 2D Faceted Heatmap (one subplot per membrane)
+# More legible than the 3D voxel for printed output.
+# ═════════════════════════════════════════════════════════════════════════════
+
+def optimization_faceted_heatmap(
+    mesh_df: pd.DataFrame, output_dir: Path, objective: str
+) -> Path:
+    """2D heatmap grid faceted by membrane. Each subplot: x=stacks, y=pressure, color=KPI.
+
+    More legible than the 3D voxel for printed output. Numeric annotations
+    on each cell. Layout: 1×N for ≤2 membranes, 2×ceil(N/2) otherwise.
+
+    Cyclomatic complexity: 4
+    Algorithmic complexity: O(M·P·S)
+    """
+    if mesh_df.empty:
+        return _no_data(output_dir, "optimization_faceted.png")
+
+    kpi_col = "nav_musd" if objective == "max_nav" else "lcoh_usd_per_kg"
+    df = mesh_df.dropna(subset=[kpi_col])
+    membranes = sorted(df["membrane_name"].unique().tolist())
+    if not membranes:
+        return _no_data(output_dir, "optimization_faceted.png")
+
+    n_cols = 1 if len(membranes) <= 2 else 2
+    n_rows = int(np.ceil(len(membranes) / n_cols))
+    fig, axes = plt.subplots(
+        n_rows, n_cols, figsize=(5.5 * n_cols, 4.0 * n_rows), squeeze=False,
+    )
+    cmap = calicat_cmap_for_objective(objective)
+    vmin, vmax = np.percentile(df[kpi_col], 5), np.percentile(df[kpi_col], 95)
+
+    for idx, membrane in enumerate(membranes):
+        ax = axes[idx // n_cols][idx % n_cols]
+        sub = df[df["membrane_name"] == membrane]
+        pivot = sub.pivot_table(
+            index="cathode_pressure_bar",
+            columns="n_total_stacks",
+            values=kpi_col,
+            aggfunc="mean",
+        ).sort_index().sort_index(axis=1)
+        im = ax.imshow(
+            pivot.values, cmap=cmap, vmin=vmin, vmax=vmax,
+            aspect="auto", origin="lower",
+        )
+        ax.set_xticks(range(len(pivot.columns)))
+        ax.set_xticklabels(pivot.columns)
+        ax.set_yticks(range(len(pivot.index)))
+        ax.set_yticklabels(pivot.index)
+        for i in range(pivot.shape[0]):
+            for j in range(pivot.shape[1]):
+                v = pivot.values[i, j]
+                if not np.isnan(v):
+                    ax.text(j, i, f"{v:.2f}", ha="center", va="center",
+                            color=_C3, fontsize=8)
+        ax.set_title(membrane, fontweight="bold")
+        ax.set_xlabel("Total stacks")
+        ax.set_ylabel("Pressure (bar)")
+
+    # Hide unused subplots
+    for idx in range(len(membranes), n_rows * n_cols):
+        axes[idx // n_cols][idx % n_cols].axis("off")
+
+    cbar = fig.colorbar(im, ax=axes, shrink=0.7, pad=0.04)
+    cbar.set_label(
+        "LCOH ($USD/kg)" if objective != "max_nav" else "NAV ($MUSD)",
+        fontweight="bold",
+    )
+    fig.suptitle("Optimization heatmap by membrane", fontweight="bold")
+    return _save(fig, output_dir / "optimization_faceted.png")

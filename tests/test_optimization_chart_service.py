@@ -52,3 +52,13 @@ def test_optimization_3d_voxel_plot_handles_max_nav():
     with tempfile.TemporaryDirectory() as tmp:
         out = optimization_3d_voxel_plot(df, Path(tmp), objective="max_nav")
         assert out.exists()
+
+
+def test_optimization_faceted_heatmap_smoke():
+    from app.services.chart_service import optimization_faceted_heatmap
+    df = _sample_mesh_df()
+    with tempfile.TemporaryDirectory() as tmp:
+        out = optimization_faceted_heatmap(df, Path(tmp), objective="min_lcoh")
+        assert out.exists()
+        img = Image.open(out)
+        assert img.width > 200

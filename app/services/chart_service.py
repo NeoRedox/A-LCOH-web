@@ -947,10 +947,13 @@ def optimization_faceted_heatmap(
     if not membranes:
         return _no_data(output_dir, "optimization_faceted.png")
 
+    import matplotlib.patheffects as path_effects
+
     n_cols = 1 if len(membranes) <= 2 else 2
     n_rows = int(np.ceil(len(membranes) / n_cols))
     fig, axes = plt.subplots(
         n_rows, n_cols, figsize=(5.5 * n_cols, 4.0 * n_rows), squeeze=False,
+        constrained_layout=True,
     )
     cmap = calicat_cmap_for_objective(objective)
     vmin, vmax = np.percentile(df[kpi_col], 5), np.percentile(df[kpi_col], 95)
@@ -972,12 +975,18 @@ def optimization_faceted_heatmap(
         ax.set_xticklabels(pivot.columns)
         ax.set_yticks(range(len(pivot.index)))
         ax.set_yticklabels(pivot.index)
+        # White text with dark outline reads on ANY cmap value — robust to
+        # whether the cell is light cream or deep orange/gray.
         for i in range(pivot.shape[0]):
             for j in range(pivot.shape[1]):
                 v = pivot.values[i, j]
                 if not np.isnan(v):
-                    ax.text(j, i, f"{v:.2f}", ha="center", va="center",
-                            color=_C3, fontsize=8)
+                    txt = ax.text(j, i, f"{v:.2f}", ha="center", va="center",
+                                  color="white", fontsize=8, fontweight="bold")
+                    txt.set_path_effects([
+                        path_effects.Stroke(linewidth=1.8, foreground=_C3),
+                        path_effects.Normal(),
+                    ])
         ax.set_title(membrane, fontweight="bold")
         ax.set_xlabel("Total stacks")
         ax.set_ylabel("Pressure (bar)")
@@ -986,7 +995,7 @@ def optimization_faceted_heatmap(
     for idx in range(len(membranes), n_rows * n_cols):
         axes[idx // n_cols][idx % n_cols].axis("off")
 
-    cbar = fig.colorbar(im, ax=axes, shrink=0.7, pad=0.04)
+    cbar = fig.colorbar(im, ax=axes.ravel().tolist(), shrink=0.85, pad=0.02)
     cbar.set_label(
         "LCOH ($USD/kg)" if objective != "max_nav" else "NAV ($MUSD)",
         fontweight="bold",

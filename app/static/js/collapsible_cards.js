@@ -61,6 +61,14 @@
       header.appendChild(chev);
     }
 
+    /* Stop clicks on interactive children (buttons, links, inputs, selects,
+       labels) from bubbling up to the header — otherwise Bootstrap collapse
+       fires on every fullscreen-toggle / refresh / form interaction. */
+    var interactive = header.querySelectorAll('button, a, input, select, textarea, label');
+    for (var k = 0; k < interactive.length; k++) {
+      interactive[k].addEventListener('click', function (e) { e.stopPropagation(); });
+    }
+
     card.dataset.ccCollapseEnhanced = 'true';
   }
 

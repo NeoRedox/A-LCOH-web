@@ -62,3 +62,13 @@ def test_optimization_faceted_heatmap_smoke():
         assert out.exists()
         img = Image.open(out)
         assert img.width > 200
+
+
+def test_optimization_top_n_chart_smoke():
+    from app.services.chart_service import optimization_top_n_chart
+    df = _sample_mesh_df().sort_values("lcoh_usd_per_kg").head(5).reset_index(drop=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        out = optimization_top_n_chart(df, Path(tmp), n=5)
+        assert out.exists()
+        img = Image.open(out)
+        assert img.width > 200

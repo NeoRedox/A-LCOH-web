@@ -993,3 +993,57 @@ def optimization_faceted_heatmap(
     )
     fig.suptitle("Optimization heatmap by membrane", fontweight="bold")
     return _save(fig, output_dir / "optimization_faceted.png")
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# Optimization Chart 3 — Top-N horizontal stacked bar
+# Shows the best N cases ranked by LCOH with per-contribution segments.
+# ═════════════════════════════════════════════════════════════════════════════
+
+def optimization_top_n_chart(
+    mesh_df: pd.DataFrame, output_dir: Path, n: int = 5
+) -> Path:
+    """Horizontal stacked bar chart of top-N cases by LCOH contributions.
+
+    Each bar = one case; segments = four LCOH cost contributions (electricity,
+    capex, replacement, O&M). Winner (first row) highlighted with bold edge.
+
+    Cyclomatic complexity: 3
+    Algorithmic complexity: O(n)
+    """
+    if mesh_df.empty:
+        return _no_data(output_dir, "optimization_top_n.png")
+
+    top = mesh_df.head(n)
+    labels = [
+        f"{r['membrane_name']}, {r['cathode_pressure_bar']:.0f} bar, "
+        f"{r['n_total_stacks']:.0f} stacks"
+        for _, r in top.iterrows()
+    ]
+    contributions: dict[str, tuple[np.ndarray, str]] = {
+        "Electricity": (top["electricity_LCOH_contribution"].fillna(0.0).values, _C1),
+        "CAPEX": (top["capex_LCOH_contribution"].fillna(0.0).values, _C2),
+        "Replacement": (top["replacement_LCOH_contribution"].fillna(0.0).values, _C3),
+        "O&M": (top["om_LCOH_contribution"].fillna(0.0).values, _C4),
+    }
+
+    fig, ax = plt.subplots(figsize=(7.5, 4.5))
+    y = np.arange(len(labels))
+    left = np.zeros(len(labels))
+    for name, (values, color) in contributions.items():
+        ax.barh(y, values, left=left, color=color, edgecolor="white",
+                linewidth=0.5, label=name)
+        left = left + values
+
+    # Highlight winner with bold edge
+    if len(labels) > 0:
+        ax.barh(y[0:1], left[0:1], left=0, color="none", edgecolor=_C1, linewidth=2.5)
+
+    ax.set_yticks(y)
+    ax.set_yticklabels(labels, fontsize=9)
+    ax.invert_yaxis()
+    ax.set_xlabel("LCOH ($USD/kg)", fontweight="bold")
+    ax.set_title(f"Top {len(labels)} cases — LCOH contributions", fontweight="bold")
+    ax.legend(loc="lower right", fontsize=8, frameon=True)
+    plt.tight_layout()
+    return _save(fig, output_dir / "optimization_top_n.png")

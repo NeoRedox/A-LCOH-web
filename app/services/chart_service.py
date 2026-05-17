@@ -393,13 +393,16 @@ def generate_voltage_over_time_chart(
     Cyclomatic complexity: 2
     Algorithmic complexity: O(N)
     """
-    hours = s.get("chart_deg_hours", [])
+    # Prefer chart_lt_* (1 sample/day at peak hour) so degradation is visible
+    # without diurnal saw-tooth; fall back to chart_deg_* (hourly) for older
+    # scenarios extracted before chart_lt_* was added.
+    hours = s.get("chart_lt_hours") or s.get("chart_deg_hours", [])
     if not hours:
         return _no_data(output_dir, "voltage_over_time.png")
 
     t = [h / 1000 for h in hours]
-    cell_v = s.get("chart_deg_cell_voltage", [])
-    hfr_free = s.get("chart_deg_hfr_free_voltage", [])
+    cell_v = s.get("chart_lt_cell_voltage") or s.get("chart_deg_cell_voltage", [])
+    hfr_free = s.get("chart_lt_hfr_free_voltage") or s.get("chart_deg_hfr_free_voltage", [])
 
     fig = plt.figure(figsize=(5.5, 4.8))
     plt.plot(t, cell_v, _C1, label="Cell Voltage")
@@ -427,17 +430,18 @@ def generate_h2_production_over_time_chart(
     Cyclomatic complexity: 2
     Algorithmic complexity: O(N)
     """
-    hours = s.get("chart_deg_hours", [])
+    # Prefer chart_lt_* (1 sample/day at peak hour) — see voltage chart above.
+    hours = s.get("chart_lt_hours") or s.get("chart_deg_hours", [])
     if not hours:
         return _no_data(output_dir, "h2_production_time.png")
 
     t = [h / 1000 for h in hours]
     # Notebook converts mol → kg: mol * 2 / 1000.  Our data is already in mol.
-    h2_mol = s.get("chart_deg_h2_production_mol", [])
+    h2_mol = s.get("chart_lt_h2_production_mol") or s.get("chart_deg_h2_production_mol", [])
     if h2_mol:
         h2_kg_h = [m * 2 / 1000 for m in h2_mol]
     else:
-        h2_kg_h = s.get("chart_deg_h2_production", [])
+        h2_kg_h = s.get("chart_lt_h2_production") or s.get("chart_deg_h2_production", [])
 
     fig = plt.figure(figsize=(5.5, 4.8))
     plt.plot(t, h2_kg_h, _C1, label="H\u2082 production drop")
@@ -464,12 +468,13 @@ def generate_current_density_chart(
     Cyclomatic complexity: 2
     Algorithmic complexity: O(N)
     """
-    hours = s.get("chart_deg_hours", [])
+    # Prefer chart_lt_* (1 sample/day at peak hour) — see voltage chart above.
+    hours = s.get("chart_lt_hours") or s.get("chart_deg_hours", [])
     if not hours:
         return _no_data(output_dir, "current_density_drop.png")
 
     t = [h / 1000 for h in hours]
-    cd = s.get("chart_deg_current_density", [])
+    cd = s.get("chart_lt_current_density") or s.get("chart_deg_current_density", [])
 
     fig = plt.figure(figsize=(5.5, 4.8))
     plt.plot(t, cd, _C1, label="Current density drop")

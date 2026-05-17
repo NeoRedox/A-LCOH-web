@@ -612,7 +612,11 @@
 
 {# ---------- Chart 5: Voltage and HFR free cell voltage over time ---------- #}
 {% macro voltage_over_time_chart(output_summary, chart_id="voltOverTimeChart") %}
-{% if output_summary and output_summary.get('chart_deg_hours') %}
+{# chart_lt_* series are sampled once per day at peak operation hour so the
+   degradation trend is visible without diurnal saw-tooth. Fall back to the
+   raw hourly series for scenarios extracted before the chart_lt_* fields
+   were added. #}
+{% if output_summary and (output_summary.get('chart_lt_hours') or output_summary.get('chart_deg_hours')) %}
 <div class="card mt-3">
     <div class="card-header">Voltage and HFR Free Cell Voltage Over Time</div>
     <div class="card-body">
@@ -621,9 +625,9 @@
 </div>
 <script>
     (function () {
-        var hours = {{ output_summary.chart_deg_hours | tojson }};
-        var cellV = {{ output_summary.chart_deg_cell_voltage | tojson }};
-        var hfrFree = {{ output_summary.chart_deg_hfr_free_voltage | tojson }};
+        var hours = {{ (output_summary.chart_lt_hours or output_summary.chart_deg_hours) | tojson }};
+        var cellV = {{ (output_summary.chart_lt_cell_voltage or output_summary.chart_deg_cell_voltage) | tojson }};
+        var hfrFree = {{ (output_summary.chart_lt_hfr_free_voltage or output_summary.chart_deg_hfr_free_voltage) | tojson }};
         var labels = hours.map(function (h) { return (h / 1000).toFixed(1); });
         new Chart(document.getElementById('{{ chart_id }}'), {
             type: 'line',
@@ -663,7 +667,7 @@
 
 {# ---------- Chart 6: Hydrogen production rate over time ---------- #}
 {% macro h2_production_over_time_chart(output_summary, chart_id="h2ProdTimeChart") %}
-{% if output_summary and output_summary.get('chart_deg_hours') %}
+{% if output_summary and (output_summary.get('chart_lt_hours') or output_summary.get('chart_deg_hours')) %}
 <div class="card mt-3 chart-card">
     <div class="card-header d-flex justify-content-between align-items-center">
         <span>Hydrogen Production Rate Over Time</span>
@@ -675,8 +679,8 @@
 </div>
 <script>
     (function () {
-        var hours = {{ output_summary.chart_deg_hours | tojson }};
-        var h2Mol = {{ (output_summary.chart_deg_h2_production_mol or output_summary.chart_deg_h2_production) | tojson }};
+        var hours = {{ (output_summary.chart_lt_hours or output_summary.chart_deg_hours) | tojson }};
+        var h2Mol = {{ (output_summary.chart_lt_h2_production_mol or output_summary.chart_lt_h2_production or output_summary.chart_deg_h2_production_mol or output_summary.chart_deg_h2_production) | tojson }};
         /* Notebook converts mol → kg/h: mol * 2 / 1000 */
         var h2Kgh = h2Mol.map(function (m) { return m * 2 / 1000; });
         var labels = hours.map(function (h) { return (h / 1000).toFixed(1); });
@@ -710,7 +714,7 @@
 
 {# ---------- Chart 7: Current density drop over time ---------- #}
 {% macro current_density_over_time_chart(output_summary, chart_id="cdDropChart") %}
-{% if output_summary and output_summary.get('chart_deg_hours') %}
+{% if output_summary and (output_summary.get('chart_lt_hours') or output_summary.get('chart_deg_hours')) %}
 <div class="card mt-3">
     <div class="card-header">Current Density Drop Over Time (A/cm&sup2;)</div>
     <div class="card-body">
@@ -719,8 +723,8 @@
 </div>
 <script>
     (function () {
-        var hours = {{ output_summary.chart_deg_hours | tojson }};
-        var cd = {{ output_summary.chart_deg_current_density | tojson }};
+        var hours = {{ (output_summary.chart_lt_hours or output_summary.chart_deg_hours) | tojson }};
+        var cd = {{ (output_summary.chart_lt_current_density or output_summary.chart_deg_current_density) | tojson }};
         var labels = hours.map(function (h) { return (h / 1000).toFixed(1); });
         new Chart(document.getElementById('{{ chart_id }}'), {
             type: 'line',

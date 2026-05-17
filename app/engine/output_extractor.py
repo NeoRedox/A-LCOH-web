@@ -532,6 +532,31 @@ def _extract_step5(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes
     # Compute cumulative H2 on full data BEFORE downsampling for accuracy
     deg_h2_cumulative = [float(v) for v in np.cumsum(deg_h2_production)]
 
+    # --- Lifetime-degradation series at peak operation hour ---
+    # The hourly deg_* series above oscillate with the diurnal power profile
+    # (idle at night → peak at noon). Downsampled uniformly they produce a
+    # saw-tooth that hides the underlying degradation trend. To show pure
+    # degradation, filter to a single hour-of-day (noon) so each sample is
+    # taken at peak operation. Mirrors the approach already used for the
+    # voltage-drift chart below.
+    _LIFETIME_HOUR = 12
+    _lt_at_hour_col = "Time of the day (h)"
+    lt_hours: list[float] = []
+    lt_cell_voltage: list[float] = []
+    lt_hfr_free_voltage: list[float] = []
+    lt_current_density: list[float] = []
+    lt_h2_production: list[float] = []
+    lt_h2_production_mol: list[float] = []
+    if _lt_at_hour_col in op_df.columns:
+        peak_df = op_df[op_df[_lt_at_hour_col] == _LIFETIME_HOUR]
+        if not peak_df.empty:
+            lt_hours = [float(v) for v in peak_df["Operation time (h)"]]
+            lt_cell_voltage = [float(v) for v in peak_df["Cell voltage (V)"]]
+            lt_hfr_free_voltage = [float(v) for v in peak_df["HFR free cell voltage (V)"]]
+            lt_current_density = [float(v) for v in peak_df["Current density (A/cm2)"]]
+            lt_h2_production = [float(v) for v in peak_df["Plant H2 generation (kg H2)"]]
+            lt_h2_production_mol = [kg / _H2_MOLAR_MASS_KG for kg in lt_h2_production]
+
     # --- Chart 9: Voltage drift and energy consumption per kg (notebook cell 70) ---
     # Filter to one specific hour per day (hour 12) to get daily snapshots,
     # then compute drift = (energy_t - energy_t-1) * 3600 / 96485 / 24 * 1e6 µV/h
@@ -648,6 +673,14 @@ def _extract_step5(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes
         "chart_deg_h2_production": _downsample(deg_h2_production, _DEG_MAX_POINTS),
         "chart_deg_h2_production_mol": _downsample(deg_h2_production_mol, _DEG_MAX_POINTS),
         "chart_deg_h2_cumulative": _downsample(deg_h2_cumulative, _DEG_MAX_POINTS),
+        # Lifetime degradation series at peak operating hour (1 sample/day):
+        # used by Charts 5/6/7 to show pure degradation without diurnal noise.
+        "chart_lt_hours": _downsample(lt_hours, _DEG_MAX_POINTS),
+        "chart_lt_cell_voltage": _downsample(lt_cell_voltage, _DEG_MAX_POINTS),
+        "chart_lt_hfr_free_voltage": _downsample(lt_hfr_free_voltage, _DEG_MAX_POINTS),
+        "chart_lt_current_density": _downsample(lt_current_density, _DEG_MAX_POINTS),
+        "chart_lt_h2_production": _downsample(lt_h2_production, _DEG_MAX_POINTS),
+        "chart_lt_h2_production_mol": _downsample(lt_h2_production_mol, _DEG_MAX_POINTS),
         # Chart 9: Voltage drift and energy consumption per kg
         "chart_drift_hours_kh": _downsample(drift_hours_kh, _DEG_MAX_POINTS),
         "chart_drift_uvh": _downsample(drift_smoothed, _DEG_MAX_POINTS),

@@ -83,14 +83,20 @@
       chev.className = 'bi bi-chevron-down cc-chevron';
       chev.setAttribute('aria-hidden', 'true');
       actions.appendChild(chev);
-    }
 
-    /* Stop clicks on interactive children (buttons, links, inputs, selects,
-       labels) from bubbling up to the header — otherwise Bootstrap collapse
-       fires on every fullscreen-toggle / refresh / form interaction. */
-    var interactive = header.querySelectorAll('button, a, input, select, textarea, label');
-    for (var k = 0; k < interactive.length; k++) {
-      interactive[k].addEventListener('click', function (e) { e.stopPropagation(); });
+      /* Stop clicks anywhere inside the actions group from bubbling up to
+         the header (which would otherwise trigger Bootstrap's collapse
+         toggle, so a single click on the fullscreen button would BOTH
+         expand the chart AND collapse the card). The chevron is the
+         exception: its click MUST propagate so the collapse fires. */
+      actions.addEventListener('click', function (e) {
+        if (e.target && (
+              e.target.classList.contains('cc-chevron') ||
+              (e.target.closest && e.target.closest('.cc-chevron')))) {
+          return;
+        }
+        e.stopPropagation();
+      });
     }
 
     card.dataset.ccCollapseEnhanced = 'true';

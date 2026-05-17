@@ -17,6 +17,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt                     # noqa: E402
 import matplotlib.ticker as mticker                 # noqa: E402
 import numpy as np                                  # noqa: E402
+import pandas as pd                                 # noqa: E402
+from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
 
 # ── Load centralized style ──────────────────────────────────────────────────
 _STYLE_PATH = Path(__file__).resolve().parent.parent / "calicat.mplstyle"
@@ -28,6 +30,27 @@ _C1 = "#FD6231"   # primary orange
 _C2 = "#FEA183"   # secondary light orange
 _C3 = "#3D3D3D"   # dark gray (twin-axis accent, reference lines)
 _C4 = "#B6B6B6"   # light gray
+
+# ── Calicat sequential colormap for optimization heatmaps ───────────────────
+# Same color stops are exported as JSON for the Plotly frontend so the
+# interactive 3D and the static PNG share an identical color scale.
+_CALICAT_CMAP_STOPS = ["#F5F5F5", _C2, _C1, _C3]
+_CALICAT_CMAP = LinearSegmentedColormap.from_list(
+    "calicat_seq", _CALICAT_CMAP_STOPS
+)
+_CALICAT_CMAP_R = _CALICAT_CMAP.reversed()
+
+
+def calicat_cmap_for_objective(objective: str) -> LinearSegmentedColormap:
+    """Return the Calicat colormap matching the objective semantics.
+
+    For min_lcoh (lower=better) we use the reversed cmap so that winning
+    cases land on deep orange; for max_nav (higher=better) the direct cmap.
+
+    Cyclomatic complexity: 2
+    Algorithmic complexity: O(1)
+    """
+    return _CALICAT_CMAP if objective == "max_nav" else _CALICAT_CMAP_R
 
 
 # ── Shared helpers ──────────────────────────────────────────────────────────
@@ -815,3 +838,85 @@ def generate_voltage_drift_chart(
     ax.set_ylim(bottom=0)
     _legend_below(ax)
     return _save(fig, output_dir / "voltage_drift.png")
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# Optimization Chart 1 — 3D Voxel Heatmap
+# Ported from reference v2's thick_3d_voxel_heatmap, restyled with
+# the Calicat palette. cmap="turbo" replaced by _CALICAT_CMAP.
+# ═════════════════════════════════════════════════════════════════════════════
+
+def optimization_3d_voxel_plot(
+    mesh_df: pd.DataFrame, output_dir: Path, objective: str
+) -> Path:
+    """3D voxel heatmap: x=stacks, y=pressure, z=membrane_thickness_um, color=KPI.
+
+    Ported from reference v2's thick_3d_voxel_heatmap, restyled with the
+    Calicat palette. Percentile normalization (5/95) ensures contrast even
+    with outliers.
+
+    Cyclomatic complexity: 5
+    Algorithmic complexity: O(N) where N = cases
+    """
+    import matplotlib.colors as mcolors
+    import matplotlib.cm as mcm
+    from mpl_toolkits.mplot3d import Axes3D  # noqa: F401
+
+    if mesh_df.empty:
+        return _no_data(output_dir, "optimization_3d.png")
+
+    kpi_col = "nav_musd" if objective == "max_nav" else "lcoh_usd_per_kg"
+    df = mesh_df.dropna(subset=[kpi_col, "membrane_thickness_um"])
+    if df.empty:
+        return _no_data(output_dir, "optimization_3d.png")
+
+    x_unique = np.sort(df["n_total_stacks"].unique())
+    y_unique = np.sort(df["cathode_pressure_bar"].unique())
+    z_unique = np.sort(df["membrane_thickness_um"].unique())
+    nx, ny, nz = len(x_unique), len(y_unique), len(z_unique)
+
+    values = df[kpi_col].values
+    vmin, vmax = np.percentile(values, 5), np.percentile(values, 95)
+    cmap = calicat_cmap_for_objective(objective)
+    norm = mcolors.Normalize(vmin=vmin, vmax=vmax)
+
+    voxels = np.zeros((nx, ny, nz), dtype=bool)
+    colors = np.zeros((nx, ny, nz, 4))
+    for ix, xv in enumerate(x_unique):
+        for iy, yv in enumerate(y_unique):
+            for iz, zv in enumerate(z_unique):
+                point = df[
+                    (df["n_total_stacks"] == xv)
+                    & (df["cathode_pressure_bar"] == yv)
+                    & (df["membrane_thickness_um"] == zv)
+                ]
+                if point.empty:
+                    continue
+                val = float(np.clip(point[kpi_col].mean(), vmin, vmax))
+                voxels[ix, iy, iz] = True
+                rgba = cmap(norm(val))
+                colors[ix, iy, iz] = [rgba[0], rgba[1], rgba[2], 0.7]
+
+    fig = plt.figure(figsize=(8, 6))
+    ax = fig.add_subplot(111, projection="3d")
+    ax.voxels(voxels, facecolors=colors, edgecolor="#888", linewidth=0.1)
+    ax.grid(False)
+    ax.set_xticks(np.arange(nx))
+    ax.set_xticklabels(x_unique)
+    ax.set_yticks(np.arange(ny))
+    ax.set_yticklabels(y_unique)
+    ax.set_zticks(np.arange(nz))
+    ax.set_zticklabels(z_unique)
+    ax.set_xlabel("Number of total stacks", fontweight="bold", labelpad=8)
+    ax.set_ylabel("Cathode pressure (bar)", fontweight="bold", labelpad=8)
+    ax.set_zlabel("Membrane thickness (μm)", fontweight="bold", labelpad=8)
+
+    sm = mcm.ScalarMappable(cmap=cmap, norm=norm)
+    sm.set_array([])
+    cbar = fig.colorbar(sm, ax=ax, shrink=0.6, aspect=20, pad=0.1)
+    cbar.set_label(
+        "LCOH ($USD/kg)" if objective != "max_nav" else "NAV ($MUSD)",
+        fontweight="bold",
+    )
+    fig.suptitle("Optimization sensitivity (3D)", fontweight="bold", y=0.94)
+    return _save(fig, output_dir / "optimization_3d.png")

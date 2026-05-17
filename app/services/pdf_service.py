@@ -30,7 +30,6 @@ from app.services.chart_service import (
     generate_lcoh_breakdown_chart,
     generate_lcoh_yearly_stacked_chart,
     generate_membrane_catalyst_chart,
-    generate_membrane_crossover_chart,
     generate_net_cash_flow_chart,
     generate_polarization_chart,
     generate_power_profile_chart,
@@ -340,12 +339,6 @@ async def generate_pdf(
                 chart_paths["membrane_catalyst_deg"] = str(p)
             except Exception as exc:
                 logger.warning("Failed to generate membrane/catalyst chart: %s", exc)
-            # Chart 8: Membrane & H2 crossover
-            try:
-                p = generate_membrane_crossover_chart(s5, tmppath)
-                chart_paths["membrane_crossover"] = str(p)
-            except Exception as exc:
-                logger.warning("Failed to generate membrane crossover chart: %s", exc)
             # Chart 9: LCOH yearly stacked
             try:
                 p = generate_lcoh_yearly_stacked_chart(s5, tmppath)

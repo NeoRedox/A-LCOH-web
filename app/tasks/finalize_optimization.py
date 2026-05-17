@@ -13,6 +13,7 @@ import asyncio
 import logging
 import uuid
 from datetime import datetime, timezone
+from typing import Any
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session as SASession
@@ -33,7 +34,7 @@ _PARTIAL_FAILURE_THRESHOLD: float = 0.5
 
 def _prune_case_result_summary(
     result_summary: dict | None,
-) -> dict:
+) -> dict[str, Any]:
     """Slim result_summary to only the scalars used by the optimization report.
 
     Drops time-series arrays (chart_deg_hours, chart_v_drift_hours, etc.)

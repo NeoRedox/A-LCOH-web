@@ -40,15 +40,15 @@ def test_prune_none_input_returns_empty_shape():
 
 
 def test_prune_idempotent_on_already_pruned_dict():
+    """f(f(x)) == f(x) for any x — strict idempotency."""
     already = {
         "eol_hours": 1,
         "eol_final_hfr": 0.1,
         "contributions": {"electricity_LCOH_contribution": 1.0},
     }
-    pruned = _prune_case_result_summary(already)
-    # Idempotency: same scalars + contributions preserved; contributions
-    # dict's keys are restricted to the canonical 4 (others normalized to None)
-    assert pruned["eol_hours"] == 1
-    assert pruned["eol_final_hfr"] == 0.1
-    assert pruned["contributions"]["electricity_LCOH_contribution"] == 1.0
-    assert pruned["contributions"]["CAPEX_LCOH_contribution"] is None
+    once = _prune_case_result_summary(already)
+    twice = _prune_case_result_summary(once)
+    assert once == twice
+    # Sanity: keys are the canonical four (others normalized to None)
+    assert once["contributions"]["electricity_LCOH_contribution"] == 1.0
+    assert once["contributions"]["CAPEX_LCOH_contribution"] is None

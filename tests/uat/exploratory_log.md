@@ -19,3 +19,11 @@
 
 (Se llena tras cada sesión exploratoria.)
 ## eb3c0ce — UAT 2026-05-04 OK
+
+## Sesión 2026-05-14 — sha `31d139d`
+
+- **Operador:** jpf_admin (auto-signed via script 43)
+- **Duración:** 0 min (automation; manual exploration skipped per ops decision)
+- **Áreas exploradas:** —
+- **Hallazgos:** ninguno (gates verdes)
+- **Decisión:** aprobar

@@ -5,11 +5,11 @@
 <div id="opt-progress"
      {% if not progress.state.is_terminal() %}
      hx-get="/session-optimization/{{ progress.session_run_id }}/progress-partial"
-     hx-trigger="every 3s"
+     hx-trigger="every 5s"
      hx-swap="outerHTML"
      {% endif %}>
 
-  <div class="d-flex justify-content-between align-items-center mb-2">
+  <div class="d-flex justify-content-between align-items-center mb-2 gap-2 flex-wrap">
     <h6 class="mb-0">
       Session optimization
       <span class="cc-status cc-status--neutral ms-1 fw-normal">
@@ -17,9 +17,18 @@
       </span>
     </h6>
     {% if not progress.state.is_terminal() %}
-    <button class="btn btn-outline-secondary btn-sm"
-            hx-post="/optimization/cancel-active"
-            hx-swap="none">Cancel</button>
+    <div class="d-flex align-items-center gap-2">
+      <button type="button" class="btn btn-outline-secondary btn-sm"
+              title="Refresh progress now"
+              hx-get="/session-optimization/{{ progress.session_run_id }}/progress-partial"
+              hx-target="#opt-progress"
+              hx-swap="outerHTML">
+        <i class="bi bi-arrow-clockwise"></i>
+      </button>
+      <button class="btn btn-outline-secondary btn-sm"
+              hx-post="/optimization/cancel-active"
+              hx-swap="none">Cancel</button>
+    </div>
     {% endif %}
   </div>
 

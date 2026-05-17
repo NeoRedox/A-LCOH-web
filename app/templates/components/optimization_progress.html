@@ -12,30 +12,41 @@
      class="cc-panel"
      {% if in_progress %}
      hx-get="/optimization/{{ run_id }}/progress-partial"
-     hx-trigger="every 3s"
+     hx-trigger="every 5s"
      hx-target="this"
      hx-swap="outerHTML"
      {% endif %}>
 
     {# ── Header row with status badge ────────────────────────── #}
-    <div class="d-flex align-items-center justify-content-between mb-3">
+    <div class="d-flex align-items-center justify-content-between mb-3 gap-2 flex-wrap">
         <span class="cc-section-heading">
             <i class="bi bi-speedometer2 me-1 text-primary"></i>Optimization in progress
         </span>
-        {% if run.status in ('running', 'finalizing') %}
-        <span class="cc-status cc-status--primary cc-status--lg">
-            <span class="spinner-border spinner-border-sm me-1 cc-status-spinner" role="status"></span>
-            Running...
-        </span>
-        {% elif run.status in ('completed', 'partial') %}
-        <span class="cc-status cc-status--success cc-status--lg">
-            <i class="bi bi-check-circle-fill me-1"></i>Completed
-        </span>
-        {% else %}
-        <span class="cc-status cc-status--danger cc-status--lg">
-            <i class="bi bi-x-circle-fill me-1"></i>Failed
-        </span>
-        {% endif %}
+        <div class="d-flex align-items-center gap-2">
+            {% if in_progress %}
+            <button type="button" class="btn btn-outline-secondary btn-sm"
+                    title="Refresh progress now"
+                    hx-get="/optimization/{{ run_id }}/progress-partial"
+                    hx-target="#optimization-progress-container"
+                    hx-swap="outerHTML">
+                <i class="bi bi-arrow-clockwise"></i>
+            </button>
+            {% endif %}
+            {% if run.status in ('running', 'finalizing') %}
+            <span class="cc-status cc-status--primary cc-status--lg">
+                <span class="spinner-border spinner-border-sm me-1 cc-status-spinner" role="status"></span>
+                Running...
+            </span>
+            {% elif run.status in ('completed', 'partial') %}
+            <span class="cc-status cc-status--success cc-status--lg">
+                <i class="bi bi-check-circle-fill me-1"></i>Completed
+            </span>
+            {% else %}
+            <span class="cc-status cc-status--danger cc-status--lg">
+                <i class="bi bi-x-circle-fill me-1"></i>Failed
+            </span>
+            {% endif %}
+        </div>
     </div>
 
     {# ── Progress bar ────────────────────────────────────────── #}

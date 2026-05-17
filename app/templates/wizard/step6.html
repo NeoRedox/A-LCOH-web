@@ -23,22 +23,94 @@
                 <i class="bi bi-list-task me-1 text-primary"></i> Report
             </div>
             <div class="card-body">
-                <div class="d-inline-flex flex-column gap-2" style="width:160px;">
-                    <a href="/scenarios/{{ scenario.id }}/pdf"
-                       class="cc-panel-inset text-center text-decoration-none"
-                       title="Download PDF Report"
-                       aria-label="Download PDF Report">
-                        <i class="bi bi-file-earmark-pdf text-secondary" style="font-size:2.5rem;"></i>
-                        <div class="small fw-bold text-secondary">PDF</div>
-                    </a>
-                    <div class="text-truncate small" title="Report_Scenario_{{ scenario.name or scenario.id }}.pdf">
-                        Report_Scenario_{{ scenario.name or scenario.id }}.pdf
+                <div class="d-flex flex-wrap gap-3">
+                    <div class="d-inline-flex flex-column gap-2" style="width:160px;">
+                        <a href="/scenarios/{{ scenario.id }}/pdf"
+                           class="cc-panel-inset text-center text-decoration-none"
+                           title="Download PDF Report"
+                           aria-label="Download PDF Report">
+                            <i class="bi bi-file-earmark-pdf text-secondary" style="font-size:2.5rem;"></i>
+                            <div class="small fw-bold text-secondary">PDF</div>
+                        </a>
+                        <div class="text-truncate small" title="Report_Scenario_{{ scenario.name or scenario.id }}.pdf">
+                            Report_Scenario_{{ scenario.name or scenario.id }}.pdf
+                        </div>
+                        <a href="/scenarios/{{ scenario.id }}/pdf"
+                           class="btn btn-outline-primary btn-sm">
+                            <i class="bi bi-download me-1"></i>Download report
+                        </a>
                     </div>
-                    <a href="/scenarios/{{ scenario.id }}/pdf"
-                       class="btn btn-outline-primary btn-sm">
-                        <i class="bi bi-download me-1"></i>Download report
-                    </a>
+                    {% set is_free_tier = (tier_slug or 'free') == 'free' %}
+                    <div class="d-inline-flex flex-column gap-2 position-relative" style="width:160px;">
+                        {% if is_free_tier %}
+                        <a href="#" role="button"
+                           class="cc-panel-inset text-center text-decoration-none"
+                           data-bs-toggle="modal" data-bs-target="#csvPremiumModal"
+                           title="Premium feature"
+                           aria-label="Premium feature">
+                            <i class="bi bi-file-earmark-zip text-secondary" style="font-size:2.5rem;"></i>
+                            <div class="small fw-bold text-secondary">
+                                CSV ZIP <i class="bi bi-lock-fill ms-1"></i>
+                            </div>
+                        </a>
+                        {% else %}
+                        <a href="/scenarios/{{ scenario.id }}/csvs"
+                           class="cc-panel-inset text-center text-decoration-none"
+                           title="Download CSV data (ZIP)"
+                           aria-label="Download CSV data (ZIP)">
+                            <i class="bi bi-file-earmark-zip text-secondary" style="font-size:2.5rem;"></i>
+                            <div class="small fw-bold text-secondary">CSV ZIP</div>
+                        </a>
+                        {% endif %}
+                        <div class="text-truncate small" title="data_{{ scenario.name or scenario.id }}.zip">
+                            data_{{ scenario.name or scenario.id }}.zip
+                        </div>
+                        {% if is_free_tier %}
+                        <button type="button" class="btn btn-outline-primary btn-sm"
+                                data-bs-toggle="modal" data-bs-target="#csvPremiumModal">
+                            <i class="bi bi-download me-1"></i>Download data
+                        </button>
+                        {% else %}
+                        <a href="/scenarios/{{ scenario.id }}/csvs"
+                           class="btn btn-outline-primary btn-sm">
+                            <i class="bi bi-download me-1"></i>Download data
+                        </a>
+                        {% endif %}
+                    </div>
                 </div>
+                {% if request.query_params.get('error') == 'premium_required' %}
+                <div class="alert alert-warning mt-3 mb-0 d-flex align-items-center gap-2">
+                    <i class="bi bi-lock-fill"></i>
+                    <div>CSV data export is a premium feature. <a href="/billing">Upgrade your plan</a> to download raw simulation data.</div>
+                </div>
+                {% endif %}
+                {% if is_free_tier %}
+                <div class="modal fade" id="csvPremiumModal" tabindex="-1" aria-hidden="true">
+                    <div class="modal-dialog modal-dialog-centered">
+                        <div class="modal-content">
+                            <div class="modal-header">
+                                <h5 class="modal-title">
+                                    <i class="bi bi-lightning-fill text-primary me-1"></i>
+                                    Premium feature
+                                </h5>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                            </div>
+                            <div class="modal-body">
+                                <p class="mb-2">Raw CSV data export is available on paid plans.</p>
+                                <p class="text-muted small mb-0">
+                                    Download all simulation tables (operation profile, polarization curve, yearly LCOH, and more) as a ZIP of CSV files — ideal for further analysis in Excel, Python, or R.
+                                </p>
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Not now</button>
+                                <a href="/billing" class="btn btn-primary">
+                                    <i class="bi bi-lightning-fill me-1"></i>Upgrade now
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
             </div>
         </div>
 
@@ -50,7 +122,18 @@
                 <i class="bi bi-lightning-fill me-1"></i>Optimize Plant
             </button>
         </div>
-        <div id="optimization-section" class="mt-3"></div>
+        <div id="optimization-section" class="mt-3">
+            {% if active_optimization_partial_url %}
+            <div hx-get="{{ active_optimization_partial_url }}"
+                 hx-trigger="load"
+                 hx-swap="outerHTML"
+                 style="min-height:80px;">
+                <div class="text-center py-3">
+                    <div class="spinner-border text-primary" role="status"></div>
+                </div>
+            </div>
+            {% endif %}
+        </div>
         {% include "components/optimization_config_modal.html" %}
         {% endif %}
 

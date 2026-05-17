@@ -483,14 +483,24 @@ async def view_step(
         active_opt = await user_active_optimization(db, user.id)
         ctx["has_active_run"] = active_opt is not None
         active_run_link: str | None = None
+        active_optimization_partial_url: str | None = None
         if active_opt is not None:
             opt_type: str = active_opt["type"]
             parent_id: uuid.UUID = active_opt["parent_id"]
             if opt_type == "session":
                 active_run_link = f"/sessions/{parent_id}"
+                if parent_id == scenario.session_id:
+                    active_optimization_partial_url = (
+                        f"/session-optimization/{active_opt['id']}/progress-partial"
+                    )
             else:
                 active_run_link = f"/scenarios/{parent_id}/steps/1"
+                if parent_id == scenario.id:
+                    active_optimization_partial_url = (
+                        f"/optimization/{active_opt['id']}/progress-partial"
+                    )
         ctx["active_run_link"] = active_run_link
+        ctx["active_optimization_partial_url"] = active_optimization_partial_url
 
     return templates.TemplateResponse(template_name, ctx)
 
@@ -1066,5 +1076,85 @@ async def download_pdf(
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/scenarios/{scenario_id}/csvs")
+async def download_csvs_zip(
+    request: Request,
+    scenario_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    """Bundle all current scenario artifacts as CSVs inside a ZIP.
+
+    Parquet artifacts are converted to CSV on-the-fly via pandas; raw CSVs
+    are included as-is; JSON and other types are preserved with their
+    original extension.
+
+    Cyclomatic complexity: 7
+    Algorithmic complexity: O(N * B) where N is artifact count and B avg bytes
+    """
+    import io
+    import zipfile
+    from pathlib import Path as _Path
+
+    import pandas as pd
+
+    from app.services.artifact_service import load_all_current_artifacts
+
+    scenario = await get_scenario(db, scenario_id)
+    if scenario is None or scenario.user_id != user.id:
+        return RedirectResponse(url="/?error=not_found", status_code=303)
+
+    active_tier = await get_user_active_tier(db, user.id)
+    tier_slug = active_tier.slug if active_tier is not None else "free"
+    if tier_slug == "free":
+        return RedirectResponse(
+            url=f"/scenarios/{scenario_id}/steps/6?error=premium_required",
+            status_code=303,
+        )
+
+    artifacts = await load_all_current_artifacts(db, scenario_id)
+    if not artifacts:
+        return RedirectResponse(
+            url=f"/scenarios/{scenario_id}/steps/6?error=no_csv_data",
+            status_code=303,
+        )
+
+    buf = io.BytesIO()
+    written: int = 0
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for artifact, step_number, data in artifacts:
+            original_name = _Path(artifact.file_path).name
+            ext = (artifact.artifact_type or "").lower()
+            arc_dir = f"step_{step_number}"
+            if ext == "parquet":
+                try:
+                    df = pd.read_parquet(io.BytesIO(data))
+                except (ValueError, OSError) as exc:
+                    logger.warning(
+                        "Skipping parquet %s in csv-zip for %s: %s",
+                        original_name, scenario_id, exc,
+                    )
+                    continue
+                csv_name = original_name.rsplit(".", 1)[0] + ".csv"
+                zf.writestr(f"{arc_dir}/{csv_name}", df.to_csv(index=False).encode("utf-8"))
+            else:
+                zf.writestr(f"{arc_dir}/{original_name}", data)
+            written += 1
+
+    if written == 0:
+        return RedirectResponse(
+            url=f"/scenarios/{scenario_id}/steps/6?error=no_csv_data",
+            status_code=303,
+        )
+
+    safe_name = (scenario.name or str(scenario_id)).replace("/", "_").replace("\\", "_")
+    filename = f"data_{safe_name}.zip"
+    return Response(
+        content=buf.getvalue(),
+        media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )

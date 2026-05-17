@@ -30,10 +30,10 @@ services:
       context: .
       target: runtime
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir /app/app
-    # Puerto host bound a loopback solo para debug local. El acceso normal
-    # del navegador es vía nginx ingress dev: http://a_lcoh.dev.zt
+    # Exposición temporal en todas las interfaces para acceso IP:puerto directo.
+    # El acceso normal del navegador es vía nginx ingress dev: http://a_lcoh.dev.zt
     ports:
-      - "127.0.0.1:6010:8000"
+      - "6010:8000"
     environment:
       - ENVIRONMENT=dev
       - LCOH_DATABASE_URL=postgresql+asyncpg://lcoh:lcoh@db-dev:5432/lcoh_dev

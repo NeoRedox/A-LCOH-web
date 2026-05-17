@@ -586,11 +586,9 @@ Yearly water consumption (no degradation)
 The Balance of Plant (BOP) is the share of plant electricity that does
 not drive electrolysis directly but is nonetheless paid for at the same
 energy price --- it therefore lifts the effective \$USD/kg-H\textsubscript{2}
-energy cost beyond the stack-only figure. The tables below show the
-BOP energy and mass balances over a representative day: power
-consumption across pumps, the main cooler, and the compression stages,
-and the pressure, temperature, density and enthalpy of each numbered
-stream defined in the Plant Flow Diagram.
+energy cost beyond the stack-only figure. The table below shows the
+BOP energy balance over a representative day: power consumption across
+pumps, the main cooler, and the compression stages.
 
 \BLOCK{if step3_summary and step3_summary.get('chart_pp_pump_power')}
 \needspace{60mm}
@@ -627,47 +625,6 @@ stream defined in the Plant Flow Diagram.
 \end{tabular}
 \caption{BOP power consumption (representative day).}
 \end{table}
-\BLOCK{endif}
-
-\BLOCK{if bop_streams}
-\begin{center}
-\footnotesize
-\setlength{\tabcolsep}{4pt}
-\renewcommand{\arraystretch}{1.15}
-\arrayrulecolor{midgrey}
-\begin{longtable}{rllrrrrrr}
-\toprule
-\rowcolor{night}
-\theadtext{Hour} & \theadtext{Stream} & \theadtext{Components} &
-\theadtext{Flow (kg/h)} & \theadtext{P (bar)} & \theadtext{T (\textdegree C)} &
-\theadtext{Density (kg/m\textsuperscript{3})} & \theadtext{Cp (kJ/kg\,K)} &
-\theadtext{H (kJ/kg)} \\
-\midrule
-\endfirsthead
-\rowcolor{night}
-\theadtext{Hour} & \theadtext{Stream} & \theadtext{Components} &
-\theadtext{Flow (kg/h)} & \theadtext{P (bar)} & \theadtext{T (\textdegree C)} &
-\theadtext{Density (kg/m\textsuperscript{3})} & \theadtext{Cp (kJ/kg\,K)} &
-\theadtext{H (kJ/kg)} \\
-\midrule
-\endhead
-\BLOCK{for hour, streams in bop_streams.items()}
-\BLOCK{for s in streams}
-\VAR{hour} & \VAR{s.get('Stream', '')} & \VAR{s.get('Components', '')|replace(',', ', ')}
-& \VAR{format_number(s.get('Flow (kg/h)', 0)|float)}
-& \VAR{format_number(s.get('Pressure (bar)', 0)|float)}
-& \VAR{format_number(s.get('Temperature (C)', 0)|float)}
-& \VAR{format_number(s.get('Density (kg/m3)', 0)|float)}
-& \VAR{format_number(s.get('Heat capacity (kJ/kg*K)', 0)|float)}
-& \VAR{format_number(s.get('Enthalpy (kJ/kg)', 0)|float)} \\
-\BLOCK{endfor}
-\BLOCK{endfor}
-\bottomrule
-\caption{BOP stream properties (24-hour profile, all streams).}
-\end{longtable}
-\end{center}
-\BLOCK{else}
-\textit{\color{textgrey}BOP stream properties not available for this scenario.}
 \BLOCK{endif}
 
 \newpage

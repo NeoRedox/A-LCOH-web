@@ -50,7 +50,7 @@ def _no_data(output_dir: Path, filename: str) -> Path:
     Cyclomatic complexity: 1
     Algorithmic complexity: O(1)
     """
-    fig, ax = plt.subplots(figsize=(6, 3))
+    fig, ax = plt.subplots(figsize=(6, 4.5))
     ax.text(0.5, 0.5, "No data", ha="center", va="center", fontsize=14)
     ax.axis("off")
     return _save(fig, output_dir / filename)
@@ -68,6 +68,46 @@ def _twin_accent(ax2: plt.Axes) -> None:
     ax2.spines["right"].set_linewidth(1.5)
     ax2.tick_params(color=_C3, labelcolor=_C3)
     ax2.yaxis.label.set_color(_C3)
+
+
+def _legend_below(
+    ax: plt.Axes,
+    *,
+    handles: list | None = None,
+    labels: list | None = None,
+    ncol: int | None = None,
+) -> None:
+    """Place the legend below the axes with a thin bordered frame.
+
+    Mirrors the Hydrogen Crossover layout so labels never overlap the plot
+    area. Adds extra bottom anchor so the x-axis title stays visually
+    separated from the legend block, and draws a subtle border around it.
+
+    When ``ncol`` is omitted it is chosen automatically from the number of
+    entries (1 for ≤3, 2 for ≤6, 3 otherwise) to keep the legend compact.
+
+    Cyclomatic complexity: 4
+    Algorithmic complexity: O(L) where L is the number of legend entries
+    """
+    if handles is None or labels is None:
+        handles, labels = ax.get_legend_handles_labels()
+    if ncol is None:
+        n = len(labels)
+        ncol = 1 if n <= 3 else (2 if n <= 6 else 3)
+    leg = ax.legend(
+        handles, labels,
+        loc="upper center",
+        bbox_to_anchor=(0.5, -0.45),
+        ncol=ncol,
+        frameon=True,
+        fontsize="small",
+        borderpad=0.5,
+        handlelength=2.0,
+    )
+    frame = leg.get_frame()
+    frame.set_edgecolor("#bcbcbc")
+    frame.set_linewidth(0.6)
+    frame.set_facecolor("white")
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -91,7 +131,7 @@ def generate_polarization_chart(
     cell_v = s.get("chart_pol_cell_voltage", [])
     hfr_free = s.get("chart_pol_hfr_free", [])
 
-    fig = plt.figure(figsize=(5.5, 3.0), linewidth=2)
+    fig = plt.figure(figsize=(5.5, 4.5), linewidth=2)
     plt.plot(cd, ocv, _C4, label="Open Circuit Voltage")
     # HFR-free voltage ≈ OCV + anode overpotential (replaces HFR_addedV)
     plt.plot(cd, hfr_free, _C3, label="HFR free Voltage")
@@ -104,7 +144,7 @@ def generate_polarization_chart(
     )
     plt.ylabel("Voltage (V)")
     plt.xlabel("Current Density (A/cm\u00B2)")
-    plt.legend()
+    _legend_below(plt.gca())
     return _save(fig, output_dir / "polarization_curve.png")
 
 
@@ -128,7 +168,7 @@ def generate_crossover_chart(
     h2_pct = s.get("chart_cross_h2_pct", [])
     h2_grc = s.get("chart_cross_h2_grc", [])
 
-    fig, ax1 = plt.subplots(figsize=(5.5, 3.0), linewidth=2)
+    fig, ax1 = plt.subplots(figsize=(5.5, 4.5), linewidth=2)
     ax2 = ax1.twinx()
 
     ax2.plot(cd, flux, _C3,
@@ -146,14 +186,7 @@ def generate_crossover_chart(
     _twin_accent(ax2)
     h1, l1 = ax1.get_legend_handles_labels()
     h2_, l2 = ax2.get_legend_handles_labels()
-    ax1.legend(
-        h1 + h2_, l1 + l2,
-        loc="upper center",
-        bbox_to_anchor=(0.5, -0.30),
-        ncol=1,
-        frameon=False,
-        fontsize="small",
-    )
+    _legend_below(ax1, handles=h1 + h2_, labels=l1 + l2)
     return _save(fig, output_dir / "crossover.png")
 
 
@@ -179,7 +212,7 @@ def generate_power_profile_chart(
     max_h = max(hours)
     is_yearly = max_h > 48
 
-    fig, ax = plt.subplots(figsize=(6.0, 3.2))
+    fig, ax = plt.subplots(figsize=(6.0, 4.8))
     if is_yearly:
         days = [h / 24 for h in hours]
         ax.fill_between(days, power, color=_C1, alpha=0.6)
@@ -195,7 +228,7 @@ def generate_power_profile_chart(
 
     ax.set_ylabel("Electrolyzer Power (kW)")
     ax.set_title("Electrolyzer Power Profile (kW)")
-    ax.legend(loc="upper right")
+    _legend_below(ax)
     return _save(fig, output_dir / "power_profile.png")
 
 
@@ -236,11 +269,11 @@ def generate_power_profile_stacked_chart(
     single_stack = stack_e / max(n_stacks, 1)
 
     x = hours
-    fig, ax1 = plt.subplots(figsize=(6.5, 3.5))
+    fig, ax1 = plt.subplots(figsize=(6.5, 5.25))
     ax2 = ax1.twinx()
 
     ax1.set_title(
-        "Electrolyzer power profile (kW)",
+        "Electrolyzer power profile per Train (kW)",
         loc="center", y=1.09,
     )
     ax1.text(
@@ -291,11 +324,15 @@ def generate_power_profile_stacked_chart(
         ax1.set_xticks(xticks)
         ax1.set_xticks(np.arange(1, max_h + 1, 2), minor=True)
 
-    if n_stacks < 10:
-        fig.legend(
-            loc="upper left",
-            bbox_to_anchor=(0.13, 0.88),
-        )
+    h1, l1 = ax1.get_legend_handles_labels()
+    h2_, l2 = ax2.get_legend_handles_labels()
+    if n_stacks >= 10:
+        # Collapse repeated "Stack i" entries into one bulk entry.
+        stack_handles = [h for h, lab in zip(h1, l1) if lab.startswith("Stack ")]
+        other = [(h, lab) for h, lab in zip(h1, l1) if not lab.startswith("Stack ")]
+        h1 = [stack_handles[0]] + [h for h, _ in other] if stack_handles else [h for h, _ in other]
+        l1 = ([f"Stacks (×{n_stacks})"] if stack_handles else []) + [lab for _, lab in other]
+    _legend_below(ax1, handles=h1 + h2_, labels=l1 + l2)
 
     return _save(fig, output_dir / "power_profile_stacked.png")
 
@@ -321,7 +358,7 @@ def generate_voltage_over_time_chart(
     cell_v = s.get("chart_deg_cell_voltage", [])
     hfr_free = s.get("chart_deg_hfr_free_voltage", [])
 
-    fig = plt.figure(figsize=(5.5, 3.2))
+    fig = plt.figure(figsize=(5.5, 4.8))
     plt.plot(t, cell_v, _C1, label="Cell Voltage")
     plt.plot(t, hfr_free, _C3, linestyle="dashed", label="HFR free Voltage")
     plt.title(
@@ -330,7 +367,7 @@ def generate_voltage_over_time_chart(
     )
     plt.ylabel("Voltage (V)")
     plt.xlabel("Operating hours (kh)")
-    plt.legend()
+    _legend_below(plt.gca())
     plt.ylim(1.2, 2.5)
     return _save(fig, output_dir / "voltage_over_time.png")
 
@@ -359,7 +396,7 @@ def generate_h2_production_over_time_chart(
     else:
         h2_kg_h = s.get("chart_deg_h2_production", [])
 
-    fig = plt.figure(figsize=(5.5, 3.2))
+    fig = plt.figure(figsize=(5.5, 4.8))
     plt.plot(t, h2_kg_h, _C1, label="H\u2082 production drop")
     plt.title(
         "Hydrogen production rate over time",
@@ -367,7 +404,7 @@ def generate_h2_production_over_time_chart(
     )
     plt.ylabel("Production rate (kg/h)")
     plt.xlabel("Operating hours (kh)")
-    plt.legend()
+    _legend_below(plt.gca())
     plt.ylim(0)
     return _save(fig, output_dir / "h2_production_time.png")
 
@@ -391,7 +428,7 @@ def generate_current_density_chart(
     t = [h / 1000 for h in hours]
     cd = s.get("chart_deg_current_density", [])
 
-    fig = plt.figure(figsize=(5.5, 3.2))
+    fig = plt.figure(figsize=(5.5, 4.8))
     plt.plot(t, cd, _C1, label="Current density drop")
     plt.title(
         "Current density drop over time (A/cm\u00B2)",
@@ -399,7 +436,7 @@ def generate_current_density_chart(
     )
     plt.ylabel("Current density (A/cm\u00B2)")
     plt.xlabel("Operating hours (kh)")
-    plt.legend()
+    _legend_below(plt.gca())
     return _save(fig, output_dir / "current_density_drop.png")
 
 
@@ -423,7 +460,7 @@ def generate_membrane_catalyst_chart(
     loading = s.get("chart_deg_loading", [])
     mem_thick = s.get("chart_deg_membrane_thickness_um", [])
 
-    fig, ax = plt.subplots(figsize=(5.5, 3.2))
+    fig, ax = plt.subplots(figsize=(5.5, 4.8))
     plt.title("Membrane and Catalyst degradation",
               y=1.008)
     ax2 = ax.twinx()
@@ -433,13 +470,13 @@ def generate_membrane_catalyst_chart(
 
     lns = lns1 + lns2
     labs = [ln.get_label() for ln in lns]
-    ax.legend(lns, labs, loc=1)
 
     ax.set_xlabel("Operating hours (kh)")
     ax.set_ylabel("Loading (mg/cm\u00B2)")
     ax2.set_ylabel("Membrane thickness (\u03BCm)")
     ax2.set_ylim([0, 300])
     _twin_accent(ax2)
+    _legend_below(ax, handles=lns, labels=labs)
     return _save(fig, output_dir / "membrane_catalyst_deg.png")
 
 
@@ -463,7 +500,7 @@ def generate_membrane_crossover_chart(
     h2_cross = s.get("chart_deg_h2_crossover_pct", [])
     mem_thick = s.get("chart_deg_membrane_thickness_um", [])
 
-    fig, ax = plt.subplots(figsize=(5.5, 3.2))
+    fig, ax = plt.subplots(figsize=(5.5, 4.8))
     plt.title("Membrane degradation and H\u2082 crossover",
               y=1.01)
     ax2 = ax.twinx()
@@ -475,13 +512,13 @@ def generate_membrane_crossover_chart(
 
     lns = lns1 + lns2
     labs = [ln.get_label() for ln in lns]
-    ax.legend(lns, labs, loc="upper left")
 
     ax.set_xlabel("Operating hours (kh)")
     ax.set_ylabel("H\u2082 crossover flux (mmol/m\u00B2/s)")
     ax2.set_ylabel("Membrane thickness (\u03BCm)")
     ax2.set_ylim([0, 200])
     _twin_accent(ax2)
+    _legend_below(ax, handles=lns, labels=labs)
     return _save(fig, output_dir / "membrane_crossover.png")
 
 
@@ -518,7 +555,7 @@ def generate_lcoh_yearly_stacked_chart(
     br2 = br1 + bar_w
     br3 = br2 + bar_w
 
-    fig, _ax = plt.subplots(figsize=(6.5, 3.5))
+    fig, _ax = plt.subplots(figsize=(6.5, 5.25))
     plt.bar(br1, capex, color=_C3, width=bar_w,
             label="CAPEX/H\u2082 production ($USD/kg)")
     plt.bar(br2, repl, color=_C2, width=bar_w,
@@ -529,11 +566,11 @@ def generate_lcoh_yearly_stacked_chart(
     plt.xlabel("Project Year")
     plt.ylabel("Costs ratios over production ($USD/kg of H\u2082)")
     plt.xticks(br1 + bar_w, [str(y) for y in years])
-    plt.legend()
     plt.title(
         f"Costs of the electrolyzer plant, LCOH of {lcoh_val:.2f} ($USD/kg)",
         y=1.008,
     )
+    _legend_below(plt.gca())
 
     return _save(fig, output_dir / "lcoh_yearly_stacked.png")
 
@@ -573,7 +610,7 @@ def generate_lcoh_breakdown_chart(
     values = list(contributions.values())
     colors = [_LCOH_COLORS.get(k, _C1) for k in contributions]
 
-    plt.figure(figsize=(5.0, 3.2))
+    plt.figure(figsize=(5.0, 4.8))
     bars = plt.bar(labels, values, width=0.55)
     for bar_obj, clr in zip(bars, colors):
         bar_obj.set_color(clr)
@@ -611,7 +648,7 @@ def generate_net_cash_flow_chart(
     br1 = np.arange(len(years))
     bar_w = 0.5
 
-    fig, _ax = plt.subplots(figsize=(6.5, 3.5))
+    fig, _ax = plt.subplots(figsize=(6.5, 5.25))
     plt.bar(br1, margin, color=_C1, width=bar_w,
             label="Levelized Margin ($USD)")
 
@@ -619,11 +656,11 @@ def generate_net_cash_flow_chart(
     plt.ylabel("Net Actual Value (M$USD)")
     plt.xticks(br1, [str(y) for y in years])
     plt.grid(linewidth=0.1, axis="y")
-    plt.legend()
     plt.title(
         f"Accumulated Net Actual Value of the project: {nav:.2f} (M$USD)",
         y=1.008,
     )
+    _legend_below(plt.gca())
 
     return _save(fig, output_dir / "net_cash_flow.png")
 
@@ -665,7 +702,7 @@ def generate_h2_production_yearly_chart(
 
     br1 = np.arange(len(years))
 
-    fig, ax1 = plt.subplots(figsize=(6.5, 4.0))
+    fig, ax1 = plt.subplots(figsize=(6.5, 6.0))
     ax2 = ax1.twinx()
 
     ax1.stackplot(
@@ -690,7 +727,7 @@ def generate_h2_production_yearly_chart(
 
     h1, l1 = ax1.get_legend_handles_labels()
     h2_, l2 = ax2.get_legend_handles_labels()
-    ax2.legend(h1 + h2_, l1 + l2, loc="upper left")
+    _legend_below(ax2, handles=h1 + h2_, labels=l1 + l2)
 
     return _save(fig, output_dir / "h2_production_yearly.png")
 
@@ -723,7 +760,7 @@ def generate_capex_breakdown_chart(
 
     colors = [_C1, _C2, _C3, _C4]
 
-    fig, ax = plt.subplots(figsize=(6, 3))
+    fig, ax = plt.subplots(figsize=(6, 4.5))
     bars = ax.barh(categories, values, color=colors, height=0.5)
     ax.set_xlabel("Cost ($USD)")
     ax.set_title("CAPEX Breakdown")
@@ -770,11 +807,11 @@ def generate_voltage_drift_chart(
 
     drift = s.get("chart_drift_uvh", [])
 
-    fig, ax = plt.subplots(figsize=(5.5, 3.2))
+    fig, ax = plt.subplots(figsize=(5.5, 4.8))
     ax.plot(hours_kh, drift, color=_C1, label="Voltage drift (µV/h)")
     ax.set_title("Voltage drift and Energy consumption", y=1.01)
     ax.set_xlabel("Operating hours (kh)")
     ax.set_ylabel("Voltage drift (µV/h)")
     ax.set_ylim(bottom=0)
-    ax.legend()
+    _legend_below(ax)
     return _save(fig, output_dir / "voltage_drift.png")

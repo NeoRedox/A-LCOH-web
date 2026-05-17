@@ -234,7 +234,7 @@
 {% if not inner_only %}
 <div class="card mt-3 chart-card">
     <div class="card-header d-flex justify-content-between align-items-center">
-        <span>Electrolyzer Power Profile (kW)</span>
+        <span>Electrolyzer Power Profile Per Train (kW)</span>
         <div class="d-flex align-items-center gap-2">
             {% if has_all %}
             <select id="{{ chart_id }}-month" class="form-select form-select-sm" style="width:auto;"
@@ -972,6 +972,11 @@
         var capex = toPerKg(capexRaw);
         var repl = toPerKg(replRaw);
         var elec = toPerKg(elecRaw);
+        function sumArr(arr) { return arr.reduce(function (a, v) { return a + (Number(v) || 0); }, 0); }
+        var totalCosts = sumArr(capexRaw) + sumArr(replRaw) + sumArr(elecRaw);
+        var totalH2 = sumArr(h2Prod);
+        var totalLcoh = totalH2 > 0 ? (totalCosts / totalH2) : 0;
+        var titleText = 'Costs of the Electrolyzer Plant LCOH (' + totalLcoh.toFixed(2) + ' $USD/kg of H\u2082)';
         new Chart(document.getElementById('{{ chart_id }}'), {
             type: 'bar',
             data: {
@@ -996,7 +1001,10 @@
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
-                plugins: { legend: { display: true, position: 'top' } },
+                plugins: {
+                    legend: { display: true, position: 'top' },
+                    title: { display: true, text: titleText }
+                },
                 scales: {
                     x: { title: { display: true, text: 'Project Year' } },
                     y: { title: { display: true, text: 'Costs ratios ($USD/kg of H\u2082)' }, beginAtZero: true }
@@ -1040,6 +1048,8 @@
         var labels = keys.map(function (k) { return labelMap[k] || k.replace(/_/g, ' '); });
         var data = Object.values(contributions);
         var colors = keys.map(function (k) { return colorMap[k] || '#adb5bd'; });
+        var totalLcoh = data.reduce(function (acc, v) { return acc + (Number(v) || 0); }, 0);
+        var titleText = 'LCOH Cost Contributions (' + totalLcoh.toFixed(2) + ' $USD/kg H₂)';
         new Chart(document.getElementById('{{ chart_id }}'), {
             type: 'bar',
             data: {
@@ -1056,7 +1066,7 @@
                 maintainAspectRatio: false,
                 plugins: {
                     legend: { display: false },
-                    title: { display: true, text: 'LCOH Contributions ($USD/kg)' }
+                    title: { display: true, text: titleText }
                 },
                 scales: {
                     y: { beginAtZero: true, title: { display: true, text: 'Cost ($USD/kg H\u2082)' } }

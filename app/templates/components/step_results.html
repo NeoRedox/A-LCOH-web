@@ -178,8 +178,25 @@
                 </tr>
                 {% endif %}
                 {% endfor %}
-                {# --- LCOH contributions inline (step 5) --- #}
-                {% if step.output_summary.get('contributions') %}
+            </tbody>
+        </table>
+        </div>
+    </div>
+</div>
+{# --- LCOH contributions: separate card (step 5) --- #}
+{% if step.output_summary.get('contributions') %}
+<div class="card mt-3">
+    <div class="card-header">LCOH Contributions</div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+        <table class="table table-hover mb-0 cc-step-table">
+            <thead class="table-light">
+                <tr>
+                    <th class="ps-4">Parameter</th>
+                    <th class="pe-4 text-end">Value</th>
+                </tr>
+            </thead>
+            <tbody>
                 {% for cat, val in step.output_summary.contributions.items() %}
                 <tr>
                     <td>{{ cat | replace('_', ' ') | title | replace('Lcoh Contribution', '') | replace('Oandm', 'O&M') | replace('Stackreposition', 'Stack Replacement') }} LCOH</td>
@@ -189,12 +206,12 @@
                     </td>
                 </tr>
                 {% endfor %}
-                {% endif %}
             </tbody>
         </table>
         </div>
     </div>
 </div>
+{% endif %}
 {% endif %}
 {% if step.status == 'ready_to_commit' and not (scenario and scenario.source == 'api') %}
     {% if step.committed_at %}

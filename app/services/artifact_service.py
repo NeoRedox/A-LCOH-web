@@ -187,6 +187,37 @@ async def load_artifact_by_type(
     return artifact, file_path.read_bytes()
 
 
+async def load_all_current_artifacts(
+    db: AsyncSession,
+    scenario_id: uuid.UUID,
+) -> list[tuple[Artifact, int, bytes]]:
+    """Load every current artifact for a scenario, joined with its step number.
+
+    Cyclomatic complexity: 3
+    Algorithmic complexity: O(N * B) where N is artifact count and B avg bytes
+    """
+    from app.models.scenario_step import ScenarioStep
+
+    stmt = (
+        select(Artifact, ScenarioStep.step_number)
+        .join(ScenarioStep, Artifact.step_id == ScenarioStep.id)
+        .where(
+            Artifact.scenario_id == scenario_id,
+            Artifact.is_current == True,  # noqa: E712
+        )
+        .order_by(ScenarioStep.step_number.asc(), Artifact.created_at.asc())
+    )
+    result = await db.execute(stmt)
+    base_path: Path = Path(_settings.artifacts_path)
+    out: list[tuple[Artifact, int, bytes]] = []
+    for artifact, step_number in result.all():
+        file_path: Path = base_path / artifact.file_path
+        if not file_path.exists():
+            continue
+        out.append((artifact, int(step_number), file_path.read_bytes()))
+    return out
+
+
 async def invalidate_artifacts(
     db: AsyncSession,
     scenario_id: uuid.UUID,

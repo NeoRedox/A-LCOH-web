@@ -987,9 +987,12 @@ def optimization_faceted_heatmap(
             values=kpi_col,
             aggfunc="mean",
         ).sort_index().sort_index(axis=1)
+        # interpolation='nearest' prevents matplotlib from anti-aliasing
+        # cell edges when the image is rasterised at non-integer DPI ratios,
+        # which produces faint white vertical/horizontal gaps between cells.
         im = ax.imshow(
             pivot.values, cmap=cmap, vmin=vmin, vmax=vmax,
-            aspect="auto", origin="lower",
+            aspect="auto", origin="lower", interpolation="nearest",
         )
         ax.set_xticks(range(len(pivot.columns)))
         ax.set_xticklabels(pivot.columns)
@@ -1060,16 +1063,21 @@ def optimization_top_n_chart(
     y = np.arange(len(labels))
     left = np.zeros(len(labels))
     for name, (values, color) in contributions.items():
-        ax.barh(y, values, left=left, color=color, edgecolor="white",
-                linewidth=0.5, label=name)
+        # edgecolor='none' avoids faint white-line artefacts between segments
+        # at typical PDF DPIs. Visual separation comes from contrasting fills.
+        ax.barh(y, values, left=left, color=color, edgecolor="none",
+                label=name)
         left = left + values
 
-    # Highlight winner with bold edge
-    if len(labels) > 0:
-        ax.barh(y[0:1], left[0:1], left=0, color="none", edgecolor=_C1, linewidth=2.5)
+    # Mark the winner via a star prefix on the y-label rather than an edge
+    # overlay (overlays interact with the segment fills in unpredictable ways
+    # at different DPIs and looked wrong on the first row).
+    display_labels = list(labels)
+    if display_labels:
+        display_labels[0] = "★  " + display_labels[0]
 
     ax.set_yticks(y)
-    ax.set_yticklabels(labels, fontsize=9)
+    ax.set_yticklabels(display_labels, fontsize=9)
     ax.invert_yaxis()
     ax.set_xlabel("LCOH ($USD/kg)", fontweight="bold")
     ax.set_title(f"Top {len(labels)} cases — LCOH contributions", fontweight="bold")

@@ -988,12 +988,15 @@ def optimization_faceted_heatmap(
             aggfunc="mean",
         ).sort_index().sort_index(axis=1)
         # interpolation='nearest' prevents matplotlib from anti-aliasing
-        # cell edges when the image is rasterised at non-integer DPI ratios,
-        # which produces faint white vertical/horizontal gaps between cells.
+        # cell edges when the image is rasterised at non-integer DPI ratios.
         im = ax.imshow(
             pivot.values, cmap=cmap, vmin=vmin, vmax=vmax,
             aspect="auto", origin="lower", interpolation="nearest",
         )
+        # calicat.mplstyle enables axes.grid on the x-axis globally; for a
+        # heatmap those vertical grid lines render *on top* of the cells and
+        # look like ugly white separators. Disable per-axes.
+        ax.grid(False)
         ax.set_xticks(range(len(pivot.columns)))
         ax.set_xticklabels(pivot.columns)
         ax.set_yticks(range(len(pivot.index)))

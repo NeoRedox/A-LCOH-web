@@ -12,6 +12,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
+import pandas as pd
 import pytest
 
 pytestmark = pytest.mark.asyncio(loop_scope="module")
@@ -194,3 +195,102 @@ async def test_load_mesh_dataframe_empty_for_unknown_run():
     async with async_session_factory() as db:
         df = await load_mesh_dataframe(db, uuid.uuid4())
     assert df.empty
+
+
+def test_select_top_n_min_lcoh():
+    """select_top_n returns N rows sorted ascending by lcoh_usd_per_kg.
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(N log N)
+    """
+    from app.services.optimization_report_service import select_top_n
+    df = pd.DataFrame([
+        {"case_id": "a", "lcoh_usd_per_kg": 5.5, "nav_musd": 10.0},
+        {"case_id": "b", "lcoh_usd_per_kg": 4.2, "nav_musd": 14.0},
+        {"case_id": "c", "lcoh_usd_per_kg": 6.8, "nav_musd": 8.0},
+        {"case_id": "d", "lcoh_usd_per_kg": 3.1, "nav_musd": 18.0},
+    ])
+    top = select_top_n(df, n=3, objective="min_lcoh")
+    assert list(top["case_id"]) == ["d", "b", "a"]
+
+
+def test_select_top_n_max_nav():
+    """select_top_n returns N rows sorted descending by nav_musd.
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(N log N)
+    """
+    from app.services.optimization_report_service import select_top_n
+    df = pd.DataFrame([
+        {"case_id": "a", "lcoh_usd_per_kg": 5.5, "nav_musd": 10.0},
+        {"case_id": "b", "lcoh_usd_per_kg": 4.2, "nav_musd": 14.0},
+        {"case_id": "c", "lcoh_usd_per_kg": 6.8, "nav_musd": 8.0},
+    ])
+    top = select_top_n(df, n=2, objective="max_nav")
+    assert list(top["case_id"]) == ["b", "a"]
+
+
+def test_select_top_n_handles_nan_values():
+    """select_top_n excludes rows where the ranking column is NaN/None.
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(N log N)
+    """
+    from app.services.optimization_report_service import select_top_n
+    df = pd.DataFrame([
+        {"case_id": "a", "lcoh_usd_per_kg": 5.5, "nav_musd": None},
+        {"case_id": "b", "lcoh_usd_per_kg": None, "nav_musd": 14.0},
+        {"case_id": "c", "lcoh_usd_per_kg": 4.2, "nav_musd": 10.0},
+    ])
+    top = select_top_n(df, n=5, objective="min_lcoh")
+    assert list(top["case_id"]) == ["c", "a"]  # NaN/None excluded
+
+
+def test_select_top_n_empty_df_returns_empty():
+    """select_top_n returns the empty DataFrame unchanged when input is empty.
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(1)
+    """
+    from app.services.optimization_report_service import select_top_n
+    df = pd.DataFrame()
+    top = select_top_n(df, n=5, objective="min_lcoh")
+    assert top.empty
+
+
+async def test_build_report_context_returns_none_for_normal_scenario():
+    """build_report_context returns None when no completed OptimizationRun promotes the scenario.
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(1)
+    """
+    from app.services.optimization_report_service import build_report_context
+    _user, parent_id, _promoted_id = await _make_user_and_scenarios()
+    async with async_session_factory() as db:
+        ctx = await build_report_context(db, parent_id)
+    assert ctx is None
+
+
+async def test_build_report_context_returns_legacy_for_zero_cases():
+    """build_report_context returns is_legacy=True and empty DataFrames when a
+    promoting run exists but has zero completed OptimizationCase rows.
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(1)
+    """
+    from app.services.optimization_report_service import build_report_context
+    _user, parent_id, promoted_id = await _make_user_and_scenarios()
+    async with async_session_factory() as db:
+        run = OptimizationRun(
+            scenario_id=parent_id, objective="min_lcoh", status="completed",
+            promoted_scenario_id=promoted_id,
+            completed_at=datetime.now(timezone.utc),
+        )
+        db.add(run)
+        await db.commit()
+    async with async_session_factory() as db:
+        ctx = await build_report_context(db, promoted_id)
+    assert ctx is not None
+    assert ctx.is_legacy is True
+    assert ctx.mesh_df.empty
+    assert ctx.top_n.empty

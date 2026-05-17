@@ -120,3 +120,101 @@ async def load_mesh_dataframe(
             "eol_final_hfr": rs.get("eol_final_hfr"),
         })
     return pd.DataFrame.from_records(records)
+
+
+_OBJECTIVE_LABELS: dict[str, str] = {
+    "min_lcoh": "minimum LCOH",
+    "max_nav": "maximum NAV",
+}
+
+
+def select_top_n(
+    mesh_df: pd.DataFrame, n: int, objective: str
+) -> pd.DataFrame:
+    """Return top-N cases ranked by the objective.
+
+    NaN values for the ranking column are excluded before sorting.
+
+    Cyclomatic complexity: 3
+    Algorithmic complexity: O(N log N) sort
+    """
+    if mesh_df.empty:
+        return mesh_df
+    if objective == "max_nav":
+        col, ascending = "nav_musd", False
+    else:
+        col, ascending = "lcoh_usd_per_kg", True
+    filtered = mesh_df.dropna(subset=[col])
+    return filtered.sort_values(by=col, ascending=ascending).head(n).reset_index(drop=True)
+
+
+async def _load_membrane_thickness_map(
+    db: AsyncSession, membrane_names: list[str]
+) -> dict[str, float]:
+    """Lookup thickness (μm) for each membrane name from the catalog.
+
+    The Membrane model stores `initial_thickness_cm`; we convert to μm by
+    multiplying by 10 000 (1 cm = 10 000 μm).
+
+    Cyclomatic complexity: 2
+    Algorithmic complexity: O(M) — one query for M distinct membrane names
+    """
+    if not membrane_names:
+        return {}
+    from app.models.membrane import Membrane  # local import to avoid circular
+    stmt = select(Membrane.name, Membrane.initial_thickness_cm).where(
+        Membrane.name.in_(membrane_names)
+    )
+    rows = (await db.execute(stmt)).all()
+    return {
+        name: float(thickness_cm) * 10_000
+        for name, thickness_cm in rows
+        if thickness_cm is not None
+    }
+
+
+async def build_report_context(
+    db: AsyncSession, scenario_id: uuid.UUID
+) -> OptimizationReportContext | None:
+    """Single entry point for all three surfaces.
+
+    Returns None if scenario is not promoted by any completed OptimizationRun.
+    Returns a context with is_legacy=True if the promoting run exists but has
+    zero completed OptimizationCase rows (pre-fix historical runs).
+
+    Cyclomatic complexity: 4
+    Algorithmic complexity: O(N) — N = completed cases of the promoting run
+    """
+    run = await get_promoting_run(db, scenario_id)
+    if run is None:
+        return None
+
+    mesh_df = await load_mesh_dataframe(db, run.id)
+    objective = run.objective or "min_lcoh"
+    objective_label = _OBJECTIVE_LABELS.get(objective, objective)
+
+    if mesh_df.empty:
+        return OptimizationReportContext(
+            run=run, mesh_df=mesh_df, top_n=mesh_df,
+            objective=objective, objective_label=objective_label,
+            best_case_id=run.best_case_id,
+            is_legacy=True, membrane_thickness_map={},
+        )
+
+    top_n = select_top_n(mesh_df, n=5, objective=objective)
+    membranes: list[str] = sorted(mesh_df["membrane_name"].dropna().unique().tolist())
+    thickness_map = await _load_membrane_thickness_map(db, membranes)
+
+    mesh_df = mesh_df.assign(
+        membrane_thickness_um=mesh_df["membrane_name"].map(thickness_map)
+    )
+    top_n = top_n.assign(
+        membrane_thickness_um=top_n["membrane_name"].map(thickness_map)
+    )
+
+    return OptimizationReportContext(
+        run=run, mesh_df=mesh_df, top_n=top_n,
+        objective=objective, objective_label=objective_label,
+        best_case_id=run.best_case_id,
+        is_legacy=False, membrane_thickness_map=thickness_map,
+    )

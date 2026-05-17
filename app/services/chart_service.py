@@ -58,10 +58,15 @@ def calicat_cmap_for_objective(objective: str) -> LinearSegmentedColormap:
 def _save(fig: plt.Figure, path: Path) -> Path:
     """Save figure and close. Uses savefig.bbox from mplstyle.
 
-    Cyclomatic complexity: 1
+    Skips tight_layout() when the figure already has a layout engine set
+    (e.g. constrained_layout=True) because matplotlib refuses to switch
+    engines once a colorbar is attached.
+
+    Cyclomatic complexity: 2
     Algorithmic complexity: O(1)
     """
-    fig.tight_layout()
+    if fig.get_layout_engine() is None:
+        fig.tight_layout()
     fig.savefig(path, bbox_inches="tight")
     plt.close(fig)
     return path
@@ -288,8 +293,24 @@ def generate_power_profile_stacked_chart(
     daily_energy = s.get("daily_energy_consumption_kwh", 0)
     daily_cost = s.get("daily_electricity_cost_usd", 0)
 
-    # Single-stack power (per-train data / n_stacks)
-    single_stack = stack_e / max(n_stacks, 1)
+    # Per-train rendering. Engine semantics:
+    #   stack_e       — energy across all stacks of ONE train (per-train)
+    #   plant_energy  — whole-plant energy (sum across trains)
+    #   power_input   — whole-plant input curve
+    # Mirror app/templates/components/charts.html `_buildDatasets`:
+    # divide whole-plant quantities by n_trains to land on a per-train scale.
+    n_trains_safe = max(n_trains, 1)
+    single_stack = stack_e / max(n_stacks, 1)                # per single stack
+    plant_per_train = (
+        plant_energy / n_trains_safe
+        if len(plant_energy) == len(hours)
+        else stack_e                                          # already per-train
+    )
+    power_input_per_train = (
+        [v / n_trains_safe for v in power_input]
+        if power_input and len(power_input) == len(hours)
+        else power_input
+    )
 
     x = hours
     fig, ax1 = plt.subplots(figsize=(6.5, 5.25))
@@ -310,29 +331,28 @@ def generate_power_profile_stacked_chart(
         ha="center", va="bottom", transform=ax1.transAxes, size=8.5,
     )
 
-    # Coral line: power generation / input curve
-    if power_input and len(power_input) == len(hours):
-        ax1.plot(x, power_input, label="Power Generation Curve",
+    # Coral line: power generation / input curve (per train)
+    if power_input_per_train and len(power_input_per_train) == len(hours):
+        ax1.plot(x, power_input_per_train, label="Power Generation Curve",
                  color=_C2)
 
-    # Gray bar: total plant power (BOP/PSU overhead)
-    plant_total = (
-        plant_energy * n_trains
-        if len(plant_energy) == len(hours)
-        else stack_e * n_trains
-    )
+    # Stacked bars: each segment = one stack's contribution within one train.
     bottom = np.zeros(len(x))
     for i in range(1, n_stacks + 1):
-        ax1.bar(x, single_stack * n_trains, bottom=bottom, color=_C1,
+        ax1.bar(x, single_stack, bottom=bottom, color=_C1,
                 label=f"Stack {i}" if n_stacks < 10 else None)
-        bottom += single_stack * n_trains
-    bop = np.maximum(0, plant_total - bottom)
+        bottom += single_stack
+    # Top gray bar: BoP / PSU overhead per train.
+    bop = np.maximum(0, plant_per_train - bottom)
     ax1.bar(x, bop, bottom=bottom, color=_C4, label="BOP Power")
 
     ax1.set_ylabel("Electrolyzer Power (kW)")
 
     # Dark-gray line: accumulated H₂ (right axis)
-    ax2.plot(x, h2_cum, color=_C3,
+    h2_cum_per_train = (
+        [v / n_trains_safe for v in h2_cum] if h2_cum else h2_cum
+    )
+    ax2.plot(x, h2_cum_per_train, color=_C3,
              label="Daily hydrogen production (kg)")
     ax2.set_ylabel("Accumulated hydrogen production (kg of H\u2082/day)")
     _twin_accent(ax2)

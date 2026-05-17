@@ -148,7 +148,8 @@
         {% endif %}
         {% endif %}
 
-        {# ── Upgrade CTA ─────────────────────────────────────────── #}
+        {# ── Upgrade CTA — free tier only ─────────────────────────── #}
+        {% if is_free_tier %}
         <div class="cc-upgrade-cta mt-4">
             <h5 class="cc-upgrade-cta-title">
                 <i class="bi bi-lightning-fill text-primary me-1"></i>
@@ -161,6 +162,7 @@
                 Upgrade now!
             </a>
         </div>
+        {% endif %}
         {% endif %}
     </div>
 </div>

@@ -14,7 +14,7 @@ import logging
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session as SASession
 
 from app.models.enums import OptimizationErrorCode, OptimizationState
@@ -29,6 +29,36 @@ from app.worker import celery_app
 logger = logging.getLogger(__name__)
 
 _PARTIAL_FAILURE_THRESHOLD: float = 0.5
+
+
+def _prune_case_result_summary(
+    result_summary: dict | None,
+) -> dict:
+    """Slim result_summary to only the scalars used by the optimization report.
+
+    Drops time-series arrays (chart_deg_hours, chart_v_drift_hours, etc.)
+    that bloat the JSONB column without being read by any surface.
+
+    Cyclomatic complexity: 2
+    Algorithmic complexity: O(1) — fixed key set
+    """
+    rs = result_summary or {}
+    contributions = rs.get("contributions")
+    if contributions is not None:
+        contributions = {
+            k: contributions.get(k)
+            for k in (
+                "electricity_LCOH_contribution",
+                "CAPEX_LCOH_contribution",
+                "stackreposition_LCOH_contribution",
+                "OandM_LCOH_contribution",
+            )
+        }
+    return {
+        "eol_hours": rs.get("eol_hours"),
+        "eol_final_hfr": rs.get("eol_final_hfr"),
+        "contributions": contributions,
+    }
 
 
 @celery_app.task(name="finalize_optimization_run")
@@ -132,10 +162,14 @@ def finalize_optimization_run(run_id: str) -> None:
 
                 new_scenario = _promote_case_sync(db, best_case, parent)
 
-                # Clean up transient cases before final commit
-                db.execute(
-                    delete(OptimizationCase).where(OptimizationCase.run_id == run_uuid)
-                )
+                # Prune all cases of this run in place. The mesh data is kept
+                # for the optimization report; only the heavy time-series
+                # arrays are dropped.
+                cases_to_prune = db.execute(
+                    select(OptimizationCase).where(OptimizationCase.run_id == run_uuid)
+                ).scalars().all()
+                for case in cases_to_prune:
+                    case.result_summary = _prune_case_result_summary(case.result_summary)
                 # Commit BEFORE the FSM transition so transition_sync (which opens
                 # its own session) can see the new scenario via FK. Otherwise the
                 # promoted_scenario_id FK fails with ForeignKeyViolation.
@@ -372,11 +406,15 @@ def finalize_session_optimization_run(session_run_id: str) -> None:
         new_scenario = _promote_case_sync(db, global_best, parent)
         session_run.best_promoted_scenario_id = new_scenario.id
 
+        # Prune all cases of all sub-runs in place. Mesh data preserved for
+        # the optimization report; heavy time-series arrays dropped.
         sub_run_ids = [r.id for r in sub_runs]
-        db.execute(
-            delete(OptimizationCase)
+        all_cases = db.execute(
+            select(OptimizationCase)
             .where(OptimizationCase.run_id.in_(sub_run_ids))
-        )
+        ).scalars().all()
+        for case in all_cases:
+            case.result_summary = _prune_case_result_summary(case.result_summary)
 
         session_run.status = "completed"
         session_run.completed_at = datetime.now(timezone.utc)

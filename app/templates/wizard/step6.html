@@ -137,6 +137,17 @@
         {% include "components/optimization_config_modal.html" %}
         {% endif %}
 
+        {# ── Optimization Report (injected when this scenario was promoted from a run) #}
+        {% if optimization_report and optimization_report.show %}
+        {% include "components/optimization_report_section.html" %}
+
+        {% if not optimization_report.is_legacy %}
+        <script id="optimization-mesh-data" type="application/json">{{ optimization_report.mesh_data_json|safe }}</script>
+        <script src="/static/vendor/plotly-gl3d-2.35.2.min.js" defer></script>
+        <script src="/static/js/optimization_plotly.js" defer></script>
+        {% endif %}
+        {% endif %}
+
         {# ── Upgrade CTA ─────────────────────────────────────────── #}
         <div class="cc-upgrade-cta mt-4">
             <h5 class="cc-upgrade-cta-title">

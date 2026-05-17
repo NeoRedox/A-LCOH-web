@@ -502,6 +502,44 @@ async def view_step(
         ctx["active_run_link"] = active_run_link
         ctx["active_optimization_partial_url"] = active_optimization_partial_url
 
+        # Step 6: inject optimization report context when this scenario was
+        # promoted by a completed OptimizationRun.
+        # Cyclomatic complexity: 3  Algorithmic complexity: O(N) N = mesh cases
+        if step_number == 6:
+            import json as _json
+            from app.services.optimization_report_service import build_report_context
+            opt_context = await build_report_context(db, scenario_id)
+            if opt_context is not None:
+                mesh_records = (
+                    opt_context.mesh_df
+                    .where(opt_context.mesh_df.notna(), other=None)
+                    .to_dict("records")
+                )
+                mesh_data_json = _json.dumps({
+                    "cases": mesh_records,
+                    "objective": opt_context.objective,
+                    "objective_label": opt_context.objective_label,
+                    "color_stops": ["#F5F5F5", "#FEA183", "#FD6231", "#3D3D3D"],
+                    "color_reversed": opt_context.objective != "max_nav",
+                })
+                top_n_records = (
+                    opt_context.top_n
+                    .where(opt_context.top_n.notna(), other=None)
+                    .to_dict("records")
+                )
+                # Reuse tier_slug already resolved above for this request.
+                ctx["optimization_report"] = {
+                    "show": True,
+                    "is_legacy": opt_context.is_legacy,
+                    "run": opt_context.run,
+                    "top_n": top_n_records,
+                    "objective_label": opt_context.objective_label,
+                    "mesh_data_json": mesh_data_json,
+                    "tier_slug": ctx["tier_slug"],
+                }
+            else:
+                ctx["optimization_report"] = {"show": False}
+
     return templates.TemplateResponse(template_name, ctx)
 
 

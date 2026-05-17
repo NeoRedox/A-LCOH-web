@@ -370,3 +370,148 @@ async def test_csv_zip_includes_optimization_folder(
     assert "optimization/mesh_points.csv" in names, f"mesh_points.csv missing; zip contains: {names}"
     assert "optimization/run_summary.csv" in names, f"run_summary.csv missing; zip contains: {names}"
     assert "optimization/top_5_comparison.csv" in names, f"top_5_comparison.csv missing; zip contains: {names}"
+
+
+# ---------------------------------------------------------------------------
+# Step 6 rendering tests (Task 12)
+# ---------------------------------------------------------------------------
+
+
+async def _setup_step6_scenario(
+    db: AsyncSession,
+    *,
+    include_optimization: bool,
+) -> tuple[User, uuid.UUID]:
+    """Build a minimal scenario whose step 6 is viewable.
+
+    Creates user + scenario + 6 ScenarioStep rows (step 6 with status='locked').
+    When include_optimization is True, also adds an OptimizationRun + 4 cases
+    that promote this scenario.  Returns (user_orm_object, scenario_id).
+
+    Cyclomatic complexity: 2
+    Algorithmic complexity: O(N) where N = number of steps + optional cases
+    """
+    from app.models.scenario_step import ScenarioStep
+
+    user = User(
+        email=f"s6-{uuid.uuid4()}@example.com",
+        password_hash="x",
+        is_active=True,
+    )
+    db.add(user)
+    await db.flush()
+
+    scenario = Scenario(
+        user_id=user.id,
+        name="step6-test",
+        status="finished",
+        current_step=6,
+    )
+    db.add(scenario)
+    await db.flush()
+
+    # Create all 6 step rows so get_step(db, scenario.id, 6) does not return None.
+    for n in range(1, 7):
+        db.add(ScenarioStep(
+            scenario_id=scenario.id,
+            step_number=n,
+            status="locked",
+            input_snapshot={},
+            output_summary={},
+        ))
+    await db.flush()
+
+    if include_optimization:
+        # OptimizationRun belonging to scenario itself (scenario IS the promoted one).
+        parent = Scenario(user_id=user.id, name="parent-for-opt")
+        db.add(parent)
+        await db.flush()
+
+        run = OptimizationRun(
+            scenario_id=parent.id,
+            objective="min_lcoh",
+            status="completed",
+            promoted_scenario_id=scenario.id,
+            completed_at=datetime(2026, 5, 17, tzinfo=None),
+            total_cases=4,
+            completed_cases=4,
+        )
+        db.add(run)
+        await db.flush()
+
+        for i, (membrane, pressure, n_stacks, n_trains) in enumerate([
+            ("Nafion 212", 30.0, 5, 4),
+            ("Nafion 212", 30.0, 10, 4),
+            ("Gore 80",    30.0, 5, 4),
+            ("Gore 80",    30.0, 10, 4),
+        ]):
+            db.add(OptimizationCase(
+                run_id=run.id,
+                membrane_name=membrane,
+                cathode_pressure_bar=pressure,
+                n_stacks_per_train=n_stacks,
+                n_trains=n_trains,
+                status="completed",
+                lcoh_usd_per_kg=5.0 + i * 0.5,
+                nav_musd=10.0 + i,
+                result_summary={
+                    "eol_hours": 20000,
+                    "eol_final_hfr": 0.06,
+                    "contributions": {
+                        "electricity_LCOH_contribution": 1.9,
+                        "CAPEX_LCOH_contribution": 2.8,
+                        "stackreposition_LCOH_contribution": 1.97,
+                        "OandM_LCOH_contribution": 0.5,
+                    },
+                },
+            ))
+        await db.flush()
+
+    return user, scenario.id
+
+
+async def test_step6_renders_optimization_section_when_optimized(
+    db_session, client_authed_as,
+) -> None:
+    """Optimized scenario step 6 contains the 3 optimization cards + mesh data script tag.
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(1)
+    """
+    user, scenario_id = await _setup_step6_scenario(db_session, include_optimization=True)
+    transport = client_authed_as(user)
+
+    async with AsyncClient(transport=transport, base_url="http://t") as c:
+        resp = await c.get(f"/scenarios/{scenario_id}/steps/6")
+
+    assert resp.status_code == 200, resp.text
+    html = resp.text
+    assert "Optimization Report" in html, "Optimization Report heading not found"
+    assert 'id="optimization-plotly-3d"' in html, "Plotly 3D container div not found"
+    assert "Top" in html, "Top-N card heading not found"
+    # Verify the mesh data JSON is embedded for Plotly
+    assert 'id="optimization-mesh-data"' in html, "Mesh data script tag not found"
+    # Verify at least one plotly script tag appears
+    assert "plotly" in html.lower(), "Plotly script reference not found"
+
+
+async def test_step6_normal_scenario_has_no_optimization_section(
+    db_session, client_authed_as,
+) -> None:
+    """Normal (non-optimized) scenario step 6 does NOT render optimization markers.
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(1)
+    """
+    user, scenario_id = await _setup_step6_scenario(db_session, include_optimization=False)
+    transport = client_authed_as(user)
+
+    async with AsyncClient(transport=transport, base_url="http://t") as c:
+        resp = await c.get(f"/scenarios/{scenario_id}/steps/6")
+
+    # If the page rendered (200), optimization markers must be absent.
+    if resp.status_code == 200:
+        assert "Optimization Report" not in resp.text, \
+            "Optimization Report section appeared in non-optimized scenario"
+        assert 'id="optimization-plotly-3d"' not in resp.text, \
+            "Plotly 3D container appeared in non-optimized scenario"

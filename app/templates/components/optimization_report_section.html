@@ -1,0 +1,127 @@
+{% if optimization_report.is_legacy %}
+<div class="card mt-3">
+  <div class="card-body">
+    <div class="alert alert-secondary mb-0 d-flex align-items-center gap-2">
+      <i class="bi bi-archive"></i>
+      <div>
+        This scenario was produced by an optimization run, but the mesh data
+        is no longer available (run finalized before 2026-05-17).
+      </div>
+    </div>
+  </div>
+</div>
+{% else %}
+
+{# Card 1 — Intro + 3D Plotly #}
+<div class="card mt-3">
+  <div class="card-header d-flex justify-content-between align-items-center"
+       data-bs-toggle="collapse" data-bs-target="#opt-3d-card" role="button"
+       aria-expanded="true" aria-controls="opt-3d-card">
+    <span>
+      <i class="bi bi-diagram-3 me-1 text-primary"></i> Optimization Report
+      <small class="text-muted ms-2">
+        Selected from {{ optimization_report.run.total_cases }} cases
+        ({{ optimization_report.objective_label }})
+      </small>
+    </span>
+    <i class="bi bi-chevron-down"></i>
+  </div>
+  <div class="collapse show" id="opt-3d-card">
+    <div class="card-body">
+      <p>
+        This scenario was selected from an optimization mesh of
+        <strong>{{ optimization_report.run.total_cases }}</strong> cases, with the
+        objective of <strong>{{ optimization_report.objective_label }}</strong>.
+        Of those, {{ optimization_report.run.completed_cases }} completed
+        successfully, and the configuration shown in this report achieved the
+        best result.
+      </p>
+      <div id="optimization-plotly-3d" style="height:520px;">
+        <noscript>
+          <img src="/scenarios/{{ scenario.id }}/optimization-charts/voxel_3d.png"
+               class="img-fluid" alt="3D optimization heatmap">
+        </noscript>
+      </div>
+    </div>
+  </div>
+</div>
+
+{# Card 2 — Faceted 2D heatmap (same PNG used in PDF) #}
+<div class="card mt-3">
+  <div class="card-header d-flex justify-content-between align-items-center"
+       data-bs-toggle="collapse" data-bs-target="#opt-faceted-card" role="button"
+       aria-expanded="true" aria-controls="opt-faceted-card">
+    <span>
+      <i class="bi bi-grid-3x3-gap me-1 text-primary"></i>
+      Detailed Heatmap by Membrane
+    </span>
+    <i class="bi bi-chevron-down"></i>
+  </div>
+  <div class="collapse show" id="opt-faceted-card">
+    <div class="card-body text-center">
+      <img src="/scenarios/{{ scenario.id }}/optimization-charts/faceted.png"
+           class="img-fluid" alt="Faceted heatmap by membrane">
+    </div>
+  </div>
+</div>
+
+{# Card 3 — Top-N table #}
+<div class="card mt-3">
+  <div class="card-header d-flex justify-content-between align-items-center"
+       data-bs-toggle="collapse" data-bs-target="#opt-topn-card" role="button"
+       aria-expanded="true" aria-controls="opt-topn-card">
+    <span>
+      <i class="bi bi-trophy me-1 text-primary"></i>
+      Top {{ optimization_report.top_n|length }} Cases
+    </span>
+    <i class="bi bi-chevron-down"></i>
+  </div>
+  <div class="collapse show" id="opt-topn-card">
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Rank</th>
+              <th>Membrane</th>
+              <th>Pressure (bar)</th>
+              <th>Stacks/train</th>
+              <th>Trains</th>
+              <th>Total stacks</th>
+              <th>LCOH ($/kg)</th>
+              <th>NAV ($MUSD)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in optimization_report.top_n %}
+            <tr class="{% if loop.first %}table-warning{% endif %}">
+              <td>{% if loop.first %}<i class="bi bi-trophy-fill text-primary"></i>{% endif %} {{ loop.index }}</td>
+              <td>{{ row.membrane_name }}</td>
+              <td>{{ "%.1f"|format(row.cathode_pressure_bar) }}</td>
+              <td>{{ row.n_stacks_per_train }}</td>
+              <td>{{ row.n_trains }}</td>
+              <td>{{ row.n_total_stacks }}</td>
+              <td>{{ "%.2f"|format(row.lcoh_usd_per_kg) if row.lcoh_usd_per_kg is not none else "—" }}</td>
+              <td>{{ "%.2f"|format(row.nav_musd) if row.nav_musd is not none else "—" }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="card-footer text-end bg-white">
+        <img src="/scenarios/{{ scenario.id }}/optimization-charts/top_n.png"
+             class="img-fluid" alt="Top-N LCOH contributions" style="max-height:280px;">
+      </div>
+    </div>
+  </div>
+</div>
+
+{# Optional download button — premium tier only #}
+{% if (optimization_report.tier_slug or 'free') != 'free' %}
+<a href="/scenarios/{{ scenario.id }}/optimization-mesh.csv"
+   class="btn btn-outline-primary btn-sm mt-3">
+  <i class="bi bi-download me-1"></i>Download mesh data (CSV)
+</a>
+{% endif %}
+
+{% endif %}

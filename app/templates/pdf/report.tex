@@ -880,6 +880,57 @@ degradation.
 \BLOCK{endif}
 \BLOCK{endif}
 
+\BLOCK{if optimization_report and not optimization_report.is_legacy and not optimization_report.mesh_df.empty}
+\newpage
+\section*{Optimization Report}
+
+This scenario was selected from an optimization mesh of
+\textbf{\VAR{optimization_report.run.total_cases}} cases, with the objective of
+\textbf{\VAR{optimization_report.objective_label}}. Of those,
+\VAR{optimization_report.run.completed_cases} cases completed successfully,
+and the configuration shown in this report achieved the best result.
+
+\subsection*{Sensitivity Map (3D)}
+\BLOCK{if charts.get('optimization_3d')}
+\begin{center}
+\includegraphics[width=0.85\textwidth]{\VAR{charts.optimization_3d}}
+\end{center}
+\BLOCK{endif}
+
+\subsection*{Detailed Heatmap by Membrane}
+\BLOCK{if charts.get('optimization_faceted')}
+\begin{center}
+\includegraphics[width=0.95\textwidth]{\VAR{charts.optimization_faceted}}
+\end{center}
+\BLOCK{endif}
+
+\subsection*{Top Cases}
+\begin{center}
+\small
+\begin{tabular}{lrrrrrr}
+\toprule
+Rank & Membrane & Pressure (bar) & Stacks/train & Trains & LCOH (\$/kg) & NAV (M\$) \\
+\midrule
+\BLOCK{for row in optimization_report.top_n.to_dict('records')}
+\BLOCK{if loop.first}\rowcolor[HTML]{FFE4D6}\BLOCK{endif}
+\VAR{loop.index} & \VAR{row.membrane_name}
+  & \VAR{"%.1f"|format(row.cathode_pressure_bar)}
+  & \VAR{row.n_stacks_per_train} & \VAR{row.n_trains}
+  & \VAR{"%.2f"|format(row.lcoh_usd_per_kg)}
+  & \VAR{"%.2f"|format(row.nav_musd)} \\
+\BLOCK{endfor}
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection*{LCOH Contributions of Top Cases}
+\BLOCK{if charts.get('optimization_top_n')}
+\begin{center}
+\includegraphics[width=0.85\textwidth]{\VAR{charts.optimization_top_n}}
+\end{center}
+\BLOCK{endif}
+
+\BLOCK{endif}
 \newpage
 \section*{Technical Appendix: Diagnostic Charts}
 

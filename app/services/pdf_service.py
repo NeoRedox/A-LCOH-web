@@ -37,6 +37,9 @@ from app.services.chart_service import (
     generate_power_profile_stacked_chart,
     generate_voltage_drift_chart,
     generate_voltage_over_time_chart,
+    optimization_3d_voxel_plot,
+    optimization_faceted_heatmap,
+    optimization_top_n_chart,
 )
 from app.services.artifact_service import load_artifact_by_type
 from app.services.plant_diagram_service import generate_plant_diagram
@@ -227,7 +230,7 @@ async def generate_pdf(
     Raises ValueError if scenario not found.
     Raises RuntimeError if pdflatex compilation fails.
 
-    Cyclomatic complexity: 5
+    Cyclomatic complexity: 9 (added optimization report branch: 4 new conditionals)
     Algorithmic complexity: O(L) where L is the length of the generated LaTeX content
     """
     scenario = await get_scenario(db, scenario_id)
@@ -385,6 +388,32 @@ async def generate_pdf(
             except Exception as exc:
                 logger.warning("Failed to generate PFD: %s", exc)
 
+        # --- Optimization Report charts (only if promoted from an optimization run) ---
+        from app.services.optimization_report_service import build_report_context
+        opt_context = await build_report_context(db, scenario_id)
+        if opt_context is not None and not opt_context.is_legacy and not opt_context.mesh_df.empty:
+            try:
+                p = optimization_3d_voxel_plot(
+                    opt_context.mesh_df, tmppath, opt_context.objective
+                )
+                chart_paths["optimization_3d"] = str(p)
+            except Exception as exc:
+                logger.warning("Failed to generate optimization 3D chart: %s", exc)
+            try:
+                p = optimization_faceted_heatmap(
+                    opt_context.mesh_df, tmppath, opt_context.objective
+                )
+                chart_paths["optimization_faceted"] = str(p)
+            except Exception as exc:
+                logger.warning("Failed to generate optimization faceted heatmap: %s", exc)
+            try:
+                p = optimization_top_n_chart(
+                    opt_context.top_n, tmppath, n=5
+                )
+                chart_paths["optimization_top_n"] = str(p)
+            except Exception as exc:
+                logger.warning("Failed to generate optimization top-N chart: %s", exc)
+
         # --- Build template vars ---
         lcoh_val = "N/A"
         if step5_summary and step5_summary.output_summary:
@@ -465,6 +494,9 @@ async def generate_pdf(
 
         # Load BOP streams for the template (separate call from PFD wiring above)
         template_vars["bop_streams"] = await _load_bop_streams(db, scenario_id)
+
+        # Optimization report context (None for non-optimized scenarios)
+        template_vars["optimization_report"] = opt_context
 
         # --- Render LaTeX ---
         rendered_tex = _render_template(template_vars)

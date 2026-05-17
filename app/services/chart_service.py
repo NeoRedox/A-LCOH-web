@@ -633,7 +633,7 @@ def generate_lcoh_breakdown_chart(
     values = list(contributions.values())
     colors = [_LCOH_COLORS.get(k, _C1) for k in contributions]
 
-    plt.figure(figsize=(5.0, 4.8))
+    plt.figure(figsize=(5.0, 3.3))
     bars = plt.bar(labels, values, width=0.55)
     for bar_obj, clr in zip(bars, colors):
         bar_obj.set_color(clr)
@@ -783,7 +783,7 @@ def generate_capex_breakdown_chart(
 
     colors = [_C1, _C2, _C3, _C4]
 
-    fig, ax = plt.subplots(figsize=(6, 4.5))
+    fig, ax = plt.subplots(figsize=(6, 3.0))
     bars = ax.barh(categories, values, color=colors, height=0.5)
     ax.set_xlabel("Cost ($USD)")
     ax.set_title("CAPEX Breakdown")

@@ -75,13 +75,14 @@
         mode: 'markers',
         x: xs, y: ys, z: zs,
         marker: {
-          size: 14,
+          size: 7,
           color: vals,
           colorscale: colorscale,
           showscale: true,
-          colorbar: { title: { text: kpiLabel } },
-          opacity: 0.85,
-          line: { color: '#3D3D3D', width: 0.5 }
+          colorbar: { title: { text: kpiLabel }, thickness: 14, len: 0.6 },
+          opacity: 1.0,
+          symbol: 'circle',
+          line: { color: '#3D3D3D', width: 0.3 }
         },
         text: cases.map(function (c) {
           return c.membrane_name + '<br>' +
@@ -92,11 +93,18 @@
         }),
         hoverinfo: 'text'
       };
+      /* aspectmode 'cube' forces equal-length axes regardless of data range,
+         so the rendered scene looks like an actual cube instead of a stretched
+         box. With opacity 1.0 + small markers, Plotly's WebGL depth buffer
+         orders far-vs-near correctly (translucent points were the symptom of
+         the painter's-algorithm fallback). */
       var layout = {
         scene: {
           xaxis: { title: 'Number of total stacks' },
           yaxis: { title: 'Cathode pressure (bar)' },
-          zaxis: { title: 'Membrane thickness (μm)' }
+          zaxis: { title: 'Membrane thickness (μm)' },
+          aspectmode: 'cube',
+          camera: { eye: { x: 1.6, y: 1.6, z: 1.2 } }
         },
         margin: { l: 0, r: 0, b: 0, t: 0 },
         font: { family: 'system-ui, sans-serif' }

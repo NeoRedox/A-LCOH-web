@@ -1160,6 +1160,56 @@ async def download_csvs_zip(
     )
 
 
+@router.get("/scenarios/{scenario_id}/optimization-mesh.csv")
+async def download_optimization_mesh_csv(
+    request: Request,
+    scenario_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    """Download the mesh of cases as a CSV. Premium-only.
+
+    Returns a 303 redirect with error=premium_required for free-tier users.
+    Returns a 303 redirect with error=not_found for unknown / unauthorised scenarios.
+    Returns a 303 redirect with error=no_optimization_data when no mesh exists.
+
+    Cyclomatic complexity: 4
+    Algorithmic complexity: O(N) where N = completed cases
+    """
+    import io
+
+    from app.services.optimization_report_service import build_report_context
+
+    scenario = await get_scenario(db, scenario_id)
+    if scenario is None or scenario.user_id != user.id:
+        return RedirectResponse(url="/?error=not_found", status_code=303)
+
+    active_tier = await get_user_active_tier(db, user.id)
+    tier_slug = active_tier.slug if active_tier is not None else "free"
+    if tier_slug == "free":
+        return RedirectResponse(
+            url=f"/scenarios/{scenario_id}/steps/6?error=premium_required",
+            status_code=303,
+        )
+
+    context = await build_report_context(db, scenario_id)
+    if context is None or context.is_legacy or context.mesh_df.empty:
+        return RedirectResponse(
+            url=f"/scenarios/{scenario_id}/steps/6?error=no_optimization_data",
+            status_code=303,
+        )
+
+    buf = io.StringIO()
+    context.mesh_df.to_csv(buf, index=False)
+    safe_name = (scenario.name or str(scenario_id)).replace("/", "_").replace("\\", "_")
+    filename = f"optimization_mesh_{safe_name}.csv"
+    return Response(
+        content=buf.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
 _ALLOWED_OPTIMIZATION_CHARTS: frozenset[str] = frozenset({"voxel_3d", "faceted", "top_n"})
 
 

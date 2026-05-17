@@ -12,7 +12,7 @@ Algorithmic complexity: O(N) for setup, O(1) per assertion
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -24,6 +24,8 @@ from app.dependencies.auth import get_current_user
 from app.main import app
 from app.models.optimization_run import OptimizationCase, OptimizationRun
 from app.models.scenario import Scenario
+from app.models.subscription import Subscription
+from app.models.tier import Tier
 from app.models.user import User
 
 
@@ -237,3 +239,83 @@ async def test_optimization_chart_png_404_for_unknown_chart_name(
         )
 
     assert resp.status_code == 404, resp.text
+
+
+async def test_optimization_mesh_csv_free_tier_redirects(
+    db_session, client_authed_as,
+) -> None:
+    """Free tier (no active subscription) hits 303 redirect with premium upsell query param.
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(1)
+    """
+    user, scenario_id = await _setup_optimized_scenario(db_session)
+    transport = client_authed_as(user)
+
+    async with AsyncClient(transport=transport, base_url="http://t") as c:
+        resp = await c.get(
+            f"/scenarios/{scenario_id}/optimization-mesh.csv",
+            follow_redirects=False,
+        )
+
+    assert resp.status_code == 303, resp.text
+    assert "error=premium_required" in resp.headers["location"]
+
+
+async def test_optimization_mesh_csv_paid_returns_csv(
+    db_session, client_authed_as,
+) -> None:
+    """Active paid subscription downloads CSV with expected columns and row count.
+
+    Builds a paid tier + active subscription inline (no external fixture needed)
+    following the same session-flush pattern as the rest of this file.
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(N) where N = mesh cases in the run
+    """
+    user, scenario_id = await _setup_optimized_scenario(db_session)
+
+    # Build a non-free Tier and an active Subscription for this user so that
+    # get_user_active_tier returns a non-None result with slug != "free".
+    paid_tier = Tier(
+        slug="pro",
+        name="Pro",
+        price_usd_month=29.0,
+        rank=10,
+        is_active=True,
+    )
+    db_session.add(paid_tier)
+    await db_session.flush()
+
+    subscription = Subscription(
+        user_id=user.id,
+        tier_id=paid_tier.id,
+        status="active",
+        current_period_end=datetime.now(timezone.utc) + timedelta(days=30),
+    )
+    db_session.add(subscription)
+    await db_session.flush()
+
+    transport = client_authed_as(user)
+
+    async with AsyncClient(transport=transport, base_url="http://t") as c:
+        resp = await c.get(f"/scenarios/{scenario_id}/optimization-mesh.csv")
+
+    assert resp.status_code == 200, resp.text
+    assert resp.headers["content-type"].startswith("text/csv")
+    body = resp.text
+    first_line = body.splitlines()[0]
+    for col in [
+        "case_id",
+        "membrane_name",
+        "cathode_pressure_bar",
+        "n_stacks_per_train",
+        "n_trains",
+        "n_total_stacks",
+        "lcoh_usd_per_kg",
+        "nav_musd",
+        "electricity_LCOH_contribution",
+    ]:
+        assert col in first_line, f"Expected column {col!r} in CSV header: {first_line!r}"
+    # 4 cases + header row
+    assert len(body.splitlines()) == 5, f"Expected 5 lines (header + 4 cases), got {len(body.splitlines())}"

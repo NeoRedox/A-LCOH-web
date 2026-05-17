@@ -66,3 +66,57 @@ async def get_promoting_run(
             scenario_id,
         )
     return rows[0] if rows else None
+
+
+async def load_mesh_dataframe(
+    db: AsyncSession, run_id: uuid.UUID
+) -> pd.DataFrame:
+    """Load completed OptimizationCases for a run as a flat DataFrame.
+
+    Tolerates both pruned and unpruned result_summary shapes by extracting
+    the four contributions defensively. Time-series arrays in unpruned JSON
+    are ignored (no harm done — we just don't read them).
+
+    OptimizationCase has no created_at column (uses UUIDPrimaryKeyMixin without
+    TimestampMixin), so ordering falls back to id (UUID v4, monotonically
+    inserted for practical purposes within a single run).
+
+    Cyclomatic complexity: 4
+    Algorithmic complexity: O(N) where N = completed cases (≤308 default mesh)
+    """
+    stmt = (
+        select(OptimizationCase)
+        .where(OptimizationCase.run_id == run_id)
+        .where(OptimizationCase.status == "completed")
+        .order_by(
+            OptimizationCase.created_at.asc()  # type: ignore[attr-defined]
+            if hasattr(OptimizationCase, "created_at")
+            else OptimizationCase.id
+        )
+    )
+    rows = (await db.execute(stmt)).scalars().all()
+    if not rows:
+        return pd.DataFrame()
+
+    records: list[dict[str, Any]] = []
+    for case in rows:
+        rs: dict[str, Any] = case.result_summary or {}
+        contrib: dict[str, Any] = rs.get("contributions") or {}
+        records.append({
+            "case_id": str(case.id),
+            "status": case.status,
+            "membrane_name": case.membrane_name,
+            "cathode_pressure_bar": float(case.cathode_pressure_bar),
+            "n_stacks_per_train": int(case.n_stacks_per_train),
+            "n_trains": int(case.n_trains),
+            "n_total_stacks": int(case.n_stacks_per_train) * int(case.n_trains),
+            "lcoh_usd_per_kg": float(case.lcoh_usd_per_kg) if case.lcoh_usd_per_kg is not None else None,
+            "nav_musd": float(case.nav_musd) if case.nav_musd is not None else None,
+            "electricity_LCOH_contribution": contrib.get("electricity_LCOH_contribution"),
+            "capex_LCOH_contribution": contrib.get("CAPEX_LCOH_contribution"),
+            "replacement_LCOH_contribution": contrib.get("stackreposition_LCOH_contribution"),
+            "om_LCOH_contribution": contrib.get("OandM_LCOH_contribution"),
+            "eol_hours": rs.get("eol_hours"),
+            "eol_final_hfr": rs.get("eol_final_hfr"),
+        })
+    return pd.DataFrame.from_records(records)

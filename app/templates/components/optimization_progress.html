@@ -5,7 +5,16 @@
      best_so_far — None or dict {lcoh, membrane, pressure_bar}
    HTMX polling is added when the run is still in progress.
 #}
-{% set in_progress = run.status in ('running', 'finalizing') %}
+{# Active states cover the full OptimizationRun FSM (see app/models/enums.py).
+   "running" / "pending" kept as defensive aliases for non-FSM legacy values. #}
+{% set _ACTIVE_STATES = (
+    'pending', 'created', 'validating', 'meshing', 'executing',
+    'selecting', 'promoting', 'dispatching', 'orchestrating',
+    'finalizing', 'running'
+) %}
+{% set _SUCCESS_STATES = ('completed', 'partial') %}
+{% set in_progress = run.status in _ACTIVE_STATES %}
+{% set succeeded = run.status in _SUCCESS_STATES %}
 {% set pct = ((run.completed_cases / run.total_cases * 100) | round(1)) if run.total_cases > 0 else 0 %}
 
 <div id="optimization-progress-container"
@@ -32,14 +41,18 @@
                 <i class="bi bi-arrow-clockwise"></i>
             </button>
             {% endif %}
-            {% if run.status in ('running', 'finalizing') %}
+            {% if in_progress %}
             <span class="cc-status cc-status--primary cc-status--lg">
                 <span class="spinner-border spinner-border-sm me-1 cc-status-spinner" role="status"></span>
                 Running...
             </span>
-            {% elif run.status in ('completed', 'partial') %}
+            {% elif succeeded %}
             <span class="cc-status cc-status--success cc-status--lg">
                 <i class="bi bi-check-circle-fill me-1"></i>Completed
+            </span>
+            {% elif run.status == 'cancelled' %}
+            <span class="cc-status cc-status--neutral cc-status--lg">
+                <i class="bi bi-slash-circle me-1"></i>Cancelled
             </span>
             {% else %}
             <span class="cc-status cc-status--danger cc-status--lg">
@@ -56,8 +69,8 @@
     </div>
     <div class="progress cc-progress-slim mb-3">
         <div class="progress-bar
-                    {% if run.status in ('running', 'finalizing') %}bg-warning
-                    {% elif run.status in ('completed', 'partial') %}bg-success
+                    {% if in_progress %}bg-warning
+                    {% elif succeeded %}bg-success
                     {% else %}bg-danger{% endif %}"
              role="progressbar"
              style="width:{{ pct }}%"
@@ -91,7 +104,7 @@
     {% endif %}
 
     {# ── Completion message ──────────────────────────────────── #}
-    {% if run.status in ('completed', 'partial') %}
+    {% if succeeded %}
     <div class="alert alert-success mb-0 py-2 small">
         <i class="bi bi-check-circle-fill me-1"></i>
         Optimization completed. Review the scenarios to see the promoted result.

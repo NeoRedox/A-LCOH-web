@@ -165,6 +165,9 @@ def generate_polarization_chart(
     plt.plot(cd, hfr_free, _C3, label="HFR free Voltage")
     plt.plot(cd, cell_v, _C1, label="Cell Voltage")
 
+    # Matches the frontend Chart.js config (charts.html: y.min=1, y.max=2.5).
+    # Cell voltage is bounded below by OCV ≈ 1.23 V; clipping at 1 V keeps
+    # the curve readable without showing meaningless space near zero.
     plt.ylim(1, 2.5)
     plt.title(
         "Polarization curve of Electrolyzer and contributions.",
@@ -210,7 +213,11 @@ def generate_crossover_chart(
     ax1.set_ylabel("Percentage of H\u2082 in O\u2082 (%)")
     ax1.set_xlabel("Current Density (A/cm\u00B2)")
     plt.title("Hydrogen Crossover", y=1.01)
-    ax1.set_ylim(-0.5)
+    # Both quantities are physically non-negative: a percentage in O2 and a
+    # mass flux. Anchor both y-axes at 0 to avoid showing meaningless
+    # negative space below the data.
+    ax1.set_ylim(bottom=0)
+    ax2.set_ylim(bottom=0)
     _twin_accent(ax2)
     h1, l1 = ax1.get_legend_handles_labels()
     h2_, l2 = ax2.get_legend_handles_labels()

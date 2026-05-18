@@ -19,7 +19,7 @@ axes.spines.top: False
 axes.spines.right: False
 axes.spines.left: True
 axes.spines.bottom: True
-axes.grid: True
+axes.grid: False
 axes.grid.axis: x
 grid.color: EDEDED
 grid.linewidth: 1.0

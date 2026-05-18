@@ -79,6 +79,7 @@ def test_extract_step3_separates_bop():
             "Pump power per train (kW)": 5.0,
             "Main cooler power per train (kW)": 3.0,
             "Compression power per train (kW)": 10.0,
+            "Compression cooling power (kW)": 1.0,
             "Plant H2 generation (kg H2)": 2.0,
             "Plant energy consumption (kWh)": power,
             "BOP energy and mass balances": bop_streams,
@@ -108,6 +109,99 @@ def test_extract_step3_separates_bop():
     # Verify BOP JSON is valid
     bop = json.loads(artifacts["bop_streams.json"])
     assert "0" in bop  # keyed by hour index
+
+
+def test_extract_step5_counts_shutdowns():
+    """n_shutdowns = count of transitions where CD goes from >0 to <=0.
+
+    A "shutdown" is any time the plant stops operating (current density
+    crosses zero from positive to zero/negative).
+    """
+    # CD pattern: idle → on → idle → on → idle  → 2 shutdowns
+    cd_series = [0.0, 0.5, 0.7, 0.0, 0.0, 0.6, 0.0]
+
+    def _row(hour: int, cd: float) -> dict:
+        return {
+            "Operation time (h)": hour,
+            "Time of the day (h)": hour % 24,
+            "Plant power input (kW)": 1000.0,
+            "Cell voltage (V)": 1.5,
+            "HFR free cell voltage (V)": 1.4,
+            "Current density (A/cm2)": cd,
+            "Loading (mg/cm2)": 1.0,
+            "Membrane Thickness (cm)": 0.005,
+            "Percentage of H2 in O2 after GRC": 0.001,
+            "Plant H2 generation (kg H2)": cd * 10,
+            "HFR of cell (ohm*cm2)": 0.1,
+            "Stack efficiency (kWh/kg H2)": 50.0,
+        }
+
+    raw = {
+        "Model_data": [_row(i, cd) for i, cd in enumerate(cd_series)],
+        "LCOH_calculation": {
+            "LCOH ($USD/kg)": 5.0,
+            "contributions_dict": {"CAPEX_LCOH_contribution": 2.0},
+            "LCOH_data": [
+                {
+                    "Project time (years)": 1,
+                    "Levelyzed electricity cost ($USD)": 100.0,
+                    "Levelyzed Capital expenses ($USD)": 50.0,
+                    "Levelyzed replacement cost ($USD)": 10.0,
+                    "Levelyzed O&M costs ($USD)": 5.0,
+                    "Accumulated levelized margin (M$USD)": -0.5,
+                    "Amount of hydrogen produced (kg)": 1000.0,
+                    "Levelyzed amount of H2 produced (kg)": 900.0,
+                },
+            ],
+        },
+    }
+    summary, _ = extract_step_output(step_number=5, raw_results=raw)
+    assert summary["n_shutdowns"] == 2
+
+
+def test_extract_step3_exposes_compression_cooling_power_series():
+    """Step 3 must expose the compression-cooling-power BOP series.
+
+    Regression test for the bug where the PDF report's BOP hourly table
+    rendered the "Comp. cooling" column as a literal 0.0 because the
+    extractor never read the engine's "Compression cooling power (kW)"
+    column from the modeling dataframe (state_modeling.py:109 emits it).
+    """
+    def _make_row(hour: int, comp_cooling: float) -> dict:
+        return {
+            "Operation time (h)": hour,
+            "Time of the day (h)": hour,
+            "Plant power input (kW)": 1000.0,
+            "Current density (A/cm2)": 1.5,
+            "Price of electricity ($USD/kWh)": 0.05,
+            "Stacks energy consumption per train (kWh)": 900.0,
+            "Pump power per train (kW)": 5.0,
+            "Main cooler power per train (kW)": 3.0,
+            "Compression power per train (kW)": 10.0,
+            "Compression cooling power (kW)": comp_cooling,
+            "Plant H2 generation (kg H2)": 2.0,
+            "Plant energy consumption (kWh)": 1000.0,
+            "BOP energy and mass balances": [],
+        }
+
+    raw = {
+        "Model_data": [_make_row(0, 1.5), _make_row(1, 2.5), _make_row(2, 3.5)],
+        "accumulated_data": [
+            {
+                "Accumulated hydrogen generation (kg H2)": 6.0,
+                "Accumulated energy consumption (kWh)": 3000.0,
+                "Accumulated electricity cost ($USD)": 150.0,
+            }
+        ],
+        "BOL_yearly_hydrogen_production": 18250.0,
+    }
+    summary, _artifacts = extract_step_output(step_number=3, raw_results=raw)
+
+    assert "chart_pp_compression_cooling_power" in summary, (
+        "extractor must expose 'Compression cooling power (kW)' series"
+    )
+    series = summary["chart_pp_compression_cooling_power"]
+    assert series == [1.5, 2.5, 3.5]
 
 
 def test_extract_step4_no_artifacts():

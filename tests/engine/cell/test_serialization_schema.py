@@ -17,6 +17,7 @@ MEMBRANE_KEYS = {
     "operating_Temperature_K",  # note the capital T (preserved from refcode)
     "water_content_lambda",
     "f_mass_fraction",
+    "conductivity_S_per_cm",   # computed at operating temperature; consumed by PDF report
 }
 CATALYST_KEYS = {
     "name",
@@ -52,6 +53,28 @@ def test_membrane_to_dict_returns_expected_schema() -> None:
     )
     d = m.to_dict()
     assert set(d.keys()) == MEMBRANE_KEYS
+
+
+def test_membrane_to_dict_includes_conductivity_at_operating_temperature() -> None:
+    """The conductivity field must be the Springer-equation result at T_op.
+
+    Regression test for the bug where the PDF report rendered the membrane
+    resistance as "N/A" because the membrane.to_dict() snapshot did not
+    expose the computed conductivity (only operating_Temperature_K and
+    water_content_lambda — the inputs, not the result).
+    Cyclomatic complexity: 1. Algorithmic complexity: O(1).
+    """
+    m = Membrane(
+        name="N",
+        initial_thickness_cm=0.005,
+        density=2.0,
+        FRR_list=[0.0, 0.000244],
+        operating_temperature_K=333.0,
+    )
+    d = m.to_dict()
+    assert "conductivity_S_per_cm" in d
+    assert d["conductivity_S_per_cm"] == m.conductivity_method()
+    assert d["conductivity_S_per_cm"] > 0
 
 
 def test_catalyst_to_dict_returns_expected_schema() -> None:

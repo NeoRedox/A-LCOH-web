@@ -50,13 +50,17 @@ class Plant_operation:
         Algorithmic complexity: O(S) where S is compression stages
         """
         fast = self.stacks_per_train_obj.stacks_power_only(current_density)
+        # stacks_power_only tuple order: [4]=H2_reacting, [5]=O2_reacting.
+        # BOP_power_only signature: (..., O2_reacting_train, H2_reacting_train, ...).
+        # Reference code (Plant_operation.py:53-63) had these swapped, inflating
+        # compression power by MW(O2)/MW(H2)=8x. Fixed here; refcode kept as-is.
         bop_power = BOP_power_only(
             fast[1],
             fast[2],
             fast[3],
             fast[6],
-            fast[4],
             fast[5],
+            fast[4],
             self.operating_temperature_C,
             self.cathode_pressure,
             self.plant_pressure_target_bar,
@@ -95,13 +99,17 @@ class Plant_operation:
         stacks_energy_consumption = Train_stacks_results_tuple[0]
         stacks_and_power_supply_consumption = Train_stacks_results_tuple[2]
 
+        # stacks_operation_method tuple order: [6]=H2_reacting, [7]=O2_reacting.
+        # BOP_balances signature: (..., O2_reacting_train, H2_reacting_train, ...).
+        # Reference code (Plant_operation.py:58-64) had these swapped — see
+        # tests/engine/plant/test_bop_argument_mapping.py for the captured bug.
         bop_power_consumption_list = BOP_balances(
             Train_stacks_results_tuple[3],
             Train_stacks_results_tuple[4],
             Train_stacks_results_tuple[5],
             Train_stacks_results_tuple[9],
-            Train_stacks_results_tuple[6],
             Train_stacks_results_tuple[7],
+            Train_stacks_results_tuple[6],
             self.operating_temperature_C,
             self.cathode_pressure,
             self.plant_pressure_target_bar,

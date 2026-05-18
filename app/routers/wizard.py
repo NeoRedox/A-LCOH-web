@@ -946,8 +946,13 @@ async def commit_step_route(
 
         if s5 and s5.output_summary:
             scenario.final_lcoh_usd_per_kg = s5.output_summary.get("lcoh_usd_per_kg")
-            # TODO 2026-03-10: final_efficiency_kwh_per_kg — engine does not yet
-            # expose a single efficiency metric; derive once output schema is extended.
+
+        # final_efficiency derives from step3 BOL plant efficiency
+        # (avg_energy_per_kg_h2_kwh emitted by output_extractor._extract_step3).
+        if s3 and s3.output_summary:
+            eff = s3.output_summary.get("avg_energy_per_kg_h2_kwh")
+            if eff is not None:
+                scenario.final_efficiency_kwh_per_kg = float(eff)
 
         await db.commit()
         return RedirectResponse(
@@ -977,8 +982,13 @@ async def commit_step_route(
         if step5 and step5.output_summary:
             summary = step5.output_summary
             scenario.final_lcoh_usd_per_kg = summary.get("lcoh_usd_per_kg")
-            # TODO 2026-03-10: final_efficiency_kwh_per_kg — engine does not yet
-            # expose a single efficiency metric; derive once output schema is extended.
+
+        # final_efficiency derives from step3 BOL plant efficiency
+        # (avg_energy_per_kg_h2_kwh emitted by output_extractor._extract_step3).
+        if step3 and step3.output_summary:
+            eff = step3.output_summary.get("avg_energy_per_kg_h2_kwh")
+            if eff is not None:
+                scenario.final_efficiency_kwh_per_kg = float(eff)
 
     await db.commit()
 

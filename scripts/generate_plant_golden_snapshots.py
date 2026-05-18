@@ -215,6 +215,8 @@ def _serialize_log(log: list[dict]) -> list[dict]:
 
 
 def main() -> int:
+    """Cyclomatic complexity: 4. Algorithmic complexity: O(H) over 24 hours."""
+    allow_divergence = "--allow-divergence-from-refcode" in sys.argv
     FIXTURES_PLANT.mkdir(parents=True, exist_ok=True)
     FIXTURES_ECON.mkdir(parents=True, exist_ok=True)
 
@@ -227,10 +229,14 @@ def main() -> int:
     ref_log = _run_24h(ref_plant, OPERATION_DATA)
 
     mismatches = _compare_logs(mig_log, ref_log, rel_tol=1e-9)
-    if mismatches > 0:
+    if mismatches > 0 and not allow_divergence:
         print(f"ABORT: {mismatches} plant mismatches. Snapshots NOT written.")
+        print("Pass --allow-divergence-from-refcode if the divergence is intentional.")
         return 1
-    print(f"Plant parity OK ({len(mig_log)} hours, 0 mismatches).")
+    if mismatches > 0:
+        print(f"WARN: {mismatches} plant mismatches accepted (intentional divergence).")
+    else:
+        print(f"Plant parity OK ({len(mig_log)} hours, 0 mismatches).")
 
     from app.engine.economics.yearly_operation import yearly_balances
     from app.engine.economics.economics import economics

@@ -102,4 +102,5 @@ class Membrane:
             "operating_Temperature_K": self.operating_temperature_K,
             "water_content_lambda": self.water_content_lambda,
             "f_mass_fraction": self.F_mass_fraction,
+            "conductivity_S_per_cm": self.conductivity_method(),
         }

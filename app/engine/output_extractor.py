@@ -308,6 +308,9 @@ def _extract_step3(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes
     chart_pump_power = [float(v) for v in df["Pump power per train (kW)"]]
     chart_cooler_power = [float(v) for v in df["Main cooler power per train (kW)"]]
     chart_compression_power = [float(v) for v in df["Compression power per train (kW)"]]
+    chart_compression_cooling_power = [
+        float(v) for v in df["Compression cooling power (kW)"]
+    ]
     chart_h2_production = [float(v) for v in df["Plant H2 generation (kg H2)"]]
     # Compute cumulative H2 on full data BEFORE downsampling for accuracy
     chart_h2_cumulative = [float(v) for v in np.cumsum(chart_h2_production)]
@@ -411,6 +414,7 @@ def _extract_step3(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes
         "chart_pp_pump_power": _downsample(chart_pump_power, _PP_MAX_POINTS),
         "chart_pp_cooler_power": _downsample(chart_cooler_power, _PP_MAX_POINTS),
         "chart_pp_compression_power": _downsample(chart_compression_power, _PP_MAX_POINTS),
+        "chart_pp_compression_cooling_power": _downsample(chart_compression_cooling_power, _PP_MAX_POINTS),
         "chart_pp_h2_production": _downsample(chart_h2_production, _PP_MAX_POINTS),
         "chart_pp_h2_cumulative": _downsample(chart_h2_cumulative, _PP_MAX_POINTS),
         # Stacking chart: total plant power, power input curve, stack count
@@ -628,6 +632,12 @@ def _extract_step5(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes
         float(v) for v in lcoh_yearly_filtered["Levelyzed amount of H2 produced (kg)"]
     ]
 
+    # --- Shutdown counter: transitions where Current density crosses
+    # downward through zero (>0 → ≤0). Reported in the PDF degradation
+    # section as the lifetime shutdown count.
+    cd_array = op_df["Current density (A/cm2)"].to_numpy()
+    n_shutdowns = int(((cd_array[:-1] > 0) & (cd_array[1:] <= 0)).sum()) if len(cd_array) > 1 else 0
+
     # --- EOL scalar KPIs (from last log entry) ---
     last_entry = model_rows[-1] if model_rows else {}
     eol_hours = int(last_entry.get("Operation time (h)", 0))
@@ -658,6 +668,7 @@ def _extract_step5(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes
         "eol_membrane_thickness_um": round(eol_membrane_um, 1),
         "eol_remaining_loading": round(eol_loading, 4),
         "eol_final_hfr": round(eol_hfr, 6),
+        "n_shutdowns": n_shutdowns,
         # LCOH text-block KPIs for PDF report
         "first_year_h2_production_kg": first_year_h2_kg,
         "h2_production_yearly_drop_kg": h2_yearly_drop_kg,

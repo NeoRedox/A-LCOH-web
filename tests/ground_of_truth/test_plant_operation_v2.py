@@ -3,6 +3,17 @@
 Plant_operation.py v2 has an import bug on Linux (lowercase search algo name
 missing from v2); v1 and v2 are functionally identical for the plant layer.
 Run with: pytest tests/ground_of_truth/test_plant_operation_v2.py -m ground_of_truth
+
+NOTE (2026-05-18): The in-app engine intentionally diverges from refcode for
+scenarios where downstream H2 compression actually runs (plant_pressure_target
+> cathode_pressure). The refcode (`docs/reference_code/.../Plant_operation.py:
+58-64`) passes the H2/O2 stack output indices swapped into BOP_balances, which
+inflates compression power by MW(O2)/MW(H2) = 8x. The in-app code corrects this
+(see tests/engine/plant/test_bop_argument_mapping.py for the captured bug).
+As a result, parametrized cases with target > cathode (`pressure ∈ {60, 80}`,
+all power tests at default pressure=80) are expected to diverge and are
+xfail'd here. Parametrized cases where target == cathode (`pressure=30`) still
+match refcode and remain enforced.
 """
 from __future__ import annotations
 
@@ -77,10 +88,26 @@ def _compare_logs(ours: list[dict], ref: list[dict]) -> list[str]:
     return diffs
 
 
-@pytest.mark.parametrize("power_kw", [1000.0, 2000.0, 5000.0])
+_DIVERGENCE_REASON = (
+    "In-app engine fixes the H2/O2 index swap in plant_operation.py "
+    "(see tests/engine/plant/test_bop_argument_mapping.py). Refcode still "
+    "carries the bug, so any scenario with compression diverges."
+)
+
+
+@pytest.mark.parametrize(
+    "power_kw",
+    [
+        1000.0,
+        pytest.param(2000.0, marks=pytest.mark.xfail(reason=_DIVERGENCE_REASON, strict=True)),
+        pytest.param(5000.0, marks=pytest.mark.xfail(reason=_DIVERGENCE_REASON, strict=True)),
+    ],
+)
 def test_24h_bol_operation_log_matches_v1_various_powers(power_kw: float) -> None:
     """24h BOL operation log matches refcode v1 at various power inputs.
 
+    Default pressure=80, cathode=30 → compression runs → divergence at higher
+    powers where the BOP energy delta materially shifts the operating point.
     Cyclomatic complexity: 3. Algorithmic complexity: O(24 * K).
     """
     our = _build_our()
@@ -91,7 +118,14 @@ def test_24h_bol_operation_log_matches_v1_various_powers(power_kw: float) -> Non
     assert not diffs, f"power={power_kw}: {diffs[:5]}"
 
 
-@pytest.mark.parametrize("pressure", [30.0, 60.0, 80.0])
+@pytest.mark.parametrize(
+    "pressure",
+    [
+        30.0,   # target == cathode → no compression → parity preserved
+        pytest.param(60.0, marks=pytest.mark.xfail(reason=_DIVERGENCE_REASON, strict=True)),
+        pytest.param(80.0, marks=pytest.mark.xfail(reason=_DIVERGENCE_REASON, strict=True)),
+    ],
+)
 def test_24h_bol_operation_log_matches_v1_various_pressures(pressure: float) -> None:
     """24h BOL log matches refcode v1 at various plant pressures.
 
@@ -106,9 +140,12 @@ def test_24h_bol_operation_log_matches_v1_various_pressures(pressure: float) -> 
 
 
 @pytest.mark.parametrize("n_trains", [1, 2, 4, 6])
+@pytest.mark.xfail(reason=_DIVERGENCE_REASON, strict=True)
 def test_24h_bol_n_trains_matches_v1(n_trains: int) -> None:
     """24h BOL with various n_trains matches refcode v1.
 
+    All cases here use default pressure=80, cathode=30 → compression runs →
+    diverges from refcode by design (H2/O2 swap fix).
     Cyclomatic complexity: 3. Algorithmic complexity: O(24 * K).
     """
     our = _build_our(n_trains=n_trains)

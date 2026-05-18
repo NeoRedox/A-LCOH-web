@@ -139,6 +139,27 @@ def _render_template(template_vars: dict[str, Any]) -> str:
     return template.render(**template_vars)
 
 
+def _yearly_water_ton_from_bop_streams(
+    bop_streams: dict[str, list[dict]] | None,
+) -> float:
+    """Average S-101 (DI water inlet) flow over the day * 8760 / 1000.
+
+    Returns 0.0 when bop_streams is missing or the S-101 stream is absent.
+    Cyclomatic complexity: 4
+    Algorithmic complexity: O(H*S) where H is hours and S is streams per hour
+    """
+    if not bop_streams:
+        return 0.0
+    s101_flows: list[float] = []
+    for streams in bop_streams.values():
+        for s in streams:
+            if s.get("Stream") == "S-101":
+                s101_flows.append(float(s.get("Flow (kg/h)", s.get("Flow", 0.0))))
+    if not s101_flows:
+        return 0.0
+    return (sum(s101_flows) / len(s101_flows)) * 8760.0 / 1000.0
+
+
 async def _load_bop_streams(
     db: AsyncSession,
     scenario_id: uuid.UUID,
@@ -182,23 +203,21 @@ def _compute_pfd_inputs(
     n_cells = int(step3_input.get("n_cells_per_stack", 1))
     n_trains = max(1, int(step3_input.get("n_trains", 1) or 1))
 
-    # Water consumption: average S-101 (DI Water inlet) flow over 24h * 8760 / 1000.
-    yearly_water_ton = 0.0
+    # Water consumption: shared with the executive table at the top of the report.
+    yearly_water_ton = _yearly_water_ton_from_bop_streams(bop_streams)
+
+    # Locate the peak-flow hour for the streams_at_peak overlay on the PFD.
     streams_at_peak: list[dict] = []
     if bop_streams:
-        s101_flows: list[float] = []
         peak_hour: str | None = None
         peak_flow = -1.0
         for hour, streams in bop_streams.items():
             for s in streams:
                 if s.get("Stream") == "S-101":
                     flow = float(s.get("Flow (kg/h)", s.get("Flow", 0.0)))
-                    s101_flows.append(flow)
                     if flow > peak_flow:
                         peak_flow = flow
                         peak_hour = hour
-        if s101_flows:
-            yearly_water_ton = (sum(s101_flows) / len(s101_flows)) * 8760.0 / 1000.0
         if peak_hour is not None:
             streams_at_peak = bop_streams[peak_hour]
 
@@ -422,11 +441,19 @@ async def generate_pdf(
                 capex_val = f"{float(capex_raw):,.0f}"
 
         h2_val = "N/A"
+        efficiency_val = "N/A"
         step3_summary = steps_by_number.get(3)
         if step3_summary and step3_summary.output_summary:
             h2_raw = step3_summary.output_summary.get("BOL_yearly_hydrogen_production")
             if h2_raw is not None:
                 h2_val = f"{float(h2_raw):,.0f}"
+            # BOL plant efficiency (kWh per kg H2). Falls back to the denormalized
+            # scenario column for legacy data; engine output is authoritative.
+            eff_raw = step3_summary.output_summary.get("avg_energy_per_kg_h2_kwh")
+            if eff_raw is None:
+                eff_raw = scenario.final_efficiency_kwh_per_kg
+            if eff_raw is not None:
+                efficiency_val = f"{float(eff_raw):.2f}"
 
         # Extract input parameters for text blocks.
         # input_draft values may be stored as strings; coerce to float safely.
@@ -469,7 +496,7 @@ async def generate_pdf(
             "final_lcoh": lcoh_val,
             "final_capex": capex_val,
             "final_h2_production": h2_val,
-            "final_efficiency": str(scenario.final_efficiency_kwh_per_kg or "N/A"),
+            "final_efficiency": efficiency_val,
             "charts": chart_paths,
             "humanize": _humanize_key,
             "format_number": _format_number,
@@ -486,7 +513,11 @@ async def generate_pdf(
             template_vars[key] = step.output_summary if step else None
 
         # Load BOP streams for the template (separate call from PFD wiring above)
-        template_vars["bop_streams"] = await _load_bop_streams(db, scenario_id)
+        bop_streams_for_template = await _load_bop_streams(db, scenario_id)
+        template_vars["bop_streams"] = bop_streams_for_template
+        template_vars["yearly_water_ton"] = _yearly_water_ton_from_bop_streams(
+            bop_streams_for_template
+        )
 
         # Optimization report context (None for non-optimized scenarios)
         template_vars["optimization_report"] = opt_context

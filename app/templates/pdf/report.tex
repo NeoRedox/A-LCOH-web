@@ -425,7 +425,7 @@ The \VAR{step2_summary.get('membrane_name', 'membrane')} has an initial
 thickness of
 \textbf{\VAR{format_number(memb.get('initial_thickness_cm', 'N/A'))}~(cm)},
 which contributes a resistance of
-\textbf{\VAR{format_number((memb.get('initial_thickness_cm', 0) / memb.get('Conductivity', 1)) if memb.get('Conductivity') else 'N/A')}~($\Omega\cdot$cm\textsuperscript{2})}.
+\textbf{\VAR{format_number((memb.get('initial_thickness_cm', 0) / memb.get('conductivity_S_per_cm', 1)) if memb.get('conductivity_S_per_cm') else 'N/A')}~($\Omega\cdot$cm\textsuperscript{2})}.
 A thinner membrane improves energy efficiency but increases the
 H\textsubscript{2} crossover flux toward the cathode --- which is a
 direct production loss and therefore a direct hit on revenue. Crossover
@@ -558,13 +558,18 @@ Yearly electricity costs (no degradation)
     & \VAR{format_number(d_c * 365 / n_trains_pp)}
     & \VAR{format_number(d_c * 365)}
     & \$USD/year \\
-%# TODO 2026-04-26 - yearly water consumption is derivable from BOP streams
-%#   in the PFD pipeline. Once exposed in step3_summary, replace the
-%#   placeholders below with the live values.
 \rowcolor{lightgrey}
 Yearly water consumption (no degradation)
+%# yearly_water_ton is derived from the BOP streams artifact (S-101 average
+%# inlet flow over 24h * 8760 / 1000). Renders "---" if the artifact is
+%# missing (older scenarios) or the S-101 stream is absent.
+\BLOCK{if yearly_water_ton}
+    & \VAR{format_number(yearly_water_ton / n_trains_pp)}
+    & \VAR{format_number(yearly_water_ton)}
+\BLOCK{else}
     & ---
     & ---
+\BLOCK{endif}
     & ton/year \\
 \bottomrule
 \end{tabular}
@@ -591,6 +596,9 @@ BOP energy balance over a representative day: power consumption across
 pumps, the main cooler, and the compression stages.
 
 \BLOCK{if step3_summary and step3_summary.get('chart_pp_pump_power')}
+%# chart_pp_compression_cooling_power was added later; pre-fix scenarios
+%# don't have it stored, so we fall back to a zero-filled list.
+\BLOCK{set comp_cool = step3_summary.get('chart_pp_compression_cooling_power') or [0.0] * (step3_summary.chart_pp_pump_power|length)}
 \needspace{60mm}
 \begin{table}[H]
 \centering
@@ -614,11 +622,12 @@ pumps, the main cooler, and the compression stages.
 & \VAR{format_number(step3_summary.chart_pp_pump_power[i])}
 & \VAR{format_number(step3_summary.chart_pp_cooler_power[i])}
 & \VAR{format_number(step3_summary.chart_pp_compression_power[i])}
-& \VAR{format_number(0.0)}
+& \VAR{format_number(comp_cool[i])}
 & \VAR{format_number(
     step3_summary.chart_pp_pump_power[i]
     + step3_summary.chart_pp_cooler_power[i]
-    + step3_summary.chart_pp_compression_power[i])}
+    + step3_summary.chart_pp_compression_power[i]
+    + comp_cool[i])}
 \\
 \BLOCK{endfor}
 \bottomrule
@@ -757,13 +766,7 @@ one of the dominant levers on LCOH. The figure below tracks the
 degradation of the different stack components over its lifetime.
 
 \begin{codeblock}
-%# TODO 2026-04-26 - n_shutdowns is not yet exposed by the engine.
-%#   Inputs: count of transitions in step5 model log where Current
-%#           density (A/cm2) goes from >0 to <=0.
-%#   Output: integer count for "Number of shutdowns" KPI.
-%#   When implemented in _extract_step5, replace the em-dash below
-%#   with: \VAR{step5_summary.get('n_shutdowns', '---')}.
-- Number of shutdowns: --- \\
+- Number of shutdowns: \VAR{step5_summary.get('n_shutdowns', '---')} \\
 - The capacity factor of the plant is: \VAR{format_number(
     (step1_summary.get('avg_power_kw', 0) / step1_summary.get('max_power_kw', 1))
     if step1_summary and step1_summary.get('max_power_kw') else 'N/A')} \\
@@ -837,13 +840,13 @@ plant. The plot below shows the relative contributions to LCOH in
 \theadtext{Contribution} & \theadtext{LCOH (\$USD/kg)} \\
 \midrule
 \rowcolor{lightgrey}
-CAPEX LCOH                 & \VAR{format_number(contrib.get('Capex', 0)|float)} \\
+CAPEX LCOH                 & \VAR{format_number(contrib.get('CAPEX_LCOH_contribution', 0)|float)} \\
 \rowcolor{white}
-O\&M LCOH                  & \VAR{format_number(contrib.get('Operation_and_maintenance', 0)|float)} \\
+O\&M LCOH                  & \VAR{format_number(contrib.get('OandM_LCOH_contribution', 0)|float)} \\
 \rowcolor{lightgrey}
-Electricity LCOH           & \VAR{format_number(contrib.get('Electricity', 0)|float)} \\
+Electricity LCOH           & \VAR{format_number(contrib.get('electricity_LCOH_contribution', 0)|float)} \\
 \rowcolor{white}
-Stack Replacement LCOH     & \VAR{format_number(contrib.get('Stack_replacement', 0)|float)} \\
+Stack Replacement LCOH     & \VAR{format_number(contrib.get('stackreposition_LCOH_contribution', 0)|float)} \\
 \bottomrule
 \end{tabular}
 \caption{LCOH contributions by source.}

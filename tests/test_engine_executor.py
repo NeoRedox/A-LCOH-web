@@ -2,6 +2,8 @@
 These tests validate the adapter layer, NOT the scientific engine itself.
 """
 import pytest
+
+from app.core.errors import UserFacingError
 from app.engine.executor import StepExecutor, StepResult
 
 
@@ -20,9 +22,13 @@ def test_step_executor_validates_step_range_too_high():
 
 
 def test_step_executor_validates_missing_prior_inputs():
-    """Running step 3 requires committed inputs for steps 1 and 2."""
+    """Running step 3 requires committed inputs for steps 1 and 2.
+
+    The executor surfaces this as a `UserFacingError` (rendered inline in
+    the wizard UI per CLAUDE.md browser-facing rule), not a bare ValueError.
+    """
     executor = StepExecutor(engine_base_path="/tmp/fake")
-    with pytest.raises(ValueError, match="Missing committed inputs for steps"):
+    with pytest.raises(UserFacingError, match="(?i)complete and commit step"):
         executor.run_step(step_number=3, inputs_by_step={1: {"some": "data"}})
 
 

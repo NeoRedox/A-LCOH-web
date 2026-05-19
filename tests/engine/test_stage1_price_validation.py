@@ -10,8 +10,9 @@ no error visible to the user. This violated the "Nunca silenciar errores"
 principle from CLAUDE.md.
 
 Fix:
-  - stage1_power_profile.run() must raise ValueError when price cannot be
-    determined (no CSV column, no manual input).
+  - stage1_power_profile.run() must raise UserFacingError when price cannot
+    be determined (no CSV column, no manual input). The wizard renders
+    UserFacingError as inline UI per the CLAUDE.md browser-facing rule.
   - executor.StepExecutor._validate_required_fields must reject empty-string
     electricity_price_usd_kwh for Generated profile (HTML5 'required' is not
     enough — empty strings pass the required check but get stripped during cast).
@@ -26,11 +27,12 @@ import inspect
 import pytest
 
 import app.engine.stages.stage1_power_profile as stage1_module
+from app.core.errors import UserFacingError
 
 
 def test_bug_1b_stage1_raises_when_no_price_anywhere_generated() -> None:
     """Bug 1B: Generated profile with NO electricity_price_usd_kwh in inputs
-    must raise ValueError, not silently default to 0.
+    must raise UserFacingError, not silently default to 0.
 
     Cyclomatic complexity: 1
     Algorithmic complexity: O(1)
@@ -42,13 +44,13 @@ def test_bug_1b_stage1_raises_when_no_price_anywhere_generated() -> None:
         "generated_capacity_factor": 0.5,
         # electricity_price_usd_kwh missing (cast strips empty strings)
     }
-    with pytest.raises(ValueError, match="(?i)electricity_price"):
+    with pytest.raises(UserFacingError, match="(?i)electricity price"):
         stage1_module.run(inputs)
 
 
 def test_bug_1b_stage1_raises_when_csv_no_price_and_no_manual_input() -> None:
     """Bug 1B: Customized profile with CSV that lacks a price column AND no
-    manual electricity_price_usd_kwh must raise ValueError.
+    manual electricity_price_usd_kwh must raise UserFacingError.
 
     Cyclomatic complexity: 1
     Algorithmic complexity: O(1)
@@ -58,7 +60,7 @@ def test_bug_1b_stage1_raises_when_csv_no_price_and_no_manual_input() -> None:
         csv_no_price += f"{i + 0.5},{1000 if 6 <= i <= 18 else 0}\n"
 
     inputs = {"used_power_profile": "Customized"}
-    with pytest.raises(ValueError, match="(?i)price"):
+    with pytest.raises(UserFacingError, match="(?i)price"):
         stage1_module.run(inputs, csv_bytes=csv_no_price.encode())
 
 
@@ -135,7 +137,7 @@ def test_bug_1b_executor_rejects_empty_price_string_for_generated() -> None:
         },
     }
 
-    with pytest.raises(ValueError, match="(?i)electricity_price|required"):
+    with pytest.raises(UserFacingError, match="(?i)electricity[_ ]price|required"):
         executor._validate_required_fields(target_step=1, inputs_by_step=inputs_by_step)
 
 

@@ -67,12 +67,19 @@ async def save_artifact(
     Returns:
         The created Artifact model instance (flushed, not yet committed).
     """
-    # Deactivate previous current artifacts of this type for the same step
+    # Store relative path in DB (portable across volume mounts). Computed
+    # before the dedup query so we can key the deactivation by file_path —
+    # multiple files of the same artifact_type (e.g. two parquets in step 5)
+    # must coexist as current rows; only the previous version of the SAME
+    # file should be deactivated.
+    relative_path: str = f"{scenario_id}/step_{step_number}/{filename}"
+
+    # Deactivate previous current artifact of this exact file for this step.
     await db.execute(
         update(Artifact)
         .where(
             Artifact.step_id == step_id,
-            Artifact.artifact_type == artifact_type,
+            Artifact.file_path == relative_path,
             Artifact.is_current == True,  # noqa: E712
         )
         .values(is_current=False)
@@ -86,9 +93,6 @@ async def save_artifact(
 
     # Compute integrity hash
     sha256: str = hashlib.sha256(data).hexdigest()
-
-    # Store relative path in DB (portable across volume mounts)
-    relative_path: str = f"{scenario_id}/step_{step_number}/{filename}"
 
     artifact = Artifact(
         scenario_id=scenario_id,

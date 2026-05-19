@@ -9,6 +9,7 @@ rows just to have them fail silently 10 minutes later.
 """
 from __future__ import annotations
 
+import logging
 import uuid
 from dataclasses import dataclass
 from typing import Any, Optional
@@ -18,7 +19,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.config import get_settings
+from app.core.errors import UserFacingError, sanitize_exception
 from app.models.enums import OptimizationErrorCode
+
+_logger = logging.getLogger(__name__)
 from app.models.artifact import Artifact
 from app.models.scenario import Scenario
 from app.models.user import User
@@ -76,7 +80,13 @@ async def run_preflight(
         if hasattr(config, 'validate'):
             config.validate()
     except Exception as exc:
-        return _fail(OptimizationErrorCode.INVALID_STEP_CONFIG, {"reason": str(exc)})
+        # Only let UserFacingError messages reach the user verbatim; everything
+        # else gets a generic message + reference id so internals don't leak.
+        reason = (
+            exc.message if isinstance(exc, UserFacingError)
+            else sanitize_exception(exc, _logger, context={"op": "preflight_config"})[0]
+        )
+        return _fail(OptimizationErrorCode.INVALID_STEP_CONFIG, {"reason": reason})
 
     # 7. Cases cap
     per_scenario = _estimate_per_scenario(config)

@@ -35,31 +35,28 @@ _PARTIAL_FAILURE_THRESHOLD: float = 0.5
 def _prune_case_result_summary(
     result_summary: dict | None,
 ) -> dict[str, Any]:
-    """Slim result_summary to only the scalars used by the optimization report.
+    """Slim result_summary by dropping bulky time-series arrays.
 
-    Drops time-series arrays (chart_deg_hours, chart_v_drift_hours, etc.)
-    that bloat the JSONB column without being read by any surface.
+    Keeps all scalar KPIs (~30 fields) so the optimization mesh CSV export
+    can match the refcode `scenarios_compilation.csv` (42 cols) and so the
+    promoted-scenario report can reach lifetime/efficiency/water/EOL fields
+    without re-running the engine.
 
-    Cyclomatic complexity: 2
-    Algorithmic complexity: O(1) — fixed key set
+    Drops: any value that is a list (chart_deg_*, chart_lt_*, chart_drift_*,
+    chart_lcoh_*, table_*). The pruning is structural (drop-if-list) rather
+    than allowlist-by-name so new chart series added in the future are
+    dropped automatically without re-touching this function.
+
+    Cyclomatic complexity: 3
+    Algorithmic complexity: O(K) where K is the number of top-level keys
     """
     rs = result_summary or {}
-    contributions = rs.get("contributions")
-    if contributions is not None:
-        contributions = {
-            k: contributions.get(k)
-            for k in (
-                "electricity_LCOH_contribution",
-                "CAPEX_LCOH_contribution",
-                "stackreposition_LCOH_contribution",
-                "OandM_LCOH_contribution",
-            )
-        }
-    return {
-        "eol_hours": rs.get("eol_hours"),
-        "eol_final_hfr": rs.get("eol_final_hfr"),
-        "contributions": contributions,
-    }
+    pruned: dict[str, Any] = {}
+    for key, value in rs.items():
+        if isinstance(value, list):
+            continue
+        pruned[key] = value
+    return pruned
 
 
 @celery_app.task(name="finalize_optimization_run")

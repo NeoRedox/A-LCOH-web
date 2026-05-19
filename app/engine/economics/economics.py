@@ -106,6 +106,14 @@ def economics(
         / LCOH_df["Accumulated levelized hydrogen production (kg)"]
     )
 
+    # Per-year levelized cost over production (matches refcode column).
+    # Denominator can be zero in pathological inputs; emit NaN safely so
+    # downstream chart filters and parquet IO stay well-defined.
+    LCOH_df["Levelyzed cost over production ($USD/kg)"] = (
+        LCOH_df["Levelyzed total cost ($USD)"]
+        / LCOH_df["Levelyzed amount of H2 produced (kg)"]
+    )
+
     LCOH_final_value = round(
         LCOH_df.loc[len(LCOH_df) - 1, "Yearly accumulated levelized cost of hydrogen ($USD/kg)"], 2
     )
@@ -130,6 +138,39 @@ def economics(
     first_year_H2_production = round(float(LCOH_df["Amount of hydrogen produced (kg)"].loc[0]))
     first_year_Electricity_consumption = round(float(LCOH_df["Electricity consumption (kWh)"].loc[0]))
     second_year_Electricity_consumption = round(float(LCOH_df["Electricity consumption (kWh)"].loc[1]))
+
+    # Append the "Total" row to match refcode `LCOH_evaluation.csv`. Most
+    # columns get column-wise sums; the two cost-of-hydrogen ratios are
+    # recomputed from the sums so they represent project-level levelized
+    # cost, not the average of per-year ratios.
+    numeric_totals = LCOH_df.select_dtypes(include="number").sum()
+    total_row: dict[str, Any] = {
+        col: numeric_totals[col] for col in numeric_totals.index
+    }
+    total_row["Project time (years)"] = "Total"
+    levelized_total_cost_sum = float(
+        LCOH_df["Levelyzed total cost ($USD)"].sum()
+    )
+    levelized_h2_sum = float(
+        LCOH_df["Levelyzed amount of H2 produced (kg)"].sum()
+    )
+    accumulated_levelized_costs_sum = float(
+        LCOH_df["Accumulated levelized costs ($USD)"].sum()
+    )
+    accumulated_levelized_h2_sum = float(
+        LCOH_df["Accumulated levelized hydrogen production (kg)"].sum()
+    )
+    total_row["Levelyzed cost over production ($USD/kg)"] = (
+        round(levelized_total_cost_sum / levelized_h2_sum, 3)
+        if levelized_h2_sum > 0 else None
+    )
+    total_row["Yearly accumulated levelized cost of hydrogen ($USD/kg)"] = (
+        round(accumulated_levelized_costs_sum / accumulated_levelized_h2_sum, 3)
+        if accumulated_levelized_h2_sum > 0 else None
+    )
+    LCOH_df = pd.concat(
+        [LCOH_df, pd.DataFrame([total_row])], ignore_index=True
+    )
 
     return {
         "LCOH ($USD/kg)": LCOH_final_value,

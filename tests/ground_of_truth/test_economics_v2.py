@@ -101,8 +101,15 @@ def test_economics_does_not_mutate_input() -> None:
     assert set(df.columns) == original_cols
 
 
-def test_economics_lcoh_data_has_all_years() -> None:
-    """Cyclomatic complexity: 1. Algorithmic complexity: O(Y)."""
+def test_economics_lcoh_data_has_all_years_plus_total() -> None:
+    """LCOH_data has one row per year plus a trailing "Total" row, matching
+    refcode `LCOH_evaluation.csv` shape.
+
+    Cyclomatic complexity: 1. Algorithmic complexity: O(Y).
+    """
     df, _, _ = yearly_balances(_log(), _CAPEX, electrolyzer_lifetime_years=2)
     result = economics(df, 1000.0, 0.08, 2, 5_000.0, 5.0, 500_000.0)
-    assert len(result["LCOH_data"]) == 2
+    assert len(result["LCOH_data"]) == 3  # 2 year rows + Total
+    assert result["LCOH_data"].iloc[-1]["Project time (years)"] == "Total"
+    # The new per-year derived column is present
+    assert "Levelyzed cost over production ($USD/kg)" in result["LCOH_data"].columns

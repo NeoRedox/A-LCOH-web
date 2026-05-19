@@ -20,9 +20,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import uuid
 from datetime import datetime, timedelta, timezone
+from typing import Optional
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session as SASession
 
 from app.models.optimization_run import OptimizationCase, OptimizationRun
@@ -64,14 +66,71 @@ def watchdog_stuck_runs() -> None:
         db.close()
 
 
+def _max_case_activity_at(
+    db: SASession, run_id: uuid.UUID,
+) -> Optional[datetime]:
+    """Return the most recent moment any case of this run started or completed.
+
+    Used to decide whether a run in 'executing' state is still making progress.
+    Returns None when the run has no cases yet (extremely early in execution).
+
+    Cyclomatic complexity: 3
+    Algorithmic complexity: O(C) per run, served by indexes on run_id
+    """
+    row = db.execute(
+        select(
+            func.max(OptimizationCase.completed_at),
+            func.max(OptimizationCase.started_at),
+        ).where(OptimizationCase.run_id == run_id)
+    ).one()
+    completed_max, started_max = row
+    candidates = [t for t in (completed_max, started_max) if t is not None]
+    return max(candidates) if candidates else None
+
+
+def _executing_has_stalled(
+    state_entered_at: datetime,
+    last_case_activity_at: Optional[datetime],
+    now: datetime,
+    idle_timeout_s: int,
+) -> bool:
+    """Decide if a run in 'executing' has truly stalled (no measurable progress).
+
+    A run is "progressing" when any case started or completed within the idle
+    window. The reference point is max(state_entered_at, last_case_activity_at):
+    only when *that* point is older than idle_timeout_s does the run get
+    declared stalled. Replaces the prior hard wallclock timeout that killed
+    runs whose 308 cases were finishing on schedule but happened to span more
+    than 15 min total.
+
+    Why: see incident 2026-05-18 — run a1cd6d8d completed 308/308 cases in
+    16 min but was failed by the 900 s wallclock timeout 23 s before the last
+    case's finalize callback fired. The bug was structural, not parametric.
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(1)
+    """
+    last_activity = state_entered_at
+    if last_case_activity_at is not None and last_case_activity_at > last_activity:
+        last_activity = last_case_activity_at
+    return (now - last_activity).total_seconds() > idle_timeout_s
+
+
 def _timeout_fsm_state_runs(db: SASession, now: datetime) -> None:
     """Mark OptimizationRun rows that exceeded their per-state FSM timeout.
 
     Uses state_entered_at column added by the guardrails migration.
     Falls back gracefully for rows where state_entered_at is NULL.
 
-    # Cyclomatic complexity: 3
-    # Algorithmic complexity: O(R)
+    'executing' state uses a progress-aware idle timeout instead of a hard
+    wallclock cap (see `_executing_has_stalled`): a run is killed only when
+    no case has started or completed for opt_executing_idle_timeout_s seconds.
+    All other states retain hard wallclock timeouts — they have no
+    case-progression metric to observe.
+
+    Cyclomatic complexity: 6
+    Algorithmic complexity: O(R + C) where R is runs scanned, C is cases of
+        the runs that landed in the candidate window
     """
     from app.config import get_settings
     from app.models.enums import OptimizationErrorCode, OptimizationState
@@ -88,6 +147,7 @@ def _timeout_fsm_state_runs(db: SASession, now: datetime) -> None:
     }
 
     sm = StateMachine()
+    idle_timeout_s = settings.opt_executing_idle_timeout_s
 
     for state_str, timeout_s in STATE_TIMEOUTS.items():
         cutoff = now - timedelta(seconds=timeout_s)
@@ -100,6 +160,21 @@ def _timeout_fsm_state_runs(db: SASession, now: datetime) -> None:
         ).scalars().all()
 
         for run in stuck:
+            if state_str == "executing":
+                last_activity = _max_case_activity_at(db, run.id)
+                if not _executing_has_stalled(
+                    state_entered_at=run.state_entered_at,
+                    last_case_activity_at=last_activity,
+                    now=now,
+                    idle_timeout_s=idle_timeout_s,
+                ):
+                    logger.info(
+                        "Watchdog: run %s in 'executing' for > %ds but progressing "
+                        "(last case activity %s) — not killing",
+                        run.id, timeout_s, last_activity,
+                    )
+                    continue
+
             logger.warning(
                 "Watchdog: run %s stuck in state '%s' for > %ds — marking STATE_TIMEOUT",
                 run.id, state_str, timeout_s,

@@ -196,6 +196,11 @@ class Settings:
             os.environ.get("LCOH_OPT_TIMEOUT_EXECUTING", "900")
         )
     )
+    opt_executing_idle_timeout_s: int = field(
+        default_factory=lambda: int(
+            os.environ.get("LCOH_OPT_EXECUTING_IDLE_TIMEOUT", "300")
+        )
+    )
     opt_timeout_selecting_s: int = field(
         default_factory=lambda: int(
             os.environ.get("LCOH_OPT_TIMEOUT_SELECTING", "30")

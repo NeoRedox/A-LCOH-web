@@ -19,6 +19,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import select as sa_select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.errors import sanitize_exception
 from app.db import async_session_factory, get_db
 from app.dependencies.auth import get_current_user
 from app.models.user import User
@@ -201,12 +202,14 @@ async def _run_engine_background(
             await db.commit()
 
         except Exception as exc:
-            logger.exception("Engine background task failed for step %d", step_number)
+            user_message, _ref = sanitize_exception(
+                exc, logger, context={"step": step_number, "scenario_id": str(scenario_id)},
+            )
             try:
                 await db.rollback()
                 await update_step_status(
                     db, scenario_id, step_number, "error",
-                    error_message=str(exc)[:2000], ended_at=datetime.now(timezone.utc),
+                    error_message=user_message[:2000], ended_at=datetime.now(timezone.utc),
                 )
                 step_row3 = await get_step(db, scenario_id, step_number)
                 if step_row3 is not None:
@@ -565,9 +568,11 @@ async def save_draft(
     try:
         await save_input_draft(db, scenario_id, step_number, form_data)
         await db.commit()
-    except ValueError as exc:
-        logger.error("Failed to save draft: %s", exc)
-        return _htmx_error(str(exc))
+    except Exception as exc:
+        user_message, _ref = sanitize_exception(
+            exc, logger, context={"op": "save_draft", "step": step_number},
+        )
+        return _htmx_error(user_message)
 
     return HTMLResponse(
         '<div class="alert alert-success alert-dismissible fade show py-1 px-2" role="alert">'
@@ -777,17 +782,35 @@ async def step_progress(
             },
         )
 
-    # Step finished (ready_to_commit or error): return full results partial
-    return templates.TemplateResponse(
-        "components/step_results_full.html",
-        {
+    # Step finished (ready_to_commit or error): return full results partial.
+    # For step 4 (which can be auto-run from step 3 commit), also emit an
+    # out-of-band swap that re-renders #run-controls with the enabled Run
+    # button — otherwise the disabled "Processing…" button rendered at
+    # initial page load stays disabled forever, blocking re-runs with new
+    # CAPEX overrides until the user reloads the page.
+    results_html = templates.get_template(
+        "components/step_results_full.html"
+    ).render({
+        "request": request,
+        "scenario": scenario,
+        "step": step,
+        "step_number": step_number,
+        "scenario_id": scenario_id,
+    })
+    if step_number == 4:
+        oob_html = templates.get_template(
+            "components/_step4_run_controls.html"
+        ).render({
             "request": request,
             "scenario": scenario,
             "step": step,
             "step_number": step_number,
             "scenario_id": scenario_id,
-        },
-    )
+            "editing": False,
+            "is_oob": True,
+        })
+        return HTMLResponse(oob_html + results_html)
+    return HTMLResponse(results_html)
 
 
 @router.post("/scenarios/{scenario_id}/steps/{step_number}/commit")
@@ -1190,6 +1213,21 @@ async def download_csvs_zip(
             else:
                 zf.writestr(f"{arc_dir}/{original_name}", data)
             written += 1
+
+        # Single-row consolidated KPI table at the top level of the ZIP.
+        # Mirrors refcode `scenario_compilation_data.csv` from stage_6.
+        # Built from per-step output_summary rows already in DB — no engine re-run.
+        try:
+            from app.services.scenario_compilation_service import (
+                build_compilation_csv_bytes,
+            )
+            compilation_bytes = await build_compilation_csv_bytes(db, scenario)
+            zf.writestr("scenario_compilation.csv", compilation_bytes)
+            written += 1
+        except (KeyError, AttributeError, ValueError) as exc:
+            logger.warning(
+                "Skipping scenario_compilation.csv for %s: %s", scenario_id, exc,
+            )
 
         # Optimization mesh data (only if this scenario was promoted from an optimization run).
         # Must be placed inside the ZipFile context so zf is still open for writing.

@@ -48,21 +48,27 @@ def test_step4_template_disables_run_button_when_running() -> None:
     Cyclomatic complexity: 1
     Algorithmic complexity: O(N)
     """
+    # The run-controls markup was extracted to components/_step4_run_controls.html
+    # so it can be returned as an HTMX OOB swap from /progress. step4.html
+    # includes that partial, so we read both to verify the rendered surface.
     with open("/app/app/templates/wizard/step4.html") as f:
-        content = f.read()
-    # The condition that previously was `not in ('locked', 'disabled')` must
-    # now also exclude 'running' OR there must be a special branch for running.
+        step4 = f.read()
+    with open("/app/app/templates/components/_step4_run_controls.html") as f:
+        run_controls = f.read()
+    assert "components/_step4_run_controls.html" in step4, (
+        "step4.html must include the run-controls partial."
+    )
+    combined = step4 + run_controls
     has_running_branch = (
-        "step.status == 'running'" in content
-        or 'step.status == "running"' in content
+        "step.status == 'running'" in combined
+        or 'step.status == "running"' in combined
     )
     assert has_running_branch, (
-        "step4.html must have a branch for step.status == 'running' that shows "
+        "step4 surface must have a branch for step.status == 'running' that shows "
         "a disabled 'Processing…' button to prevent double-execution."
     )
-    # Must include "Processing" text (the disabled-running button label)
-    assert "Processing" in content, (
-        "step4.html must show 'Processing…' label when status is 'running'."
+    assert "Processing" in combined, (
+        "step4 surface must show 'Processing…' label when status is 'running'."
     )
 
 

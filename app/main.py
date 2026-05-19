@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import logging
-import traceback
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -10,6 +9,8 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
+
+from app.core.errors import sanitize_exception
 
 # Activate server-wide guards BEFORE configuring SQLAlchemy/Alembic.
 # Spec: docs/superpowers/specs/2026-05-02-pipeline-dev-hml-prod-design.md §4.3
@@ -145,17 +146,62 @@ async def insufficient_tier_handler(request: Request, exc: InsufficientTierError
     return RedirectResponse(url="/billing/upgrade", status_code=303)
 
 
+def _is_htmx(request: Request) -> bool:
+    """Return True if the request was issued by HTMX.
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(1)
+    """
+    return request.headers.get("hx-request", "").lower() == "true"
+
+
+def _wants_json(request: Request) -> bool:
+    """Return True if the client prefers JSON over HTML.
+
+    Used by /api/v1/* routes and fetch() consumers that send Accept: application/json.
+
+    Cyclomatic complexity: 2
+    Algorithmic complexity: O(1)
+    """
+    accept = request.headers.get("accept", "")
+    if request.url.path.startswith("/api/"):
+        return True
+    return "application/json" in accept and "text/html" not in accept
+
+
 @app.exception_handler(Exception)
 async def generic_exception_handler(request: Request, exc: Exception) -> HTMLResponse:
-    """Catch unhandled errors and show a friendly error page.
+    """Catch unhandled errors. NEVER leak tracebacks or internal structure.
 
-    # Cyclomatic complexity: 2
-    # Algorithmic complexity: O(1)
+    The full exception (with traceback and a short reference id) is logged via
+    ``sanitize_exception``. The response only contains the sanitized message
+    and the reference id, so a user can mention it to support.
+
+    Response shape depends on the caller:
+    - HTMX request → small alert fragment with status 200 so HTMX swaps it.
+    - JSON consumer (/api/* or Accept: application/json) → JSON with status 500.
+    - Browser HTML page → full error page with status 500.
+
+    Cyclomatic complexity: 3
+    Algorithmic complexity: O(1)
     """
     _logger = logging.getLogger(__name__)
-    _logger.error("Unhandled exception: %s", exc, exc_info=True)
+    user_message, _ref = sanitize_exception(
+        exc, _logger, context={"path": request.url.path, "method": request.method},
+    )
 
-    detail: str = traceback.format_exc() if settings.debug else "An unexpected error occurred."
+    if _is_htmx(request):
+        return HTMLResponse(
+            content=(
+                '<div class="alert alert-danger d-flex align-items-start gap-2" role="alert">'
+                '<i class="bi bi-x-circle-fill"></i>'
+                f'<div>{user_message}</div></div>'
+            ),
+            status_code=200,
+        )
+
+    if _wants_json(request):
+        return JSONResponse({"detail": user_message}, status_code=500)
 
     return HTMLResponse(
         content=f'''<!DOCTYPE html>
@@ -164,10 +210,9 @@ async def generic_exception_handler(request: Request, exc: Exception) -> HTMLRes
 </head><body class="bg-light">
 <div class="container mt-5">
 <div class="card border-danger">
-<div class="card-header bg-danger text-white">Error</div>
+<div class="card-header bg-danger text-white">Something went wrong</div>
 <div class="card-body">
-<p>{detail if not settings.debug else ""}</p>
-{"<pre>" + detail + "</pre>" if settings.debug else ""}
+<p>{user_message}</p>
 <a href="/" class="btn btn-primary mt-3">Back to Dashboard</a>
 </div></div></div></body></html>''',
         status_code=500,

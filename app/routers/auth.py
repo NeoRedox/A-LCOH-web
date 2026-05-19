@@ -16,6 +16,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.errors import sanitize_exception
 from app.db import get_db
 from app.models.password_reset_token import PasswordResetToken
 from app.models.user import User
@@ -94,10 +95,11 @@ async def signup(
         await db.commit()
         request.session[_SESSION_KEY] = str(user.id)
         return RedirectResponse(url="/", status_code=303)
-    except ValueError as exc:
+    except Exception as exc:
+        user_message, _ref = sanitize_exception(exc, _logger, context={"op": "signup"})
         return templates.TemplateResponse(
             "auth/signup.html",
-            {"request": request, "error": str(exc)},
+            {"request": request, "error": user_message},
             status_code=400,
         )
 

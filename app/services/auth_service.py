@@ -36,7 +36,9 @@ async def register_user(
     result = await db.execute(stmt)
     existing = result.scalar_one_or_none()
     if existing is not None:
-        raise ValueError(f"Email already registered: {email}")
+        # Imported here to avoid a circular import at module load time.
+        from app.core.errors import UserFacingError
+        raise UserFacingError("This email is already registered. Please log in instead.")
 
     password_hash = bcrypt.hashpw(
         password.encode("utf-8"), bcrypt.gensalt()

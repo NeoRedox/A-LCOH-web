@@ -2,15 +2,14 @@
 
 {% block title %}{{ "New Membrane" if is_new else "Edit " + membrane.name }} — Admin{% endblock %}
 
-{% block content %}
-<nav aria-label="breadcrumb">
-    <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a href="/">Dashboard</a></li>
-        <li class="breadcrumb-item"><a href="/admin">Admin</a></li>
-        <li class="breadcrumb-item active">{{ "New Membrane" if is_new else membrane.name }}</li>
-    </ol>
-</nav>
+{% block breadcrumb %}
+<li><span class="separator">/</span></li>
+<li><a href="/membranes">Membranes</a></li>
+<li><span class="separator">/</span></li>
+<li><span class="current">{{ "New" if is_new else membrane.name }}</span></li>
+{% endblock %}
 
+{% block content %}
 <div class="row justify-content-center">
     <div class="col-lg-10">
         <div class="card">
@@ -57,7 +56,7 @@
                                     <th>Temperature (K)</th>
                                     <th>Current Density (A/cm²)</th>
                                     <th>FRR (g/h/cm²)</th>
-                                    <th style="width:50px"></th>
+                                    <th></th>
                                 </tr>
                             </thead>
                             <tbody id="frr-tbody">

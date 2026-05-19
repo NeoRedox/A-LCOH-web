@@ -34,7 +34,10 @@ _COPYRIGHT_FONT_SIZE = 20
 # Pixel coordinates (x, y) on PEMPFD1.png. Hard-coded to match the
 # reference notebook so the overlays land on the correct visual elements.
 _TITLE_XY = (75, 70)
-_WATER_XY = (73, 565)
+# Water consumption label sits in the empty band between the title and the
+# "DI Water" inlet, since the historical y=565 position overlapped the
+# Water Tank-101 icon on the base PFD.
+_WATER_XY = (73, 374)
 _POWER_XY = (73, 955)
 _H2_XY = (1295, 525)
 _DOTS_XY = (835, 900)

@@ -260,7 +260,7 @@ def test_extract_step5_produces_lcoh_parquets():
     summary, artifacts = extract_step_output(step_number=5, raw_results=raw)
     assert summary["lcoh_usd_per_kg"] == 5.2
     assert summary["contributions"]["electricity_LCOH_contribution"] == 2.1
-    assert "operation_log.parquet" in artifacts
+    assert "modeling_data.parquet" in artifacts
     assert "lcoh_yearly.parquet" in artifacts
 
 

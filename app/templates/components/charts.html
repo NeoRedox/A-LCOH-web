@@ -665,53 +665,6 @@
 {% endmacro %}
 
 
-{# ---------- Chart 6: Hydrogen production rate over time ---------- #}
-{% macro h2_production_over_time_chart(output_summary, chart_id="h2ProdTimeChart") %}
-{% if output_summary and (output_summary.get('chart_lt_hours') or output_summary.get('chart_deg_hours')) %}
-<div class="card mt-3 chart-card">
-    <div class="card-header d-flex justify-content-between align-items-center">
-        <span>Hydrogen Production Rate Over Time</span>
-        <button class="btn btn-sm btn-link p-0 text-muted chart-maximize-btn" onclick="toggleChartExpand(this)" title="Expand"><i class="bi bi-fullscreen"></i></button>
-    </div>
-    <div class="card-body">
-        <canvas id="{{ chart_id }}" height="250"></canvas>
-    </div>
-</div>
-<script>
-    (function () {
-        var hours = {{ (output_summary.chart_lt_hours or output_summary.chart_deg_hours) | tojson }};
-        var h2Mol = {{ (output_summary.chart_lt_h2_production_mol or output_summary.chart_lt_h2_production or output_summary.chart_deg_h2_production_mol or output_summary.chart_deg_h2_production) | tojson }};
-        /* Notebook converts mol → kg/h: mol * 2 / 1000 */
-        var h2Kgh = h2Mol.map(function (m) { return m * 2 / 1000; });
-        var labels = hours.map(function (h) { return (h / 1000).toFixed(1); });
-        new Chart(document.getElementById('{{ chart_id }}'), {
-            type: 'line',
-            data: {
-                labels: labels,
-                datasets: [{
-                    label: 'H\u2082 production drop',
-                    data: h2Kgh,
-                    borderColor: CALICAT_THEME.colors.c1,
-                    fill: false,
-                    pointRadius: 0,
-                    borderWidth: 2
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                scales: {
-                    x: { title: { display: true, text: 'Operating hours (kh)' } },
-                    y: { title: { display: true, text: 'Production rate (kg/h)' }, beginAtZero: true }
-                }
-            }
-        });
-    })();
-</script>
-{% endif %}
-{% endmacro %}
-
-
 {# ---------- Chart 7: Current density drop over time ---------- #}
 {% macro current_density_over_time_chart(output_summary, chart_id="cdDropChart") %}
 {% if output_summary and (output_summary.get('chart_lt_hours') or output_summary.get('chart_deg_hours')) %}
@@ -976,11 +929,8 @@
         var capex = toPerKg(capexRaw);
         var repl = toPerKg(replRaw);
         var elec = toPerKg(elecRaw);
-        function sumArr(arr) { return arr.reduce(function (a, v) { return a + (Number(v) || 0); }, 0); }
-        var totalCosts = sumArr(capexRaw) + sumArr(replRaw) + sumArr(elecRaw);
-        var totalH2 = sumArr(h2Prod);
-        var totalLcoh = totalH2 > 0 ? (totalCosts / totalH2) : 0;
-        var titleText = 'Costs of the Electrolyzer Plant LCOH (' + totalLcoh.toFixed(2) + ' $USD/kg of H\u2082)';
+        var totalLcoh = {{ (output_summary.lcoh_usd_per_kg | default(0)) | tojson }};
+        var titleText = 'Costs of the Electrolyzer Plant LCOH (' + Number(totalLcoh).toFixed(2) + ' $USD/kg of H\u2082)';
         new Chart(document.getElementById('{{ chart_id }}'), {
             type: 'bar',
             data: {

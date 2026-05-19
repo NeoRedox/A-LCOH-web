@@ -14,10 +14,6 @@
         {% else %}
         {# Step 6 is auto-committed when Step 5 is committed — no run controls needed. #}
 
-        {% if step.output_summary %}
-        {% include "components/step_results_full.html" %}
-        {% endif %}
-
         <div class="card mt-3">
             <div class="card-header">
                 <i class="bi bi-list-task me-1 text-primary"></i> Report

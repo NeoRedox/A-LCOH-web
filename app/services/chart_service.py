@@ -55,6 +55,41 @@ def calicat_cmap_for_objective(objective: str) -> LinearSegmentedColormap:
 
 # ── Shared helpers ──────────────────────────────────────────────────────────
 
+def _year_xtick_stride(n: int) -> int:
+    """Pick a stride so at most ~12 year labels are drawn on the x-axis.
+
+    1..12 years → 1 (every year), 13..24 → 2 (every other), 25..36 → 3, etc.
+    Avoids label overlap on yearly bar charts without dropping the bars
+    themselves — only the tick text is decimated.
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(1)
+    """
+    return max(1, (n + 11) // 12)
+
+
+def _apply_year_xticks(
+    ax: plt.Axes, positions, years: list[int]
+) -> None:
+    """Draw labels only every ``_year_xtick_stride(N)`` years but keep a
+    visible tick mark under every bar.
+
+    The shared calicat.mplstyle hides ticks (``xtick.major.size: 0``); this
+    helper re-enables short major ticks at labeled positions and shorter
+    minor ticks at the unlabeled positions, so the x-axis spine reads as
+    complete even when only a subset of years carries text.
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(Y) where Y is len(years)
+    """
+    stride = _year_xtick_stride(len(years))
+    ax.set_xticks(list(positions), minor=True)
+    ax.set_xticks(list(positions)[::stride])
+    ax.set_xticklabels([str(years[i]) for i in range(0, len(years), stride)])
+    ax.tick_params(axis="x", which="major", length=6, width=1.0, color="#333333")
+    ax.tick_params(axis="x", which="minor", length=3, width=0.8, color="#666666")
+
+
 def _save(fig: plt.Figure, path: Path) -> Path:
     """Save figure and close. Uses savefig.bbox from mplstyle.
 
@@ -620,7 +655,7 @@ def generate_lcoh_yearly_stacked_chart(
 
     plt.xlabel("Project Year")
     plt.ylabel("Costs ratios over production ($USD/kg of H\u2082)")
-    plt.xticks(br1 + bar_w, [str(y) for y in years])
+    _apply_year_xticks(plt.gca(), br1 + bar_w, years)
     plt.title(
         f"Costs of the electrolyzer plant, LCOH of {lcoh_val:.2f} ($USD/kg)",
         y=1.008,
@@ -709,7 +744,7 @@ def generate_net_cash_flow_chart(
 
     plt.xlabel("Project Year")
     plt.ylabel("Net Actual Value (M$USD)")
-    plt.xticks(br1, [str(y) for y in years])
+    _apply_year_xticks(plt.gca(), br1, years)
     plt.grid(linewidth=0.1, axis="y")
     plt.title(
         f"Accumulated Net Actual Value of the project: {nav:.2f} (M$USD)",
@@ -776,7 +811,7 @@ def generate_h2_production_yearly_chart(
     )
     ax1.set_ylabel("Hydrogen production rate (Ton/year)")
     ax2.set_ylabel("Opex Costs per kg of hydrogen ($USD/kg)")
-    plt.xticks(br1, [str(y) for y in years])
+    _apply_year_xticks(ax1, br1, years)
     plt.title("Hydrogen Production Variation",
               y=1.008)
 
@@ -1096,6 +1131,6 @@ def optimization_top_n_chart(
     ax.invert_yaxis()
     ax.set_xlabel("LCOH ($USD/kg)", fontweight="bold")
     ax.set_title(f"Top {len(labels)} cases — LCOH contributions", fontweight="bold")
-    ax.legend(loc="lower right", fontsize=8, frameon=True)
+    _legend_below(ax)
     plt.tight_layout()
     return _save(fig, output_dir / "optimization_top_n.png")

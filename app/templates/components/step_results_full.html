@@ -277,7 +277,6 @@ function toggleChartExpand(btn) {
     {% elif step_number == 5 %}
     <div class="cc-chart-grid">
         {{ charts.lcoh_breakdown_chart(step.output_summary) }}
-        {{ charts.h2_production_over_time_chart(step.output_summary) }}
         {{ charts.membrane_catalyst_degradation_chart(step.output_summary) }}
         {{ charts.voltage_drift_energy_chart(step.output_summary) }}
         {{ charts.lcoh_yearly_stacked_chart(step.output_summary) }}

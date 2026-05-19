@@ -15,21 +15,35 @@ import numpy as np
 import pandas as pd
 from scipy.optimize import brentq
 
+from app.core.errors import UserFacingError
+
+
+# Density factor applied to the 24-hour PV profile *for chart rendering only*.
+# Engine simulation still consumes 24 hourly tuples from operation_data; this
+# factor only affects the smoothness of the front-end chart.
+_PV_CHART_DENSITY_FACTOR: int = 2
+
 
 def _generate_pv_profile(
     p_max_kw: float,
     capacity_factor: float,
-) -> pd.DataFrame:
+) -> tuple[pd.DataFrame, dict[str, list[float]]]:
     """Generate a synthetic PV daily power profile using a Gaussian curve confined to daylight hours.
 
     Uses a Gaussian centered at solar noon, confined between sunrise (t=0.25, ~6am)
     and sunset (t=0.8, ~7:20pm). Finds sigma such that the mean of the daily profile
-    equals the requested capacity factor. Generates at high resolution (2400 points/day)
-    and downsamples to 24 hourly values with energy-consistent rescaling.
+    equals the requested capacity factor. Generates at high resolution (2400 points/day),
+    downsamples to 24 hourly values for the engine, and produces a separate
+    higher-resolution series for the chart so it renders smoothly.
 
-    Cyclomatic complexity: 2
+    Cyclomatic complexity: 3
     Algorithmic complexity: O(N) where N is the high-resolution point count
     """
+    if p_max_kw <= 0:
+        raise UserFacingError(
+            "Plant capacity must be greater than zero. "
+            "Enter a positive Plant Design Capacity (kW) before running."
+        )
     hires_points = 2400
     t_sunrise = 0.25
     t_sunset = 0.8
@@ -43,22 +57,54 @@ def _generate_pv_profile(
         y[daylight] = np.exp(-0.5 * ((x - 0.5) / sigma) ** 2)
         return y
 
+    def discretize_and_rescale(sigma: float) -> np.ndarray:
+        """Run the full hires → 24-bin → peak-rescale pipeline. The sigma
+        search MUST operate on this output (not the hires Gaussian alone),
+        otherwise the second rescale inflates the realised capacity factor
+        for narrow profiles — see audit finding "PV CF inflation".
+        """
+        y = profile(sigma)
+        peak = y.max()
+        if peak <= 0:
+            return y[:24]
+        y = y / peak * p_max_kw
+        p24 = y.reshape(24, -1).mean(axis=1)
+        p24_peak = p24.max()
+        if p24_peak > 0:
+            p24 = p24 * (p_max_kw / p24_peak)
+        return p24
+
     def cf_error(sigma: float) -> float:
-        return float(profile(sigma).mean()) - capacity_factor
+        return float(discretize_and_rescale(sigma).mean()) / p_max_kw - capacity_factor
 
     sigma_opt = brentq(cf_error, 0.01, 1.0)
+    power = discretize_and_rescale(sigma_opt)
 
+    # Retain a hires version of the same sigma for the chart-only series.
     power_highres = profile(sigma_opt)
     power_highres = power_highres / power_highres.max() * p_max_kw
 
-    power = power_highres.reshape(24, -1).mean(axis=1)
-    power *= p_max_kw / power.max()
-
-    return pd.DataFrame({
+    operation_df = pd.DataFrame({
         "Time of the day (h)": np.arange(24),
         "Operation time (h)": np.arange(24),
         "Power input (kW)": power,
     })
+
+    # Chart-only series: downsample the 2400-point profile to 24 * factor bins
+    # so the front-end can render a smoother curve. Rescaled to preserve the
+    # plant peak power consistent with the 24-hour series.
+    chart_bins = 24 * _PV_CHART_DENSITY_FACTOR
+    chart_power = power_highres.reshape(chart_bins, -1).mean(axis=1)
+    chart_peak = float(chart_power.max())
+    if chart_peak > 0:
+        chart_power = chart_power * (p_max_kw / chart_peak)
+    chart_hours = np.linspace(0, 24, chart_bins, endpoint=False)
+    chart_hires: dict[str, list[float]] = {
+        "hours": [float(h) for h in chart_hours],
+        "power_kw": [float(v) for v in chart_power],
+    }
+
+    return operation_df, chart_hires
 
 
 def run(
@@ -86,12 +132,13 @@ def run(
     order_of_magnitud_prod_tonperyear.
     """
     representative_length_h: int | None = None
+    pv_chart_hires: dict[str, list[float]] | None = None
 
     if inputs["used_power_profile"] == "Generated":
         if "electricity_price_usd_kwh" not in inputs:
-            raise ValueError(
-                "Generated profile requires 'electricity_price_usd_kwh' in inputs. "
-                "Empty/missing values are rejected to avoid silent zero-cost results."
+            raise UserFacingError(
+                "Electricity Price is required for a generated power profile. "
+                "Please enter a value greater than zero before running."
             )
 
         operation_df = pd.DataFrame(
@@ -101,10 +148,11 @@ def run(
         capacity_factor = float(inputs["generated_capacity_factor"])
 
         if inputs["power_profile_type"] == "PV":
-            operation_df = _generate_pv_profile(
+            pv_df, pv_chart_hires = _generate_pv_profile(
                 inputs["plant_design_capacity_kw"],
                 capacity_factor,
-            ).copy()
+            )
+            operation_df = pv_df.copy()
         elif inputs["power_profile_type"] == "Constant":
             operation_df["Time of the day (h)"] = np.arange(24)
             operation_df["Operation time (h)"] = np.arange(24)
@@ -116,7 +164,7 @@ def run(
 
     elif inputs["used_power_profile"] == "Customized":
         if not csv_bytes:
-            raise ValueError("Customized profile requires a CSV file upload")
+            raise UserFacingError("Customized power profile requires a CSV file upload.")
 
         power_profile_df = pd.read_csv(io.BytesIO(csv_bytes))
         power_profile_df["Power input (kW)"] = power_profile_df["Power input (kW)"].clip(lower=0)
@@ -209,10 +257,10 @@ def run(
         _price_col = "Price of electricity ($USD/kWh)"
         if _price_col not in operation_df.columns:
             if "electricity_price_usd_kwh" not in inputs:
-                raise ValueError(
-                    f"Customized CSV does not contain a '{_price_col}' column AND "
-                    f"no 'electricity_price_usd_kwh' was provided as fallback. "
-                    f"Either include the price column in the CSV or set the manual price input."
+                raise UserFacingError(
+                    "The uploaded CSV does not include an electricity price column, "
+                    "and no Electricity Price value was provided as a fallback. "
+                    "Please include the price column in the CSV or enter a manual price."
                 )
             operation_df[_price_col] = float(inputs["electricity_price_usd_kwh"])
 
@@ -244,7 +292,7 @@ def run(
         plant_max_capacity_kw * capacity_factor * 24 * 365 / 55
     )
 
-    return {
+    result: dict[str, Any] = {
         "representative_length_h": representative_length_h,
         "profile_time_interval_h": time_interval_h,
         "max_power_kw": plant_max_capacity_kw,
@@ -252,3 +300,6 @@ def run(
         "capacity_factor": capacity_factor,
         "order_of_magnitud_prod_tonperyear": order_of_magnitud_prod_tonperyear,
     }
+    if pv_chart_hires is not None:
+        result["pv_chart_hires"] = pv_chart_hires
+    return result

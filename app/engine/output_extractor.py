@@ -139,7 +139,13 @@ def _extract_step1(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes
 
     Summary: scalar KPIs + chart series (downsampled to ≤200 points).
     Artifact: operation_data.parquet.
-    Cyclomatic complexity: 1
+
+    For the Generated PV profile, the engine also surfaces a higher-density
+    chart series (`pv_chart_hires`); when present it is used for the chart
+    arrays so the front-end renders a smoother curve. The operation_data
+    parquet remains the 24-tuple hourly series consumed by downstream stages.
+
+    Cyclomatic complexity: 2
     Algorithmic complexity: O(N) where N is the number of operation data rows
     """
     rows = raw["operation_data"]
@@ -149,9 +155,16 @@ def _extract_step1(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes
     hour_col = "Operation time (h)"
     price_col = "Price of electricity ($USD/kWh)"
 
-    power_values = [float(v) for v in df[power_col]]
-    hour_values = [float(v) for v in df[hour_col]]
-    price_values = [float(v) for v in df[price_col]]
+    pv_chart_hires = raw.get("pv_chart_hires")
+    if pv_chart_hires:
+        hour_values = [float(v) for v in pv_chart_hires["hours"]]
+        power_values = [float(v) for v in pv_chart_hires["power_kw"]]
+        flat_price = float(df[price_col].iloc[0]) if len(df) else 0.0
+        price_values = [flat_price] * len(hour_values)
+    else:
+        power_values = [float(v) for v in df[power_col]]
+        hour_values = [float(v) for v in df[hour_col]]
+        price_values = [float(v) for v in df[price_col]]
 
     # First 24 rows for the PDF power-profile data table (representative day)
     _TABLE_MAX_ROWS = 24
@@ -498,7 +511,8 @@ def _extract_step5(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes
 
     Summary: LCOH value, contribution breakdown, degradation time series
     (downsampled), LCOH yearly data, and EOL scalar KPIs.
-    Artifacts: operation_log.parquet, lcoh_yearly.parquet.
+    Artifacts: modeling_data.parquet (full EOL degradation log, matches
+    refcode stage_6_results_storage naming), lcoh_yearly.parquet.
     Cyclomatic complexity: 3
     Algorithmic complexity: O(N) where N is the number of modeling data rows
     """
@@ -707,9 +721,54 @@ def _extract_step5(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes
         "chart_lcoh_lev_h2_produced": lcoh_lev_h2_produced,
     }
 
+    # Upstream pipeline KPIs (stage 1, 2, 3, 4 inputs + outputs) attached
+    # by StepExecutor when target_step == 5. Lets optimization mesh export
+    # surface the full refcode scenario_compilation column set per case.
+    pipeline_kpis = raw.get("pipeline_kpis")
+    if isinstance(pipeline_kpis, dict):
+        for key, value in pipeline_kpis.items():
+            summary.setdefault(key, value)
+
+    # Voltage drift over stack lifetime (uV/h) — average of the smoothed
+    # drift series computed above for chart 9. The refcode reports a single
+    # scalar in scenarios_compilation.csv; we use the mean of the smoothed
+    # values when available, else None.
+    voltage_drift_uvh: float | None = None
+    if drift_smoothed:
+        voltage_drift_uvh = float(sum(drift_smoothed) / len(drift_smoothed))
+    summary["voltage_drift_uvh"] = voltage_drift_uvh
+
+    # EOL stack efficiency (kWh/kg H2) at peak operation hour (last point
+    # of the lifetime peak series, falling back to last log entry).
+    eol_efficiency_kwh_per_kg: float | None = None
+    if "Stack efficiency (kWh/kg H2)" in op_df.columns and len(op_df) > 0:
+        eol_efficiency_kwh_per_kg = float(
+            op_df["Stack efficiency (kWh/kg H2)"].iloc[-1]
+        )
+    summary["eol_efficiency_kwh_per_kg"] = eol_efficiency_kwh_per_kg
+
+    # First year water consumption (Ton/year) — sum of water column across
+    # the first 8760 hours scaled to yearly, or whatever's available.
+    first_year_water_ton: float | None = None
+    if "Plant water consumption (kg H2O)" in op_df.columns and len(op_df) > 0:
+        _HOURS_PER_YEAR = 8760
+        first_year_df = op_df[op_df["Operation time (h)"] < _HOURS_PER_YEAR]
+        if len(first_year_df) > 0:
+            first_year_water_kg = float(
+                first_year_df["Plant water consumption (kg H2O)"].sum()
+            )
+            first_year_water_ton = first_year_water_kg / 1000.0
+    summary["first_year_water_consumption_ton"] = first_year_water_ton
+
+    # "Project time (years)" mixes int years with the string "Total" (sum row
+    # appended in economics.py). Coerce to string at serialization time so
+    # pyarrow doesn't fail trying to infer int64. In-memory consumers above
+    # still filter the Total row with isinstance(x, (int, float)).
+    lcoh_df_out = lcoh_df.copy()
+    lcoh_df_out["Project time (years)"] = lcoh_df_out["Project time (years)"].astype(str)
     artifacts: dict[str, bytes] = {
-        "operation_log.parquet": _df_to_parquet_bytes(op_df),
-        "lcoh_yearly.parquet": _df_to_parquet_bytes(lcoh_df),
+        "modeling_data.parquet": _df_to_parquet_bytes(op_df),
+        "lcoh_yearly.parquet": _df_to_parquet_bytes(lcoh_df_out),
     }
     return summary, artifacts
 

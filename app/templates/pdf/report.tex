@@ -372,31 +372,27 @@ the high frequency resistance (HFR), estimated as the sum of membrane
 and contact resistance.
 
 \BLOCK{if step2_summary.get('catalyst')}
-\needspace{40mm}
+\needspace{60mm}
+% Transposed (property/value rows) so the table fits the page width — the
+% horizontal version had six wide header cells (one per unit-bearing field)
+% that overflew the text block.
 \begin{table}[H]
 \centering
 \footnotesize
 \setlength{\tabcolsep}{6pt}
 \renewcommand{\arraystretch}{1.35}
 \arrayrulecolor{midgrey}
-\begin{tabular}{lccccc}
+\begin{tabular}{lr}
 \toprule
 \rowcolor{night}
-\theadtext{Catalyst} &
-\theadtext{Exchange current at 298\,K (A/cm\textsuperscript{2})} &
-\theadtext{HFR growth ($\Omega\cdot$cm\textsuperscript{4}/Ah)} &
-\theadtext{Initial Loading (mg/cm\textsuperscript{2})} &
-\theadtext{Peak dissolution ($\mu$g/h/cm\textsuperscript{2})} &
-\theadtext{Contact R ($\Omega\cdot$cm\textsuperscript{2})} \\
+\theadtext{Property} & \theadtext{Value} \\
 \midrule
-\rowcolor{lightgrey}
-\VAR{step2_summary.get('catalyst_name', 'N/A')}
-& \VAR{format_number(step2_summary.catalyst.get('I0_anode_standard_t0', 'N/A'))}
-& \VAR{format_number(step2_summary.catalyst.get('HFR_growth_const', 'N/A'))}
-& \VAR{format_number(step2_summary.catalyst.get('loading_mg_per_cm2', 'N/A'))}
-& \VAR{format_number(step2_summary.catalyst.get('peak_loss_rate', 'N/A'))}
-& \VAR{format_number(step2_summary.catalyst.get('contact_resistance', 'N/A'))}
-\\
+\rowcolor{lightgrey} Catalyst & \VAR{step2_summary.get('catalyst_name', 'N/A')} \\
+Exchange current at 298\,K (A/cm\textsuperscript{2}) & \VAR{format_number(step2_summary.catalyst.get('I0_anode_standard_t0', 'N/A'))} \\
+HFR growth ($\Omega\cdot$cm\textsuperscript{4}/Ah) & \VAR{format_number(step2_summary.catalyst.get('HFR_growth_const', 'N/A'))} \\
+Initial loading (mg/cm\textsuperscript{2}) & \VAR{format_number(step2_summary.catalyst.get('loading_mg_per_cm2', 'N/A'))} \\
+Peak dissolution ($\mu$g/h/cm\textsuperscript{2}) & \VAR{format_number(step2_summary.catalyst.get('peak_loss_rate', 'N/A'))} \\
+Contact R ($\Omega\cdot$cm\textsuperscript{2}) & \VAR{format_number(step2_summary.catalyst.get('contact_resistance', 'N/A'))} \\
 \bottomrule
 \end{tabular}
 \caption{Catalyst properties.}
@@ -792,7 +788,7 @@ degradation of the different stack components over its lifetime.
 \BLOCK{endif}
 
 \newpage
-\section*{LCOH Year Actualisation}
+\section*{LCOH Year Actualization}
 
 \BLOCK{if step5_summary}
 \BLOCK{set contrib = step5_summary.get('contributions', {})}

@@ -21,7 +21,11 @@ from app.core.errors import UserFacingError
 # Density factor applied to the 24-hour PV profile *for chart rendering only*.
 # Engine simulation still consumes 24 hourly tuples from operation_data; this
 # factor only affects the smoothness of the front-end chart.
-_PV_CHART_DENSITY_FACTOR: int = 8
+#
+# Must be a divisor of hires_points/24 = 100 — si no, el reshape de
+# power_highres (2400 pts) en chart_bins=24*factor revienta (ej. factor=8 →
+# 192 bins, 2400/192=12.5 ⇒ ValueError). Válidos: 1, 2, 4, 5, 10, 20, 25, 50, 100.
+_PV_CHART_DENSITY_FACTOR: int = 10
 
 
 def _generate_pv_profile(

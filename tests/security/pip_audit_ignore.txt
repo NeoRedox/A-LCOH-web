@@ -14,3 +14,4 @@ GHSA-4xh5-x5gv-qwph  # pip 25.0.1 — fix en 25.3. pip viene en jpfserver-py-bas
 GHSA-6vgw-5pg2-w6jp  # pip 25.0.1 — fix en 26.0 (no released). Mismo origen y trato que la anterior.
 GHSA-58qw-9mgm-455v  # pip 25.0.1 — sin fix release todavía. Mismo origen.
 GHSA-6w46-j5rx-g56g  # pytest 8.3.5 — fix en 9.0.3. Pin en requirements-dev.txt; upgrade pendiente para próxima iteración (riesgo bajo: dev dep, no en runtime).
+PYSEC-2026-113  # pyarrow 18.1.0 — fix en 23.0.1. Bump 18→23 (5 majors) requiere regresión del parquet artifact pipeline (operation_data + chart_lt artefacts). Aceptar temporalmente; ticket técnico para upgrade controlado.

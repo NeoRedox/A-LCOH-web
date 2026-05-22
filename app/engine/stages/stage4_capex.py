@@ -297,12 +297,23 @@ def apply_overrides(
             "Electrolyzer_total_capex": round(installed_capex_override * plant_kw, 0),
         }
 
+    # Extra upfront project costs (land, civil works, permits beyond the
+    # built-in factor, etc.). Mirrors reference modules/stage_4_capex.py:173-174
+    # and lines 180-181 — adds the user input directly to Electrolyzer_total_capex
+    # so it propagates to stage 5 LCOH (capex_dict_result["Plant_installed_cost"]
+    # ["Electrolyzer_total_capex"] is the consumer at stage5_lcoh_scenario.py:148).
+    # Per-kW CAPEX of the electrolyzer itself is left untouched on purpose: the
+    # reference computes Installed_Electrolyzer_CAPEX_cost_kW *before* adding
+    # extras (line 155 vs 174), so the per-kW figure stays as the electrolyzer
+    # cost density and the extras show up as a separate breakdown row.
     extra_cost_override: float | None = overrides.get("extra_cost_usd")
     if extra_cost_override is not None and extra_cost_override > 0:
         installed = result.get("Plant_installed_cost", s4_result["Plant_installed_cost"])
         plant_kw = installed.get("Plant_capacity_kW", 1.0)
+        base_capex = float(installed.get("Electrolyzer_total_capex", 0.0))
         result["Plant_installed_cost"] = {
             **installed,
+            "Electrolyzer_total_capex": round(base_capex + extra_cost_override, 0),
             "Extra_cost_USD": extra_cost_override,
             "Extra_cost_per_kW": round(extra_cost_override / plant_kw, 1) if plant_kw else 0.0,
         }

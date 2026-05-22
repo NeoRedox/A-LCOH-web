@@ -34,6 +34,12 @@ services:
     # El acceso normal del navegador es vía nginx ingress dev: http://a_lcoh.dev.zt
     ports:
       - "6010:8000"
+    # SMTP + Stripe vienen de compose-env/lcoh.env (defaults Mailpit/mock) y
+    # secrets/lcoh.env (overrides cuando hay credenciales reales — chmod 600).
+    # Orden de precedencia: env_file (compose-env → secrets) < environment.
+    env_file:
+      - ./compose-env/lcoh.env
+      - ./secrets/lcoh.env
     environment:
       - ENVIRONMENT=dev
       - LCOH_DATABASE_URL=postgresql+asyncpg://lcoh:lcoh@db-dev:5432/lcoh_dev
@@ -47,9 +53,6 @@ services:
       - LCOH_GATEWAY_WEBHOOK_SECRET=whsec_dev_secret_here
       - LCOH_WEBHOOK_BASE_URL=http://lcoh-web:8000
       - LCOH_APP_BASE_URL=http://a_lcoh.dev.zt
-      - LCOH_SMTP_HOST=mailpit
-      - LCOH_SMTP_PORT=1025
-      - LCOH_EMAIL_FROM=noreply@calicat.io
       - LCOH_WORKER_CONCURRENCY=8
       - LCOH_AVG_CASE_SECONDS=13.0
       - LCOH_MAX_CASES_PER_SCENARIO=1000
@@ -79,6 +82,11 @@ services:
     # LCOH_WORKER_CONCURRENCY se lee dos veces: shell expansion abajo y
     # Settings.worker_concurrency en Python. Un único valor en environment.
     command: sh -c 'celery -A app.worker worker --loglevel=info --concurrency=${LCOH_WORKER_CONCURRENCY:-8}'
+    # El worker manda emails (ej. _handle_subscription_deleted) y puede pegarle
+    # a Stripe en flows asíncronos; necesita los mismos env_file que lcoh-web.
+    env_file:
+      - ./compose-env/lcoh.env
+      - ./secrets/lcoh.env
     environment:
       - ENVIRONMENT=dev
       - LCOH_DATABASE_URL=postgresql+asyncpg://lcoh:lcoh@db-dev:5432/lcoh_dev

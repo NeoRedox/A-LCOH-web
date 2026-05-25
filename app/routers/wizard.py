@@ -335,7 +335,7 @@ async def view_step(
     Query params:
         edit: if 1, unlocks a locked step for editing.
 
-    # Cyclomatic complexity: 8
+    # Cyclomatic complexity: 9
     # Algorithmic complexity: O(1)
     """
     if step_number < 1 or step_number > _MAX_STEP:
@@ -682,9 +682,9 @@ async def run_step(
     # Inject DB-loaded catalyst/membrane data into step 2 inputs so the
     # engine reads from DB instead of CSV files.
     step2_inputs = inputs_by_step.get(2, {})
+    from sqlalchemy import or_ as sa_or
     if step2_inputs.get("catalyst_name") and "_catalyst_db_data" not in step2_inputs:
         from app.models.catalyst import Catalyst as CatalystModel
-        from sqlalchemy import or_ as sa_or
         # Resolve only to a system item or the user's own private item.
         # If an admin later created a system item colliding with the user's
         # private name, prefer the private one (is_system ascending → False first).
@@ -710,7 +710,6 @@ async def run_step(
             }
     if step2_inputs.get("membrane_name") and "_membrane_db_data" not in step2_inputs:
         from app.models.membrane import Membrane as MembraneModel
-        from sqlalchemy import or_ as sa_or  # noqa: F811 — re-import for clarity if catalyst block skipped
         # Resolve only to a system item or the user's own private item.
         # If an admin later created a system item colliding with the user's
         # private name, prefer the private one (is_system ascending → False first).

@@ -52,6 +52,11 @@ async def test_visible_clause_includes_own_excludes_others(db_session) -> None:
     await _mk(db_session, f"theirs-{tag}", b.id, False)
     await db_session.flush()
 
+    # allowed_slugs=[] exercises the `min_tier_slug IS NULL` arm of visible_clause
+    # (i.e. no tier-rank gating applies).  The ownership dimension — system items
+    # and the calling user's own private items are visible; other users' private
+    # items are not — is what this test verifies.  Tier-rank gating is covered by
+    # unit tests in tests/unit/test_catalog_service.py.
     rows = (await db_session.execute(
         select(Catalyst.name).where(
             cs.visible_clause(Catalyst, owner_id=a.id, allowed_slugs=[]),

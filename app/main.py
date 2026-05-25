@@ -65,7 +65,7 @@ async def inject_sidebar_context(request: Request, call_next):
     matching tier so the UI renders as if the admin were that tier. Also loads
     all active tiers for the admin "Use as:" combobox.
 
-    # Cyclomatic complexity: 6
+    # Cyclomatic complexity: 7
     # Algorithmic complexity: O(T) where T is number of active tiers
     """
     import uuid as _uuid
@@ -74,6 +74,8 @@ async def inject_sidebar_context(request: Request, call_next):
     request.state.active_tier = None
     request.state.is_simulating = False
     request.state.all_tiers = []
+    request.state.user_id = None
+    request.state.rls_is_admin = False
 
     user_id_str: str | None = request.session.get("user_id")
     if not user_id_str:
@@ -81,6 +83,9 @@ async def inject_sidebar_context(request: Request, call_next):
 
     try:
         user_id = _uuid.UUID(user_id_str)
+        # Set AFTER successful UUID parse: guarantees value is a valid uuid string
+        # so the RLS predicate's ::uuid cast never receives a malformed input.
+        request.state.user_id = user_id_str
         async with async_session_factory() as db:
             user_row = await db.get(User, user_id)
             if user_row and user_row.is_admin:
@@ -96,7 +101,11 @@ async def inject_sidebar_context(request: Request, call_next):
                     if simulated:
                         request.state.active_tier = simulated
                         request.state.is_simulating = True
+                        # rls_is_admin stays False: simulating admin sees user view
                         return await call_next(request)
+
+                # Non-simulating admin: grant full admin RLS privileges
+                request.state.rls_is_admin = True
 
             request.state.active_tier = await get_user_active_tier(db, user_id)
     except Exception:

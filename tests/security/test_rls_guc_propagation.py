@@ -29,7 +29,7 @@ pytestmark = pytest.mark.security
 # Helpers
 # ---------------------------------------------------------------------------
 
-def _fake_request(user_id, is_admin):
+def _fake_request(user_id: str | None, is_admin: bool) -> SimpleNamespace:
     return SimpleNamespace(state=SimpleNamespace(user_id=user_id, rls_is_admin=is_admin))
 
 

@@ -43,7 +43,9 @@ Non-goals:
 The web role establishes a transaction-scoped context on each request via `set_config(name, value, is_local => true)` (equivalent to `SET LOCAL`; auto-resets at COMMIT/ROLLBACK, safe with connection pooling):
 
 - `app.user_id` — current user's UUID, or `''` when anonymous.
-- `app.is_admin` — `'true'` **iff `user.is_admin AND NOT request.state.is_simulating`** (an admin simulating a tier is treated as a regular user, consistent with the app-layer admin branch).
+- `app.is_admin` — `'true'` **iff `user.is_admin`** (the user's REAL admin status, independent of tier simulation).
+
+  **Correction (final review):** the original spec said `user.is_admin AND NOT is_simulating`. This was wrong: (a) admin WRITE routes (`/admin/catalysts/save`, `/admin/membranes/save`, `/delete`, `delete_tier`) must keep working while an admin is previewing a lower tier, and (b) the tier-preview scoping for READS is enforced by the app-layer `visible_select`, not by RLS — so making RLS permissive for a real admin does not break the preview and does not leak (admins are authorized to see/manage all).
 
 **Integration point:** `app/db.py:get_db` becomes RLS-aware. It reads the already-resolved identity from `request.state` (the billing middleware in `app/main.py` runs before route dependencies and resolves the user / simulation state) and issues the two `set_config(...)` statements on the session before yielding it. If no identity is present, `app.user_id` is `''` → the policy returns only `is_system` rows. **Failure mode is fail-closed** (missing context hides private rows; it never opens a leak).
 
@@ -106,4 +108,4 @@ Note: system items (`is_system=true`, `owner_id IS NULL`) are visible to everyon
 - **Placeholders:** none. Open plan-level details are explicitly marked as "plan decides" (policy split granularity; exact GRANT breadth; whether GRANTs live in script vs migration) — these are implementation choices, not unresolved requirements.
 - **Internal consistency:** RLS enforces privacy only; tier-gating stays app-layer (§Goal, §3). Owner bypass (ENABLE not FORCE) is the single mechanism that both protects the existing test suite (§5) and frees migrations/worker (§1, §4) — consistent throughout.
 - **Scope:** single cohesive change (one migration + role provisioning + connection wiring + `get_db` GUC + cleanup + RLS tests). Fits one implementation plan.
-- **Ambiguity:** "trusted bypass" is concretely the owner role `lcoh`, not a GUC flag (two-role decision). "admin sees all" is concretely `is_admin AND NOT is_simulating`. Both made explicit.
+- **Ambiguity:** "trusted bypass" is concretely the owner role `lcoh`, not a GUC flag (two-role decision). "admin sees all" is concretely `is_admin` (real admin authority, independent of simulation — see §2 Correction). Both made explicit.

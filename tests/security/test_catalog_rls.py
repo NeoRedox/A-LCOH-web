@@ -234,3 +234,27 @@ async def test_user_cannot_escalate_own_row(seeded) -> None:
         await _run_as(_APP_URL, user_id=str(a_id), is_admin="false",
                       stmt=text("UPDATE catalysts SET owner_id=:b WHERE name=:n"),
                       params={"b": str(b_id), "n": f"mine-{tag}"})
+
+
+@pytest.mark.skipif(not _APP_URL, reason="LCOH_APP_DATABASE_URL not set")
+async def test_admin_context_can_write_system_row(seeded) -> None:
+    """Admin context (is_admin='true') may INSERT and UPDATE system rows.
+
+    Regression test: a simulating admin must retain RLS write authority
+    (rls_is_admin=True) so admin routes keep working during tier-preview.
+    The admin arm of the WITH CHECK policy allows is_system=true INSERTs
+    and unrestricted UPDATEs.
+
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    """
+    a_id, _b, tag = seeded
+    # admin context (is_admin='true') may INSERT a system row (WITH CHECK admin arm)
+    rc = await _run_as(_APP_URL, user_id=str(a_id), is_admin="true", stmt=_INSERT_SQL,
+                       params={"name": f"adminsys-{tag}", "is_system": True, "owner_id": None})
+    assert rc == 1
+    # and may UPDATE an existing system row (seeded as sys-{tag})
+    upd = await _run_as(_APP_URL, user_id=str(a_id), is_admin="true",
+                        stmt=text("UPDATE catalysts SET initial_loading=2.2 WHERE name=:n"),
+                        params={"n": f"sys-{tag}"})
+    assert upd == 1

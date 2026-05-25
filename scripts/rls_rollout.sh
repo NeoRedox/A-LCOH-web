@@ -43,10 +43,14 @@ echo "    --- RLS enabled flag per table ---"
 psql "$OWNER_PSQL" -v ON_ERROR_STOP=1 -c \
   "SELECT relname, relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname IN ('catalysts','membranes');"
 
-echo "    --- lcoh_app role attributes ---"
-psql "$OWNER_PSQL" -v ON_ERROR_STOP=1 -c \
-  "SELECT rolname, rolsuper, rolbypassrls FROM pg_roles WHERE rolname='lcoh_app';"
-echo "    (expect relrowsecurity=t for both tables; lcoh_app: rolsuper=f, rolbypassrls=f)"
+echo "    --- lcoh_app role attributes (security gate: abort if superuser or bypassrls) ---"
+BAD=$(psql "$OWNER_PSQL" -tAc \
+  "SELECT 1 FROM pg_roles WHERE rolname='lcoh_app' AND (rolsuper OR rolbypassrls);")
+if [[ -n "$BAD" ]]; then
+  echo "FATAL: lcoh_app is superuser or has BYPASSRLS — the RLS backstop would be void. Aborting." >&2
+  exit 1
+fi
+echo "    OK: lcoh_app is non-superuser, non-bypassrls."
 
 echo "    --- fail-closed sanity: private rows visible to lcoh_app with no GUC ---"
 psql "$APP_PSQL" -v ON_ERROR_STOP=1 -c \

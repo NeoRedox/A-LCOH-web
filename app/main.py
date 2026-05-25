@@ -65,6 +65,11 @@ async def inject_sidebar_context(request: Request, call_next):
     matching tier so the UI renders as if the admin were that tier. Also loads
     all active tiers for the admin "Use as:" combobox.
 
+    rls_is_admin reflects the user's REAL admin authority (independent of
+    is_simulating). Tier-preview scoping for reads is handled by the app-layer
+    visible_select; RLS must remain permissive for real admins so that admin
+    WRITE routes keep working during a tier-preview session.
+
     # Cyclomatic complexity: 7
     # Algorithmic complexity: O(T) where T is number of active tiers
     """
@@ -89,6 +94,14 @@ async def inject_sidebar_context(request: Request, call_next):
         async with async_session_factory() as db:
             user_row = await db.get(User, user_id)
             if user_row and user_row.is_admin:
+                # Real admin authority: independent of tier simulation.
+                # Simulation is a read-preview scoped by the app-layer visible_select;
+                # RLS being permissive for a real admin does NOT break the preview
+                # (the app-layer query is the limiting factor for reads) and correctly
+                # lets admin WRITE routes (/admin/catalysts/save, /delete, etc.) work
+                # even while the admin is previewing a tier.
+                request.state.rls_is_admin = True
+
                 tiers_result = await db.execute(
                     _select(Tier).where(Tier.is_active == True).order_by(Tier.rank)  # noqa: E712
                 )
@@ -101,15 +114,12 @@ async def inject_sidebar_context(request: Request, call_next):
                     if simulated:
                         request.state.active_tier = simulated
                         request.state.is_simulating = True
-                        # rls_is_admin stays False: simulating admin sees user view
+                        # rls_is_admin is already True: simulating admin retains write authority
                         return await call_next(request)
-
-                # Non-simulating admin: grant full admin RLS privileges
-                request.state.rls_is_admin = True
 
             request.state.active_tier = await get_user_active_tier(db, user_id)
     except Exception:
-        pass
+        logging.getLogger(__name__).warning("RLS identity/tier resolution failed", exc_info=True)
 
     return await call_next(request)
 

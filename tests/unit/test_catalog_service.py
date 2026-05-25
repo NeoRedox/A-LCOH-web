@@ -70,3 +70,11 @@ def test_assert_can_mutate_blocks_system_item_for_non_admin() -> None:
     user = type("U", (), {"id": uuid.uuid4(), "is_admin": False})()
     with pytest.raises(cs.CatalogForbiddenError):
         cs.assert_can_mutate(record, user)
+
+
+def test_assert_can_mutate_allows_admin_on_system_item() -> None:
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    record = type("R", (), {"is_system": True, "owner_id": None})()
+    user = type("U", (), {"id": uuid.uuid4(), "is_admin": True})()
+    cs.assert_can_mutate(record, user)  # no raise

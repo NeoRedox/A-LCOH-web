@@ -119,3 +119,31 @@ async def test_assert_name_available_allows_unique_private(db_session) -> None:
     await cs.assert_name_available(
         db_session, Catalyst, name="FreshName", owner_id=a.id, exclude_id=None,
     )  # no raise
+
+
+async def test_assert_name_available_allows_self_rename(db_session) -> None:
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(log N) where N = total catalog rows
+    from app.services import catalog_service as cs
+    a = await _make_user(db_session)
+    cat = _catalyst("MyPrivate", owner_id=a.id, is_system=False)
+    db_session.add(cat)
+    await db_session.flush()
+    # exclude_id removes the row itself from the collision check → must NOT raise
+    await cs.assert_name_available(
+        db_session, Catalyst, name="MyPrivate", owner_id=a.id, exclude_id=cat.id,
+    )
+
+
+async def test_assert_name_available_blocks_own_duplicate(db_session) -> None:
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(log N) where N = total catalog rows
+    from app.services import catalog_service as cs
+    a = await _make_user(db_session)
+    db_session.add(_catalyst("Taken", owner_id=a.id, is_system=False))
+    await db_session.flush()
+    with pytest.raises(cs.CatalogValidationError) as exc_info:
+        await cs.assert_name_available(
+            db_session, Catalyst, name="Taken", owner_id=a.id, exclude_id=None,
+        )
+    assert exc_info.value.code == "name_taken"

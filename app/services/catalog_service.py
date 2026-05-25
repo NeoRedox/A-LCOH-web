@@ -13,9 +13,6 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
-from app.models.catalyst import Catalyst
-from app.models.membrane import Membrane
-
 CATALYST_FLOAT_FIELDS: tuple[str, ...] = (
     "exchange_current_298k", "hfr_growth_constant", "initial_loading",
     "peak_dissolution", "contact_resistance", "exchange_current_inf_60c",
@@ -164,7 +161,7 @@ async def assert_name_available(
     collide with a system item's name or the user's own existing private item.
 
     # Cyclomatic complexity: 3
-    # Algorithmic complexity: O(N) where N = matching rows
+    # Algorithmic complexity: O(log N) where N = total catalog rows (partial-index lookup, short-circuits via LIMIT 1)
     """
     stmt = select(model.id).where(
         model.name == name,

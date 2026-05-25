@@ -63,14 +63,15 @@ def _client(db_session, user):
 
 async def test_paid_user_create_sets_owner_and_private(db_session) -> None:
     user = await _user(db_session)
+    unique_name = f"PrivCat-{uuid.uuid4().hex[:8]}"
     transport = _client(db_session, user)
     try:
         async with AsyncClient(transport=transport, base_url="http://t",
                                follow_redirects=False) as c:
-            r = await c.post("/catalysts/save", data=_CAT_FORM)
+            r = await c.post("/catalysts/save", data={**_CAT_FORM, "name": unique_name})
         assert r.status_code == 303
         row = (await db_session.execute(
-            select(Catalyst).where(Catalyst.name == "PrivCat")
+            select(Catalyst).where(Catalyst.name == unique_name)
         )).scalar_one()
         assert row.owner_id == user.id
         assert row.is_system is False

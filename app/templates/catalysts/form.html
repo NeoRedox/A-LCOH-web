@@ -1,0 +1,110 @@
+{% extends "layouts/base.html" %}
+
+{% block title %}{{ "New Catalyst" if is_new else "Edit " + catalyst.name }}{% endblock %}
+
+{% block breadcrumb %}
+<li><span class="separator">/</span></li>
+<li><a href="/catalysts">Catalysts</a></li>
+<li><span class="separator">/</span></li>
+<li><span class="current">{{ "New" if is_new else catalyst.name }}</span></li>
+{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">{{ "New Catalyst" if is_new else "Edit: " + catalyst.name }}</h5>
+            </div>
+            <div class="card-body">
+                <form method="post" action="/catalysts/save" class="needs-validation" novalidate>
+                    {% if not is_new %}
+                    <input type="hidden" name="catalyst_id" value="{{ catalyst.id }}">
+                    {% endif %}
+
+                    <div class="mb-3">
+                        <label for="name" class="form-label fw-bold">Catalyst Name</label>
+                        <input type="text" class="form-control" id="name" name="name"
+                               value="{{ catalyst.name if catalyst else '' }}" required>
+                        <div class="invalid-feedback">Provide a name.</div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="exchange_current_298k" class="form-label">Exchange current @ 298K (A/cm²)</label>
+                            <input type="number" class="form-control" id="exchange_current_298k"
+                                   name="exchange_current_298k" step="any" required
+                                   value="{{ catalyst.exchange_current_298k if catalyst else '' }}">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="hfr_growth_constant" class="form-label">HFR growth constant (ohm·cm⁴/Ah)</label>
+                            <input type="number" class="form-control" id="hfr_growth_constant"
+                                   name="hfr_growth_constant" step="any" required
+                                   value="{{ catalyst.hfr_growth_constant if catalyst else '' }}">
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="initial_loading" class="form-label">Initial Loading (mg/cm²)</label>
+                            <input type="number" class="form-control" id="initial_loading"
+                                   name="initial_loading" step="any" min="0" required
+                                   value="{{ catalyst.initial_loading if catalyst else '' }}">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="contact_resistance" class="form-label">Contact resistance (ohm·cm²)</label>
+                            <input type="number" class="form-control" id="contact_resistance"
+                                   name="contact_resistance" step="any" min="0" required
+                                   value="{{ catalyst.contact_resistance if catalyst else '' }}">
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="peak_dissolution" class="form-label">Peak dissolution (µg/h/cm²)</label>
+                            <input type="number" class="form-control" id="peak_dissolution"
+                                   name="peak_dissolution" step="any" min="0" required
+                                   value="{{ catalyst.peak_dissolution if catalyst else '' }}">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="exchange_current_inf_60c" class="form-label">I₀ @ inf loading 60°C (A/cm²)</label>
+                            <input type="number" class="form-control" id="exchange_current_inf_60c"
+                                   name="exchange_current_inf_60c" step="any" required
+                                   value="{{ catalyst.exchange_current_inf_60c if catalyst else '' }}">
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="potential_step_dissolution" class="form-label">Potential step dissolution (µg/cm²)</label>
+                            <input type="number" class="form-control" id="potential_step_dissolution"
+                                   name="potential_step_dissolution" step="any" min="0" required
+                                   value="{{ catalyst.potential_step_dissolution if catalyst else '' }}">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="shutdown_degradation_factor" class="form-label">Shutdown degradation factor (ohm·cm²/shutdown)</label>
+                            <input type="number" class="form-control" id="shutdown_degradation_factor"
+                                   name="shutdown_degradation_factor" step="any" required
+                                   value="{{ catalyst.shutdown_degradation_factor if catalyst else '' }}">
+                        </div>
+                    </div>
+
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary">Save</button>
+                        <a href="/catalysts" class="btn btn-outline-secondary">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.querySelector('form.needs-validation').addEventListener('submit', function(e) {
+        if (!this.checkValidity()) { e.preventDefault(); e.stopPropagation(); }
+        this.classList.add('was-validated');
+    });
+</script>
+{% endblock %}

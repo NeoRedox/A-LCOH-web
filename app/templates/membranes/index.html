@@ -11,12 +11,20 @@
 {% set is_real_admin = user.is_admin %}
 <div class="d-flex justify-content-between align-items-center mb-4">
     <h4 class="mb-0"><i class="bi bi-layers me-2"></i>Membranes</h4>
-    {% if is_real_admin %}
-    <a href="/admin/membranes/new" class="btn btn-sm btn-primary">
-        <i class="bi bi-plus-lg"></i> New Membrane
-    </a>
-    {% endif %}
+    <div class="d-flex gap-2">
+        <a href="/membranes/new" class="btn btn-sm btn-primary">
+            <i class="bi bi-plus-lg"></i> New Membrane
+        </a>
+        {% if is_real_admin %}
+        <a href="/admin/membranes/new" class="btn btn-sm btn-outline-secondary">
+            <i class="bi bi-plus-lg"></i> New System Membrane
+        </a>
+        {% endif %}
+    </div>
 </div>
+{% if request.query_params.get('error') %}
+<div class="alert alert-danger">{{ request.query_params.get('error') | replace('_', ' ') | capitalize }}</div>
+{% endif %}
 
 <div class="card">
     <div class="card-body p-0">
@@ -29,9 +37,7 @@
                         <th>Density (g/cm³)</th>
                         <th>FRR data points</th>
                         <th>System</th>
-                        {% if is_real_admin %}
                         <th class="text-end">Actions</th>
-                        {% endif %}
                     </tr>
                 </thead>
                 <tbody>
@@ -48,18 +54,23 @@
                             <span class="badge bg-success">No</span>
                             {% endif %}
                         </td>
-                        {% if is_real_admin %}
+                        {% set can_edit = user.is_admin or (not mem.is_system and mem.owner_id == user.id) %}
                         <td class="text-end">
-                            <a href="/admin/membranes/{{ mem.id }}/edit"
-                               class="btn btn-sm btn-outline-primary">
-                                <i class="bi bi-pencil"></i>
-                            </a>
+                            {% if can_edit %}
+                            <a href="{{ '/admin/membranes/' ~ mem.id ~ '/edit' if mem.is_system else '/membranes/' ~ mem.id ~ '/edit' }}"
+                               class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil"></i></a>
+                            {% if not mem.is_system %}
+                            <form method="post" action="/membranes/{{ mem.id }}/delete" class="d-inline"
+                                  onsubmit="return confirm('Delete this membrane?');">
+                                <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                            </form>
+                            {% endif %}
+                            {% endif %}
                         </td>
-                        {% endif %}
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="{{ 6 if is_real_admin else 5 }}" class="text-center text-muted py-4">
+                        <td colspan="6" class="text-center text-muted py-4">
                             No membranes in the library yet.
                         </td>
                     </tr>

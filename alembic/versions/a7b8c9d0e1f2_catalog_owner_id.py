@@ -46,6 +46,9 @@ def _upgrade_table(table: str) -> None:
 
 
 def _downgrade_table(table: str) -> None:
+    # PRECONDITION: recreating the global UNIQUE on `name` will fail if two owners
+    # hold private items with the same name (an inherent consequence of removing
+    # per-owner uniqueness). Downgrades are dev-only and blocked in HML/PROD by safety.py.
     op.drop_constraint(f"ck_{table}_is_system_owner", table, type_="check")
     op.drop_index(f"uq_{table}_owner_name", table_name=table)
     op.drop_index(f"uq_{table}_system_name", table_name=table)

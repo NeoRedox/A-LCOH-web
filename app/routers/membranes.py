@@ -157,10 +157,13 @@ async def save_membrane(
 
     for key, value in data.items():
         setattr(mem, key, value)
-    mem.is_system = False
-    mem.owner_id = user.id
-    mem.min_tier_slug = None
     if not mem_id:
+        # New private item: stamp ownership/visibility. On edit these are
+        # preserved (assert_can_mutate already authorized the caller), so an
+        # admin editing a user's private item cannot reassign its owner.
+        mem.is_system = False
+        mem.owner_id = user.id
+        mem.min_tier_slug = None
         db.add(mem)
     await db.commit()
     return RedirectResponse(url="/membranes", status_code=303)

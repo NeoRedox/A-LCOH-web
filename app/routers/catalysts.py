@@ -153,10 +153,13 @@ async def save_catalyst(
 
     for key, value in data.items():
         setattr(cat, key, value)
-    cat.is_system = False
-    cat.owner_id = user.id
-    cat.min_tier_slug = None
     if not cat_id:
+        # New private item: stamp ownership/visibility. On edit these are
+        # preserved (assert_can_mutate already authorized the caller), so an
+        # admin editing a user's private item cannot reassign its owner.
+        cat.is_system = False
+        cat.owner_id = user.id
+        cat.min_tier_slug = None
         db.add(cat)
     await db.commit()
     return RedirectResponse(url="/catalysts", status_code=303)

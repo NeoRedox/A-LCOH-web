@@ -185,7 +185,7 @@ async def save_catalyst(
 ) -> RedirectResponse:
     """Create or update a catalyst from form data.
 
-    Cyclomatic complexity: 3
+    Cyclomatic complexity: 2
     Algorithmic complexity: O(1)
     """
     form = await request.form()
@@ -199,7 +199,10 @@ async def save_catalyst(
         cat = Catalyst()
         db.add(cat)
 
-    cat.is_system = "is_system" in form
+    # Admin-managed catalog items are always system records: is_system=True,
+    # owner_id=None. The old checkbox is vestigial and removed from the template.
+    cat.is_system = True
+    cat.owner_id = None
     cat.name = form["name"]
     cat.exchange_current_298k = float(form["exchange_current_298k"])
     cat.hfr_growth_constant = float(form["hfr_growth_constant"])
@@ -285,7 +288,7 @@ async def save_membrane(
 
     Parses FRR grid from repeating form fields (frr_temp_*, frr_cd_*, frr_val_*).
 
-    Cyclomatic complexity: 4
+    Cyclomatic complexity: 3
     Algorithmic complexity: O(F) where F is number of FRR entries
     """
     form = await request.form()
@@ -299,7 +302,10 @@ async def save_membrane(
         mem = Membrane()
         db.add(mem)
 
-    mem.is_system = "is_system" in form
+    # Admin-managed catalog items are always system records: is_system=True,
+    # owner_id=None. The old checkbox is vestigial and removed from the template.
+    mem.is_system = True
+    mem.owner_id = None
     mem.name = form["name"]
     mem.initial_thickness_cm = float(form["initial_thickness_cm"])
     mem.density_g_per_cm3 = float(form["density_g_per_cm3"])

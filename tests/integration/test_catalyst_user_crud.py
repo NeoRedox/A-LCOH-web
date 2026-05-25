@@ -20,6 +20,9 @@ from app.main import app
 from app.models.catalyst import Catalyst
 from app.models.user import User
 
+# Import require_paid (already imported) and require_admin for the admin-edit test
+from app.dependencies.admin import require_admin
+
 _CAT_FORM = {
     "name": "PrivCat", "exchange_current_298k": "1e-10", "hfr_growth_constant": "4e-7",
     "initial_loading": "1.5", "peak_dissolution": "6.4e-4", "contact_resistance": "0.03",
@@ -161,5 +164,45 @@ async def test_user_cannot_delete_other_users_catalyst(db_session) -> None:
         assert r.status_code == 303
         assert "error=forbidden" in r.headers["location"]
         assert (await db_session.get(Catalyst, cat_id)) is not None  # not deleted
+    finally:
+        app.dependency_overrides.clear()
+
+
+async def test_admin_edit_does_not_reassign_owner_of_private_catalyst(db_session) -> None:
+    """Admin editing a user's private catalyst must not reassign owner_id to the admin.
+
+    Cyclomatic complexity: 1
+    Algorithmic complexity: O(1)
+    """
+    owner = await _user(db_session)
+    admin = await _user(db_session, admin=True)
+    name = f"OwnedByUser-{uuid.uuid4().hex[:8]}"
+    cat = Catalyst(name=name, exchange_current_298k=1e-10, hfr_growth_constant=4e-7,
+                   initial_loading=1.5, peak_dissolution=6.4e-4, contact_resistance=0.03,
+                   exchange_current_inf_60c=4e-8, potential_step_dissolution=0.001,
+                   shutdown_degradation_factor=0.99, owner_id=owner.id, is_system=False)
+    db_session.add(cat)
+    await db_session.flush()
+    cat_id = cat.id
+
+    # Override both the auth dependency (require_paid, get_current_user) and
+    # require_admin so the admin can reach the /catalysts/save route, which uses
+    # require_paid (not require_admin). Acting as the admin user.
+    async def _get_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = _get_db
+    app.dependency_overrides[get_current_user] = lambda: admin
+    app.dependency_overrides[require_paid] = lambda: admin
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t",
+                               follow_redirects=False) as c:
+            r = await c.post("/catalysts/save",
+                             data={**_CAT_FORM, "catalyst_id": str(cat_id), "name": name})
+        assert r.status_code == 303
+        refreshed = await db_session.get(Catalyst, cat_id)
+        await db_session.refresh(refreshed)
+        assert refreshed.owner_id == owner.id, "owner_id must NOT be reassigned to the admin"
+        assert refreshed.is_system is False
     finally:
         app.dependency_overrides.clear()

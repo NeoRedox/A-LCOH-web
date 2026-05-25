@@ -451,7 +451,6 @@ async def view_step(
         from app.models.membrane import Membrane as MembraneModel
         from app.models.tier import Tier
         from app.services import catalog_service as cs
-        from sqlalchemy import select as sa_select
 
         is_simulating = getattr(request.state, "is_simulating", False)
         if user.is_admin and not is_simulating:
@@ -475,7 +474,6 @@ async def view_step(
     # Steps 5 and 6 need membrane list and tier/active-run info for the
     # optimization config modal (tier cap hint, checkbox enforcement, button lockout)
     if step_number in (5, 6):
-        from sqlalchemy import select as sa_select
         from app.models.membrane import Membrane as MembraneModel
         mem_rows = (await db.execute(
             sa_select(MembraneModel).order_by(MembraneModel.name)

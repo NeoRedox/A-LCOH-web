@@ -444,19 +444,33 @@ async def view_step(
     else:
         ctx["baseline_suggestions"] = None
 
-    # Step 2 needs DB-backed catalyst/membrane lists for dropdowns
+    # Step 2 needs DB-backed catalyst/membrane lists for dropdowns.
+    # Visibility: admin (non-simulating) sees all; others see system-by-tier + own private.
     if step_number == 2:
         from app.models.catalyst import Catalyst as CatalystModel
         from app.models.membrane import Membrane as MembraneModel
+        from app.models.tier import Tier
+        from app.services import catalog_service as cs
         from sqlalchemy import select as sa_select
-        cat_rows = (await db.execute(
-            sa_select(CatalystModel).order_by(CatalystModel.name)
-        )).scalars().all()
-        mem_rows = (await db.execute(
-            sa_select(MembraneModel).order_by(MembraneModel.name)
-        )).scalars().all()
-        ctx["catalysts"] = cat_rows
-        ctx["membranes"] = mem_rows
+
+        is_simulating = getattr(request.state, "is_simulating", False)
+        if user.is_admin and not is_simulating:
+            cat_stmt = sa_select(CatalystModel).order_by(CatalystModel.name)
+            mem_stmt = sa_select(MembraneModel).order_by(MembraneModel.name)
+        else:
+            active_tier = getattr(request.state, "active_tier", None)
+            user_rank = active_tier.rank if active_tier else 0
+            allowed_slugs = (await db.execute(
+                sa_select(Tier.slug).where(Tier.rank <= user_rank)
+            )).scalars().all()
+            cat_stmt = sa_select(CatalystModel).where(
+                cs.visible_clause(CatalystModel, owner_id=user.id, allowed_slugs=allowed_slugs)
+            ).order_by(CatalystModel.name)
+            mem_stmt = sa_select(MembraneModel).where(
+                cs.visible_clause(MembraneModel, owner_id=user.id, allowed_slugs=allowed_slugs)
+            ).order_by(MembraneModel.name)
+        ctx["catalysts"] = (await db.execute(cat_stmt)).scalars().all()
+        ctx["membranes"] = (await db.execute(mem_stmt)).scalars().all()
 
     # Steps 5 and 6 need membrane list and tier/active-run info for the
     # optimization config modal (tier cap hint, checkbox enforcement, button lockout)
@@ -670,12 +684,16 @@ async def run_step(
     step2_inputs = inputs_by_step.get(2, {})
     if step2_inputs.get("catalyst_name") and "_catalyst_db_data" not in step2_inputs:
         from app.models.catalyst import Catalyst as CatalystModel
-        from app.models.membrane import Membrane as MembraneModel
+        from sqlalchemy import or_ as sa_or
+        # Resolve only to a system item or the user's own private item.
+        # If an admin later created a system item colliding with the user's
+        # private name, prefer the private one (is_system ascending → False first).
         cat_row = (await db.execute(
             sa_select(CatalystModel).where(
-                CatalystModel.name == step2_inputs["catalyst_name"]
-            )
-        )).scalar_one_or_none()
+                CatalystModel.name == step2_inputs["catalyst_name"],
+                sa_or(CatalystModel.is_system.is_(True), CatalystModel.owner_id == user.id),
+            ).order_by(CatalystModel.is_system.asc())
+        )).scalars().first()
         if cat_row:
             step2_inputs["_catalyst_db_data"] = {
                 "name": cat_row.name,
@@ -692,11 +710,16 @@ async def run_step(
             }
     if step2_inputs.get("membrane_name") and "_membrane_db_data" not in step2_inputs:
         from app.models.membrane import Membrane as MembraneModel
+        from sqlalchemy import or_ as sa_or  # noqa: F811 — re-import for clarity if catalyst block skipped
+        # Resolve only to a system item or the user's own private item.
+        # If an admin later created a system item colliding with the user's
+        # private name, prefer the private one (is_system ascending → False first).
         mem_row = (await db.execute(
             sa_select(MembraneModel).where(
-                MembraneModel.name == step2_inputs["membrane_name"]
-            )
-        )).scalar_one_or_none()
+                MembraneModel.name == step2_inputs["membrane_name"],
+                sa_or(MembraneModel.is_system.is_(True), MembraneModel.owner_id == user.id),
+            ).order_by(MembraneModel.is_system.asc())
+        )).scalars().first()
         if mem_row:
             step2_inputs["_membrane_db_data"] = {
                 "name": mem_row.name,

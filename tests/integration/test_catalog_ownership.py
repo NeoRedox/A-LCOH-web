@@ -100,3 +100,22 @@ async def test_membrane_check_constraint_rejects_inconsistent_rows(db_session) -
     db_session.add(_membrane("BadMembrane", owner_id=a.id, is_system=True))
     with pytest.raises(IntegrityError):
         await db_session.flush()
+
+
+async def test_assert_name_available_blocks_system_name_for_user(db_session) -> None:
+    from app.services import catalog_service as cs
+    a = await _make_user(db_session)
+    db_session.add(_catalyst("SysName", owner_id=None, is_system=True))
+    await db_session.flush()
+    with pytest.raises(cs.CatalogValidationError):
+        await cs.assert_name_available(
+            db_session, Catalyst, name="SysName", owner_id=a.id, exclude_id=None,
+        )
+
+
+async def test_assert_name_available_allows_unique_private(db_session) -> None:
+    from app.services import catalog_service as cs
+    a = await _make_user(db_session)
+    await cs.assert_name_available(
+        db_session, Catalyst, name="FreshName", owner_id=a.id, exclude_id=None,
+    )  # no raise

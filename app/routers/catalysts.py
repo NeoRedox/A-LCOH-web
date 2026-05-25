@@ -122,13 +122,17 @@ async def save_catalyst(
     Forces is_system=False, owner_id=user, min_tier_slug=None. Rejects names that
     collide with a system item or another of the user's private items.
 
-    # Cyclomatic complexity: 6
+    # Cyclomatic complexity: 7
     # Algorithmic complexity: O(1)
     """
     form = await request.form()
     cat_id = form.get("catalyst_id")
     if cat_id:
-        cat = await db.get(Catalyst, uuid.UUID(cat_id))
+        try:
+            cat_uuid = uuid.UUID(str(cat_id))
+        except ValueError:
+            return RedirectResponse(url="/catalysts?error=invalid_id", status_code=303)
+        cat = await db.get(Catalyst, cat_uuid)
         if cat is None:
             return RedirectResponse(url="/catalysts?error=not_found", status_code=303)
         try:

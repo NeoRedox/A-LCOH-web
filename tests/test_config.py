@@ -78,3 +78,23 @@ def test_stripe_publishable_key_defaults_empty() -> None:
     os.environ.pop("LCOH_STRIPE_PUBLISHABLE_KEY", None)
     from app.config import get_settings
     assert get_settings().stripe_publishable_key == ""
+
+
+def test_migration_database_url_falls_back_to_database_url(monkeypatch) -> None:
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    from app.config import Settings
+    monkeypatch.delenv("LCOH_MIGRATION_DATABASE_URL", raising=False)
+    monkeypatch.setenv("LCOH_DATABASE_URL", "postgresql+asyncpg://x:y@h/db")
+    s = Settings()
+    assert s.migration_database_url == s.database_url
+
+
+def test_migration_database_url_prefers_env(monkeypatch) -> None:
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    from app.config import Settings
+    monkeypatch.setenv("LCOH_DATABASE_URL", "postgresql+asyncpg://app:app@h/db")
+    monkeypatch.setenv("LCOH_MIGRATION_DATABASE_URL", "postgresql+asyncpg://owner:owner@h/db")
+    s = Settings()
+    assert "owner" in s.migration_database_url

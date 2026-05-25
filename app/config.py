@@ -46,6 +46,18 @@ class Settings:
             "postgresql+asyncpg://lcoh_user:lcoh_pass@db_postgres:5432/lcoh_db",
         )
     )
+    migration_database_url: str = field(
+        # Prefers LCOH_MIGRATION_DATABASE_URL (owner role for DDL).
+        # Falls back to LCOH_DATABASE_URL so existing setups keep working
+        # without any additional configuration.
+        default_factory=lambda: os.environ.get(
+            "LCOH_MIGRATION_DATABASE_URL",
+            os.environ.get(
+                "LCOH_DATABASE_URL",
+                "postgresql+asyncpg://lcoh_user:lcoh_pass@db_postgres:5432/lcoh_db",
+            ),
+        )
+    )
     redis_url: str = field(
         default_factory=lambda: os.environ.get(
             "LCOH_REDIS_URL",

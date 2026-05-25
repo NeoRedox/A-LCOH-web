@@ -33,7 +33,7 @@ target_metadata = Base.metadata
 # Override sqlalchemy.url with the value from app settings (env var).
 # ---------------------------------------------------------------------------
 settings = get_settings()
-config.set_main_option("sqlalchemy.url", settings.database_url)
+config.set_main_option("sqlalchemy.url", settings.migration_database_url)
 
 
 def run_migrations_offline() -> None:

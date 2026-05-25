@@ -42,7 +42,11 @@ services:
       - ./secrets/lcoh.env
     environment:
       - ENVIRONMENT=dev
-      - LCOH_DATABASE_URL=postgresql+asyncpg://lcoh:lcoh@db-dev:5432/lcoh_dev
+      # RLS two-role model: web → non-owner lcoh_app (subject to RLS).
+      # Worker/beat keep owner role (lcoh) to bypass RLS for background jobs.
+      - LCOH_DATABASE_URL=postgresql+asyncpg://lcoh_app:lcoh_app@db-dev:5432/lcoh_dev
+      # Owner URL used only for `alembic upgrade` run from the web container.
+      - LCOH_MIGRATION_DATABASE_URL=postgresql+asyncpg://lcoh:lcoh@db-dev:5432/lcoh_dev
       - LCOH_REDIS_URL=redis://redis-dev:6379/0
       - LCOH_SECRET_KEY=dev-secret-key-change-in-prod
       - LCOH_ARTIFACTS_PATH=/data/artifacts

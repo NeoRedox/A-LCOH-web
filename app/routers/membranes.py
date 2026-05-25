@@ -119,7 +119,7 @@ async def save_membrane(
 ) -> RedirectResponse:
     """Create or update the user's own private membrane.
 
-    Forces is_system=False, owner_id=user, min_tier_slug=None.
+    Forces is_system=False, owner_id=user, min_tier_slug=None. Rejects names that collide with a system item or another of the user's private items.
 
     # Cyclomatic complexity: 7
     # Algorithmic complexity: O(R) where R is number of FRR rows

@@ -90,7 +90,7 @@ async def test_paid_user_create_membrane_sets_owner(db_session) -> None:
 
 async def test_user_cannot_delete_system_membrane(db_session) -> None:
     user = await _user(db_session)
-    mem = Membrane(name="SysMem", initial_thickness_cm=0.0125, density_g_per_cm3=1.97,
+    mem = Membrane(name=f"SysMem-{uuid.uuid4().hex[:8]}", initial_thickness_cm=0.0125, density_g_per_cm3=1.97,
                    frr_data=[{"temperature_k": 333, "current_density": 1, "frr": 3.5e-7}],
                    owner_id=None, is_system=True)
     db_session.add(mem)
@@ -122,5 +122,53 @@ async def test_owner_can_delete_own_membrane(db_session) -> None:
             r = await c.post(f"/membranes/{mem_id}/delete")
         assert r.status_code == 303
         assert (await db_session.get(Membrane, mem_id)) is None
+    finally:
+        app.dependency_overrides.clear()
+
+
+async def test_user_cannot_edit_other_users_membrane(db_session) -> None:
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    owner = await _user(db_session)
+    other = await _user(db_session)
+    mem = Membrane(name=f"TheirsMem-{uuid.uuid4().hex[:8]}", initial_thickness_cm=0.0125,
+                   density_g_per_cm3=1.97,
+                   frr_data=[{"temperature_k": 333, "current_density": 1, "frr": 3.5e-7}],
+                   owner_id=owner.id, is_system=False)
+    db_session.add(mem)
+    await db_session.flush()
+    mem_id = mem.id
+    transport = _client(db_session, other)
+    try:
+        async with AsyncClient(transport=transport, base_url="http://t",
+                               follow_redirects=False) as c:
+            data = {**_MEM_FORM, "membrane_id": str(mem_id)}
+            r = await c.post("/membranes/save", data=data)
+        assert r.status_code == 303
+        assert "error=forbidden" in r.headers["location"]
+    finally:
+        app.dependency_overrides.clear()
+
+
+async def test_user_cannot_delete_other_users_membrane(db_session) -> None:
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    owner = await _user(db_session)
+    other = await _user(db_session)
+    mem = Membrane(name=f"NotYoursMem-{uuid.uuid4().hex[:8]}", initial_thickness_cm=0.0125,
+                   density_g_per_cm3=1.97,
+                   frr_data=[{"temperature_k": 333, "current_density": 1, "frr": 3.5e-7}],
+                   owner_id=owner.id, is_system=False)
+    db_session.add(mem)
+    await db_session.flush()
+    mem_id = mem.id
+    transport = _client(db_session, other)
+    try:
+        async with AsyncClient(transport=transport, base_url="http://t",
+                               follow_redirects=False) as c:
+            r = await c.post(f"/membranes/{mem_id}/delete")
+        assert r.status_code == 303
+        assert "error=forbidden" in r.headers["location"]
+        assert (await db_session.get(Membrane, mem_id)) is not None  # not deleted
     finally:
         app.dependency_overrides.clear()

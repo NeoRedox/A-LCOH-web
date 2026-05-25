@@ -64,9 +64,12 @@
                         {% set can_edit = user.is_admin or (not cat.is_system and cat.owner_id == user.id) %}
                         <td class="text-end">
                             {% if can_edit %}
-                            <a href="{{ '/admin/catalysts/' ~ cat.id ~ '/edit' if cat.is_system else '/catalysts/' ~ cat.id ~ '/edit' }}"
+                            {% if cat.is_system %}
+                            <a href="/admin/catalysts/{{ cat.id }}/edit"
                                class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil"></i></a>
-                            {% if not cat.is_system %}
+                            {% else %}
+                            <a href="/catalysts/{{ cat.id }}/edit"
+                               class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil"></i></a>
                             <form method="post" action="/catalysts/{{ cat.id }}/delete" class="d-inline"
                                   onsubmit="return confirm('Delete this catalyst?');">
                                 <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>

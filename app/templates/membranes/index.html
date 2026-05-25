@@ -60,9 +60,12 @@
                         {% set can_edit = user.is_admin or (not mem.is_system and mem.owner_id == user.id) %}
                         <td class="text-end">
                             {% if can_edit %}
-                            <a href="{{ '/admin/membranes/' ~ mem.id ~ '/edit' if mem.is_system else '/membranes/' ~ mem.id ~ '/edit' }}"
+                            {% if mem.is_system %}
+                            <a href="/admin/membranes/{{ mem.id }}/edit"
                                class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil"></i></a>
-                            {% if not mem.is_system %}
+                            {% else %}
+                            <a href="/membranes/{{ mem.id }}/edit"
+                               class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil"></i></a>
                             <form method="post" action="/membranes/{{ mem.id }}/delete" class="d-inline"
                                   onsubmit="return confirm('Delete this membrane?');">
                                 <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>

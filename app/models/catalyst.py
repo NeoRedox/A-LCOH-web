@@ -7,9 +7,11 @@ Algorithmic complexity: O(1)
 """
 from __future__ import annotations
 
+import uuid
 from typing import Optional
 
-from sqlalchemy import Boolean, Float, Text, ForeignKey
+from sqlalchemy import Boolean, CheckConstraint, Float, ForeignKey, Index, Text, text
+from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
@@ -18,7 +20,7 @@ from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
 class Catalyst(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "catalysts"
 
-    name: Mapped[str] = mapped_column(Text, unique=True, nullable=False)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
     exchange_current_298k: Mapped[float] = mapped_column(
         Float, nullable=False, comment="Exchange current at 298 K (A/cm2)"
     )
@@ -58,4 +60,25 @@ class Catalyst(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     min_tier_slug: Mapped[Optional[str]] = mapped_column(
         Text, nullable=True, default=None,
         comment="Minimum tier slug required to see/use this catalyst. NULL = visible to all."
+    )
+    owner_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=True, default=None,
+        comment="NULL = system item (admin-created). Set = private to this user.",
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "(is_system AND owner_id IS NULL) OR (NOT is_system AND owner_id IS NOT NULL)",
+            name="ck_catalysts_is_system_owner",
+        ),
+        Index(
+            "uq_catalysts_system_name", "name",
+            unique=True, postgresql_where=text("is_system"),
+        ),
+        Index(
+            "uq_catalysts_owner_name", "owner_id", "name",
+            unique=True, postgresql_where=text("NOT is_system"),
+        ),
     )

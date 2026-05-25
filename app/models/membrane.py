@@ -9,10 +9,11 @@ Algorithmic complexity: O(1)
 """
 from __future__ import annotations
 
+import uuid
 from typing import Any, Optional
 
-from sqlalchemy import Boolean, Float, Text
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import Boolean, CheckConstraint, Float, ForeignKey, Index, Text, text
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
@@ -21,7 +22,7 @@ from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
 class Membrane(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "membranes"
 
-    name: Mapped[str] = mapped_column(Text, unique=True, nullable=False)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
     initial_thickness_cm: Mapped[float] = mapped_column(
         Float, nullable=False, comment="Initial thickness (cm)"
     )
@@ -47,4 +48,25 @@ class Membrane(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     min_tier_slug: Mapped[Optional[str]] = mapped_column(
         Text, nullable=True, default=None,
         comment="Minimum tier slug required to see/use this membrane. NULL = visible to all."
+    )
+    owner_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=True, default=None,
+        comment="NULL = system item (admin-created). Set = private to this user.",
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "(is_system AND owner_id IS NULL) OR (NOT is_system AND owner_id IS NOT NULL)",
+            name="ck_membranes_is_system_owner",
+        ),
+        Index(
+            "uq_membranes_system_name", "name",
+            unique=True, postgresql_where=text("is_system"),
+        ),
+        Index(
+            "uq_membranes_owner_name", "owner_id", "name",
+            unique=True, postgresql_where=text("NOT is_system"),
+        ),
     )

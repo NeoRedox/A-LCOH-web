@@ -26,7 +26,7 @@
                         <label for="name" class="form-label fw-bold">Catalyst Name</label>
                         <input type="text" class="form-control" id="name" name="name"
                                value="{{ catalyst.name if catalyst else '' }}" required>
-                        <div class="invalid-feedback">Provide a name.</div>
+                        <div class="invalid-feedback">Provide a unique catalyst name.</div>
                     </div>
 
                     <div class="row">
@@ -35,12 +35,14 @@
                             <input type="number" class="form-control" id="exchange_current_298k"
                                    name="exchange_current_298k" step="any" required
                                    value="{{ catalyst.exchange_current_298k if catalyst else '' }}">
+                            <div class="invalid-feedback">Required.</div>
                         </div>
                         <div class="col-md-6 mb-3">
                             <label for="hfr_growth_constant" class="form-label">HFR growth constant (ohm·cm⁴/Ah)</label>
                             <input type="number" class="form-control" id="hfr_growth_constant"
                                    name="hfr_growth_constant" step="any" required
                                    value="{{ catalyst.hfr_growth_constant if catalyst else '' }}">
+                            <div class="invalid-feedback">Required.</div>
                         </div>
                     </div>
 
@@ -50,12 +52,14 @@
                             <input type="number" class="form-control" id="initial_loading"
                                    name="initial_loading" step="any" min="0" required
                                    value="{{ catalyst.initial_loading if catalyst else '' }}">
+                            <div class="invalid-feedback">Required.</div>
                         </div>
                         <div class="col-md-6 mb-3">
                             <label for="contact_resistance" class="form-label">Contact resistance (ohm·cm²)</label>
                             <input type="number" class="form-control" id="contact_resistance"
                                    name="contact_resistance" step="any" min="0" required
                                    value="{{ catalyst.contact_resistance if catalyst else '' }}">
+                            <div class="invalid-feedback">Required.</div>
                         </div>
                     </div>
 
@@ -65,12 +69,14 @@
                             <input type="number" class="form-control" id="peak_dissolution"
                                    name="peak_dissolution" step="any" min="0" required
                                    value="{{ catalyst.peak_dissolution if catalyst else '' }}">
+                            <div class="invalid-feedback">Required.</div>
                         </div>
                         <div class="col-md-6 mb-3">
                             <label for="exchange_current_inf_60c" class="form-label">I₀ @ inf loading 60°C (A/cm²)</label>
                             <input type="number" class="form-control" id="exchange_current_inf_60c"
                                    name="exchange_current_inf_60c" step="any" required
                                    value="{{ catalyst.exchange_current_inf_60c if catalyst else '' }}">
+                            <div class="invalid-feedback">Required.</div>
                         </div>
                     </div>
 
@@ -80,12 +86,14 @@
                             <input type="number" class="form-control" id="potential_step_dissolution"
                                    name="potential_step_dissolution" step="any" min="0" required
                                    value="{{ catalyst.potential_step_dissolution if catalyst else '' }}">
+                            <div class="invalid-feedback">Required.</div>
                         </div>
                         <div class="col-md-6 mb-3">
                             <label for="shutdown_degradation_factor" class="form-label">Shutdown degradation factor (ohm·cm²/shutdown)</label>
                             <input type="number" class="form-control" id="shutdown_degradation_factor"
                                    name="shutdown_degradation_factor" step="any" required
                                    value="{{ catalyst.shutdown_degradation_factor if catalyst else '' }}">
+                            <div class="invalid-feedback">Required.</div>
                         </div>
                     </div>
 

@@ -23,7 +23,10 @@
     </div>
 </div>
 {% if request.query_params.get('error') %}
-<div class="alert alert-danger">{{ request.query_params.get('error') | replace('_', ' ') | capitalize }}</div>
+<div class="alert alert-danger d-flex align-items-center gap-2 mb-4" role="alert">
+    <i class="bi bi-x-circle-fill flex-shrink-0"></i>
+    <span>{{ request.query_params.get('error') | replace('_', ' ') | capitalize }}</span>
+</div>
 {% endif %}
 
 <div class="card">

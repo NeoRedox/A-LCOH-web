@@ -1,7 +1,7 @@
 """Catalog domain service — pure parsing/validation + visibility/ownership rules
 for catalysts and membranes shared by admin and user-facing routes.
 
-Pure functions (no I/O): parse_*_form, visible_clause, assert_can_mutate.
+Pure functions (no I/O): parse_*_form, visible_clause, visible_select, assert_can_mutate.
 DB-touching helper: assert_name_available.
 """
 from __future__ import annotations
@@ -132,6 +132,33 @@ def visible_clause(
         ),
         model.owner_id == owner_id,
     )
+
+
+def visible_select(
+    model: Any,
+    *,
+    user: Any,
+    request: Any,
+    allowed_slugs: Sequence[str] | None = None,
+) -> Any:
+    """Build an ownership-scoped SELECT over `model` for list/dropdown use.
+
+    Admin (non-simulating) → unfiltered (ordered by name). Otherwise →
+    visible_clause(model, owner_id=user.id, allowed_slugs=allowed_slugs). Tier
+    gating stays caller-provided. Centralizes the admin-bypass + visible_clause
+    pattern previously duplicated across the catalysts/membranes list routes and
+    the wizard step-2 block.
+
+    # Cyclomatic complexity: 3
+    # Algorithmic complexity: O(1)
+    """
+    is_simulating = getattr(request.state, "is_simulating", False)
+    if getattr(user, "is_admin", False) and not is_simulating:
+        return select(model).order_by(model.name)
+    slugs = allowed_slugs or []
+    return select(model).where(
+        visible_clause(model, owner_id=user.id, allowed_slugs=slugs)
+    ).order_by(model.name)
 
 
 def assert_can_mutate(record: Any, user: Any) -> None:

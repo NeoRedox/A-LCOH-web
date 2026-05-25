@@ -78,3 +78,27 @@ def test_assert_can_mutate_allows_admin_on_system_item() -> None:
     record = type("R", (), {"is_system": True, "owner_id": None})()
     user = type("U", (), {"id": uuid.uuid4(), "is_admin": True})()
     cs.assert_can_mutate(record, user)  # no raise
+
+
+def test_visible_select_admin_bypass_returns_unfiltered() -> None:
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    import uuid as _uuid
+    from types import SimpleNamespace
+    from app.models.catalyst import Catalyst
+    user = SimpleNamespace(id=_uuid.uuid4(), is_admin=True)
+    request = SimpleNamespace(state=SimpleNamespace(is_simulating=False, active_tier=None))
+    stmt = cs.visible_select(Catalyst, user=user, request=request)
+    assert "WHERE" not in str(stmt)  # admin (non-simulating) → unfiltered
+
+
+def test_visible_select_non_admin_filters() -> None:
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    import uuid as _uuid
+    from types import SimpleNamespace
+    from app.models.catalyst import Catalyst
+    user = SimpleNamespace(id=_uuid.uuid4(), is_admin=False)
+    request = SimpleNamespace(state=SimpleNamespace(is_simulating=False, active_tier=None))
+    stmt = cs.visible_select(Catalyst, user=user, request=request, allowed_slugs=[])
+    assert "WHERE" in str(stmt)  # non-admin → visibility predicate applied

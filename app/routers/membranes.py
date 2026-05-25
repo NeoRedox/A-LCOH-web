@@ -40,24 +40,15 @@ async def membranes_page(
     Other users see only membranes with NULL min_tier_slug or whose
     min_tier rank <= the user's active tier rank, plus their own private items.
 
-    # Cyclomatic complexity: 3
+    # Cyclomatic complexity: 2
     # Algorithmic complexity: O(N) where N is number of membranes
     """
-    is_simulating = getattr(request.state, "is_simulating", False)
-
-    if user.is_admin and not is_simulating:
-        stmt = select(Membrane).order_by(Membrane.name)
-    else:
-        user_tier = request.state.active_tier
-        user_rank: int = user_tier.rank if user_tier else 0
-        allowed_slugs = (await db.execute(
-            select(Tier.slug).where(Tier.rank <= user_rank)
-        )).scalars().all()
-        stmt = (
-            select(Membrane)
-            .where(cs.visible_clause(Membrane, owner_id=user.id, allowed_slugs=allowed_slugs))
-            .order_by(Membrane.name)
-        )
+    user_tier = request.state.active_tier
+    user_rank: int = user_tier.rank if user_tier else 0
+    allowed_slugs = (await db.execute(
+        select(Tier.slug).where(Tier.rank <= user_rank)
+    )).scalars().all()
+    stmt = cs.visible_select(Membrane, user=user, request=request, allowed_slugs=allowed_slugs)
 
     membranes = (await db.execute(stmt)).scalars().all()
     tiers = (

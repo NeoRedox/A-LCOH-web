@@ -452,34 +452,19 @@ async def view_step(
         from app.models.tier import Tier
         from app.services import catalog_service as cs
 
-        is_simulating = getattr(request.state, "is_simulating", False)
-        if user.is_admin and not is_simulating:
-            cat_stmt = sa_select(CatalystModel).order_by(CatalystModel.name)
-            mem_stmt = sa_select(MembraneModel).order_by(MembraneModel.name)
-        else:
-            active_tier = getattr(request.state, "active_tier", None)
-            user_rank = active_tier.rank if active_tier else 0
-            allowed_slugs = (await db.execute(
-                sa_select(Tier.slug).where(Tier.rank <= user_rank)
-            )).scalars().all()
-            cat_stmt = sa_select(CatalystModel).where(
-                cs.visible_clause(CatalystModel, owner_id=user.id, allowed_slugs=allowed_slugs)
-            ).order_by(CatalystModel.name)
-            mem_stmt = sa_select(MembraneModel).where(
-                cs.visible_clause(MembraneModel, owner_id=user.id, allowed_slugs=allowed_slugs)
-            ).order_by(MembraneModel.name)
+        active_tier = getattr(request.state, "active_tier", None)
+        user_rank = active_tier.rank if active_tier else 0
+        allowed_slugs = (await db.execute(
+            sa_select(Tier.slug).where(Tier.rank <= user_rank)
+        )).scalars().all()
+        cat_stmt = cs.visible_select(CatalystModel, user=user, request=request, allowed_slugs=allowed_slugs)
+        mem_stmt = cs.visible_select(MembraneModel, user=user, request=request, allowed_slugs=allowed_slugs)
         ctx["catalysts"] = (await db.execute(cat_stmt)).scalars().all()
         ctx["membranes"] = (await db.execute(mem_stmt)).scalars().all()
 
-    # Steps 5 and 6 need membrane list and tier/active-run info for the
+    # Steps 5 and 6 need tier/active-run info for the
     # optimization config modal (tier cap hint, checkbox enforcement, button lockout)
     if step_number in (5, 6):
-        from app.models.membrane import Membrane as MembraneModel
-        mem_rows = (await db.execute(
-            sa_select(MembraneModel).order_by(MembraneModel.name)
-        )).scalars().all()
-        ctx["membranes"] = mem_rows
-
         # Tier cap: expose max_scenarios and tier_slug for the modal hint + JS cap.
         # Cyclomatic complexity: 2  Algorithmic complexity: O(1)
         active_tier = await get_user_active_tier(db, user.id)

@@ -194,6 +194,7 @@ services:
       - ENVIRONMENT=dev
       - PYTHONPATH=/app
       - LCOH_DATABASE_URL=postgresql+asyncpg://lcoh_test:lcoh_test@db-test:5432/lcoh_test
+      - LCOH_APP_DATABASE_URL=postgresql+asyncpg://lcoh_app:lcoh_app@db-test:5432/lcoh_test
       - LCOH_REDIS_URL=redis://redis-test:6379/0
       - LCOH_SECRET_KEY=test-secret
       - LCOH_ARTIFACTS_PATH=/tmp/test-artifacts

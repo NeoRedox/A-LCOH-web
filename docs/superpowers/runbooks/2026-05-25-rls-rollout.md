@@ -29,7 +29,24 @@
 
 ---
 
-## Environment: dev
+## ⚠️ Prerequisite for HML / PROD: PROMOTE THE CODE FIRST
+
+dev live-mounts `./app`/`./alembic`, so it already runs the RLS-aware code. **HML and PROD run promoted, tagged images** (e.g. `localhost:5000/a_lcoh:<sha>`), and as of 2026-05-25 they run `a_lcoh:bc087b8…` — which predates BOTH the private-catalysts and RLS features (its `get_db()` does not set the RLS GUCs and its models lack `owner_id`).
+
+**Consequence:** you CANNOT roll RLS out to HML/PROD by only provisioning the role + migrating the DB + switching the compose role. If the running image lacks the RLS-aware `get_db`, the GUC is never set and the catalog silently shows only system rows. HML/PROD rollout is therefore a **two-part, ordered** operation:
+
+1. **Promote the `feat/rest-api` code** (private-catalysts + RLS) through the normal pipeline (`jpfpipectl` + gates) to a new image, and deploy it to the target env. Confirm the deployed image has the code: `docker exec <env>-lcoh-web-1 sh -lc 'grep -c owner_id app/models/catalyst.py; grep -n "def get_db" app/db.py'` → expect `owner_id` count > 0 and `get_db(request: Request)`.
+2. **Then** do the DB rollout below (provision role, migrate, switch web role, recreate).
+
+Doing step 2 before step 1 will degrade the catalog. Always verify the image first.
+
+Per-env specifics: HML owner role is `lcoh_hml` (db `lcoh_hml`); PROD is `lcoh_prod` (db `lcoh_prod`). The non-owner role is `lcoh_app` in each (separate Postgres clusters, no clash). The `lcoh_app` password for HML/PROD is a REAL secret in that env's `secrets/` (never `lcoh_app`, never committed). Adapt the compose under `tenants/neoredox/{hml,prod}/a_lcoh/` (not `docker-compose.dev.yml`). Their DBs are also behind on migrations — `alembic upgrade head` (as owner) will apply both the private-catalysts and RLS migrations; back up first and confirm the backfill (`is_system=true` on existing rows) is acceptable for that env's real data.
+
+---
+
+## Environment: dev — ✅ DONE (2026-05-25)
+
+Completed: provisioned `lcoh_app` on db-dev; migrated db-dev `f1g2h3i4j5k6 → f3e4d5c6b7a8` (it was behind on BOTH features); recreated `lcoh-web` as `lcoh_app`; restarted worker/beat. Verified web `/health`+`/`→200, RLS fail-closed (private_leaked=0), owner bypass intact. dev needed no promotion (it live-mounts the code). Steps for reference:
 
 ### 1. Password
 

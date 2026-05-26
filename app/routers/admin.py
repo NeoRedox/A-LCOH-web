@@ -188,6 +188,8 @@ async def save_catalyst(
     Cyclomatic complexity: 2
     Algorithmic complexity: O(1)
     """
+    from app.services import catalog_service as cs
+
     form = await request.form()
     cat_id = form.get("catalyst_id")
 
@@ -199,19 +201,19 @@ async def save_catalyst(
         cat = Catalyst()
         db.add(cat)
 
+    # Reuse the shared form parser so admin-created system catalysts get the same
+    # validation as user catalysts — including the required cost fields (a priceless
+    # system catalyst would fail closed at run time) and GRC handling.
+    try:
+        data = cs.parse_catalyst_form(form)
+    except cs.CatalogValidationError as exc:
+        return RedirectResponse(url=f"/catalysts?error={exc.code}", status_code=303)
+    for key, value in data.items():
+        setattr(cat, key, value)
     # Admin-managed catalog items are always system records: is_system=True,
     # owner_id=None. The old checkbox is vestigial and removed from the template.
     cat.is_system = True
     cat.owner_id = None
-    cat.name = form["name"]
-    cat.exchange_current_298k = float(form["exchange_current_298k"])
-    cat.hfr_growth_constant = float(form["hfr_growth_constant"])
-    cat.initial_loading = float(form["initial_loading"])
-    cat.peak_dissolution = float(form["peak_dissolution"])
-    cat.contact_resistance = float(form["contact_resistance"])
-    cat.exchange_current_inf_60c = float(form["exchange_current_inf_60c"])
-    cat.potential_step_dissolution = float(form["potential_step_dissolution"])
-    cat.shutdown_degradation_factor = float(form["shutdown_degradation_factor"])
     raw_slug = form.get("min_tier_slug", "")
     cat.min_tier_slug = raw_slug if raw_slug else None
     await db.commit()

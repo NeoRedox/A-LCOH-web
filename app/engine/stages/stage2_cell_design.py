@@ -66,6 +66,8 @@ def _load_catalyst_from_db(db_data: dict[str, Any]) -> dict[str, Any]:
         "HFR_growth_const": db_data["hfr_growth_constant"],
         "grc_thickness_cm3_per_mg": db_data.get("grc_thickness_cm3_per_mg"),
         "grc_kinetic_constant": db_data.get("grc_kinetic_constant"),
+        "cost_usd_per_g": db_data.get("cost_usd_per_g"),
+        "recycling_fraction": db_data.get("recycling_fraction"),
     }
 
 
@@ -178,6 +180,8 @@ def run(engine_base_path: str, inputs: dict[str, Any]) -> dict[str, Any]:
         operating_temperature_K=operating_temperature_k,
         grc_thickness_cm3_per_mg=cat_props.get("grc_thickness_cm3_per_mg"),
         grc_kinetic_constant=cat_props.get("grc_kinetic_constant"),
+        cost_usd_per_g=cat_props.get("cost_usd_per_g"),
+        recycling_fraction=cat_props.get("recycling_fraction"),
     )
 
     # --- Electrolysis Cell ---

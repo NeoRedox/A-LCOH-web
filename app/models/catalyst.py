@@ -53,6 +53,15 @@ class Catalyst(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         Float, nullable=True, default=None,
         comment="H2 recombination kinetic constant. NULL = no GRC capability."
     )
+    cost_usd_per_g: Mapped[Optional[float]] = mapped_column(
+        Float, nullable=True, default=None,
+        comment="All-in catalyst cost (USD/g), refcode 'Cost by gram of catalyst'. "
+                "NULL = no price defined; fails closed at run time."
+    )
+    recycling_fraction: Mapped[Optional[float]] = mapped_column(
+        Float, nullable=True, default=None,
+        comment="Recovery fraction at stack replacement (0-1), refcode 'Recycling (-)'."
+    )
     is_system: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default="false",
         comment="True = shipped with the platform, read-only. False = user-created, editable."

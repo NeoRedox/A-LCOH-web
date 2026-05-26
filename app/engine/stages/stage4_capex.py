@@ -2,7 +2,7 @@
 
 Reference: base_refcode_doNotModify/modules/stage_4_capex.py
 
-Cyclomatic complexity: run = 3, apply_overrides = 4
+Cyclomatic complexity: run = 4, apply_overrides = 4
 Algorithmic complexity: O(R) where R is number of rows in cost CSVs; apply_overrides = O(1)
 """
 from __future__ import annotations
@@ -23,7 +23,7 @@ def run(
 ) -> dict[str, Any]:
     """Execute stage 4: calculate CAPEX breakdown.
 
-    Cyclomatic complexity: 3
+    Cyclomatic complexity: 4
     Algorithmic complexity: O(R) where R is number of rows in cost library CSVs
 
     Parameters
@@ -41,28 +41,37 @@ def run(
     """
     data_path = get_engine_data_path()
 
-    catalyst_name = plant_obj.stacks_per_train_obj.electrolysis_cell_obj.catalyst_obj.name
+    catalyst_obj = plant_obj.stacks_per_train_obj.electrolysis_cell_obj.catalyst_obj
+    catalyst_name = catalyst_obj.name
     n_trains = plant_obj.n_trains
     n_stacks_per_train = plant_obj.stacks_per_train_obj.n_stacks_per_train
     n_cells_per_stack = plant_obj.stacks_per_train_obj.n_cells_per_stack
     area_of_electrode = plant_obj.stacks_per_train_obj.area_of_electrode
     total_electrode_area = plant_obj.total_electrode_area
-    initial_loading = plant_obj.stacks_per_train_obj.electrolysis_cell_obj.catalyst_obj.initial_loading
+    initial_loading = catalyst_obj.initial_loading
 
     # --- 1) Catalyst costs ---
-    catalyst_cost_path = os.path.join(
-        data_path, "Model Database Input", "CAPEX library",
-        "Catalyst cost library", f"{catalyst_name} Cost Library.csv"
-    )
-    catcost_df = pd.read_csv(catalyst_cost_path).round(3)
-
-    cost_by_gram = float(
-        catcost_df.loc[catcost_df["Cost name"] == "Total", "Cost by gram of catalyst ($USD/g)"].iloc[0]
-    )
     catalyst_markup = 1.3
+    if catalyst_obj.cost_usd_per_g is not None and catalyst_obj.recycling_fraction is not None:
+        # DB-first: price (USD/g) and recycling fraction travel with the catalyst
+        # object, so user-created catalysts (no CSV cost library) are priced too.
+        # Mirrors refcode "Cost by gram of catalyst ($USD/g)" / "Recycling (-)".
+        cost_by_gram = float(catalyst_obj.cost_usd_per_g)
+        recycling_fraction = float(catalyst_obj.recycling_fraction)
+    else:
+        # Legacy fallback: per-name CSV cost library (system catalysts run without
+        # DB-provided pricing). Kept for parity with pre-DB behavior.
+        catalyst_cost_path = os.path.join(
+            data_path, "Model Database Input", "CAPEX library",
+            "Catalyst cost library", f"{catalyst_name} Cost Library.csv"
+        )
+        catcost_df = pd.read_csv(catalyst_cost_path).round(3)
+        cost_by_gram = float(
+            catcost_df.loc[catcost_df["Cost name"] == "Total", "Cost by gram of catalyst ($USD/g)"].iloc[0]
+        )
+        recycling_fraction = float(catcost_df["Recycling (-)"].iloc[0])
 
     cost_by_cm2 = round(cost_by_gram / 1000 * initial_loading, 4)
-    recycling_fraction = float(catcost_df["Recycling (-)"].iloc[0])
     catalyst_price_cm2 = round(cost_by_cm2 * catalyst_markup, 3)
     recycling_cost_difference_cm2 = round(catalyst_price_cm2 * recycling_fraction, 3)
 

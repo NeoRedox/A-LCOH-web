@@ -664,53 +664,23 @@ async def run_step(
 
     # Inject DB-loaded catalyst/membrane data into step 2 inputs so the
     # engine reads from DB instead of CSV files.
+    # Resolve catalyst/membrane DB data via the shared resolver (same logic used
+    # by the optimization task). Fails closed: a catalyst with no price defined
+    # surfaces a user-facing error instead of crashing later in stage 4.
+    from app.services import catalog_service as cs
+    from app.core.errors import UserFacingError
     step2_inputs = inputs_by_step.get(2, {})
-    from sqlalchemy import or_ as sa_or
-    if step2_inputs.get("catalyst_name") and "_catalyst_db_data" not in step2_inputs:
-        from app.models.catalyst import Catalyst as CatalystModel
-        # Resolve only to a system item or the user's own private item.
-        # If an admin later created a system item colliding with the user's
-        # private name, prefer the private one (is_system ascending → False first).
-        cat_row = (await db.execute(
-            sa_select(CatalystModel).where(
-                CatalystModel.name == step2_inputs["catalyst_name"],
-                sa_or(CatalystModel.is_system.is_(True), CatalystModel.owner_id == user.id),
-            ).order_by(CatalystModel.is_system.asc())
-        )).scalars().first()
-        if cat_row:
-            step2_inputs["_catalyst_db_data"] = {
-                "name": cat_row.name,
-                "exchange_current_298k": cat_row.exchange_current_298k,
-                "hfr_growth_constant": cat_row.hfr_growth_constant,
-                "initial_loading": cat_row.initial_loading,
-                "peak_dissolution": cat_row.peak_dissolution,
-                "contact_resistance": cat_row.contact_resistance,
-                "exchange_current_inf_60c": cat_row.exchange_current_inf_60c,
-                "potential_step_dissolution": cat_row.potential_step_dissolution,
-                "shutdown_degradation_factor": cat_row.shutdown_degradation_factor,
-                "grc_thickness_cm3_per_mg": cat_row.grc_thickness_cm3_per_mg,
-                "grc_kinetic_constant": cat_row.grc_kinetic_constant,
-            }
-    if step2_inputs.get("membrane_name") and "_membrane_db_data" not in step2_inputs:
-        from app.models.membrane import Membrane as MembraneModel
-        # Resolve only to a system item or the user's own private item.
-        # If an admin later created a system item colliding with the user's
-        # private name, prefer the private one (is_system ascending → False first).
-        mem_row = (await db.execute(
-            sa_select(MembraneModel).where(
-                MembraneModel.name == step2_inputs["membrane_name"],
-                sa_or(MembraneModel.is_system.is_(True), MembraneModel.owner_id == user.id),
-            ).order_by(MembraneModel.is_system.asc())
-        )).scalars().first()
-        if mem_row:
-            step2_inputs["_membrane_db_data"] = {
-                "name": mem_row.name,
-                "initial_thickness_cm": mem_row.initial_thickness_cm,
-                "density_g_per_cm3": mem_row.density_g_per_cm3,
-                "frr_data": mem_row.frr_data,
-                "f_mass_fraction": mem_row.f_mass_fraction,
-                "water_content_lambda": mem_row.water_content_lambda,
-            }
+    try:
+        if step2_inputs.get("catalyst_name") and "_catalyst_db_data" not in step2_inputs:
+            step2_inputs["_catalyst_db_data"] = await cs.resolve_catalyst_engine_data(
+                db, step2_inputs["catalyst_name"], user.id,
+            )
+        if step2_inputs.get("membrane_name") and "_membrane_db_data" not in step2_inputs:
+            step2_inputs["_membrane_db_data"] = await cs.resolve_membrane_engine_data(
+                db, step2_inputs["membrane_name"], user.id,
+            )
+    except UserFacingError as exc:
+        return _htmx_error(exc.message)
     inputs_by_step[2] = step2_inputs
 
     # Mark step as running and set current_stage = 1 before launching the task

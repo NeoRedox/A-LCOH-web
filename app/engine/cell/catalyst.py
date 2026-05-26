@@ -35,8 +35,16 @@ class Catalyst:
         operating_temperature_K: float,
         grc_thickness_cm3_per_mg: float | None = None,
         grc_kinetic_constant: float | None = None,
+        cost_usd_per_g: float | None = None,
+        recycling_fraction: float | None = None,
     ) -> None:
         """Construct a Catalyst.
+
+        ``cost_usd_per_g`` (all-in price per gram) and ``recycling_fraction``
+        (recovery at replacement) travel with the object so stage 4 can price
+        the catalyst from the DB instead of a per-name CSV cost library. They
+        default to None for the legacy CSV-cost path (system catalysts without
+        DB-provided pricing).
 
         Cyclomatic complexity: 1
         Algorithmic complexity: O(1)
@@ -55,6 +63,8 @@ class Catalyst:
         self.initial_loading: float = self.loading_mg_per_cm2
         self.grc_thickness_cm3_per_mg: float | None = grc_thickness_cm3_per_mg
         self.grc_kinetic_constant: float | None = grc_kinetic_constant
+        self.cost_usd_per_g: float | None = cost_usd_per_g
+        self.recycling_fraction: float | None = recycling_fraction
 
     def exchange_current_method(self, operating_temperature_K: float) -> float:
         """Exchange current at given operating temperature.
@@ -147,4 +157,6 @@ class Catalyst:
             "HFR_growth_const": self.HFR_growth_const,
             "grc_thickness_cm3_per_mg": self.grc_thickness_cm3_per_mg,
             "grc_kinetic_constant": self.grc_kinetic_constant,
+            "cost_usd_per_g": self.cost_usd_per_g,
+            "recycling_fraction": self.recycling_fraction,
         }

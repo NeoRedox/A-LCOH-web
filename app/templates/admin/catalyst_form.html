@@ -99,6 +99,23 @@
 
                     <div class="row">
                         <div class="col-md-6 mb-3">
+                            <label for="cost_usd_per_g" class="form-label">Catalyst cost (USD/g)</label>
+                            <input type="number" class="form-control" id="cost_usd_per_g"
+                                   name="cost_usd_per_g" step="any" min="0" required
+                                   value="{{ catalyst.cost_usd_per_g if catalyst else '' }}">
+                            <div class="invalid-feedback">Required.</div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="recycling_fraction" class="form-label">Recycling fraction (0–1)</label>
+                            <input type="number" class="form-control" id="recycling_fraction"
+                                   name="recycling_fraction" step="any" min="0" max="1" required
+                                   value="{{ catalyst.recycling_fraction if catalyst else '' }}">
+                            <div class="invalid-feedback">Enter a value between 0 and 1.</div>
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
                             <label for="min_tier_slug" class="form-label fw-bold">
                                 Min tier
                                 <span class="text-muted fw-normal small">— who can see/use this</span>

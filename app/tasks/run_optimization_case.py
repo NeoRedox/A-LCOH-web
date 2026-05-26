@@ -83,6 +83,25 @@ def run_optimization_case(self, case_id: str) -> None:
             "cathode_pressure_bar": float(case.cathode_pressure_bar),
         }
 
+        # Resolve catalyst/membrane DB data via the shared resolver (same logic as
+        # the wizard). Without this, a user-created catalyst/membrane would fall to
+        # the stage-2 CSV path and crash. Owner = the scenario's user; resolver
+        # fails closed (raises) if a catalyst has no price -> surfaces as failed case.
+        from app.models.scenario import Scenario
+        from app.services import catalog_service as cs
+        owner_id = db.execute(
+            select(Scenario.user_id).where(Scenario.id == run.scenario_id)
+        ).scalar_one()
+        s2 = inputs_by_step[2]
+        if s2.get("catalyst_name") and "_catalyst_db_data" not in s2:
+            s2["_catalyst_db_data"] = cs.resolve_catalyst_engine_data_sync(
+                db, s2["catalyst_name"], owner_id,
+            )
+        if s2.get("membrane_name") and "_membrane_db_data" not in s2:
+            s2["_membrane_db_data"] = cs.resolve_membrane_engine_data_sync(
+                db, s2["membrane_name"], owner_id,
+            )
+
         # Step 3: override geometry
         step3_base = parent_steps[3].input_snapshot or {} if parent_steps.get(3) else {}
         inputs_by_step[3] = {

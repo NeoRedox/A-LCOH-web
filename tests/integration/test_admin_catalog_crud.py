@@ -76,6 +76,7 @@ async def test_admin_create_catalyst_produces_system_record(db_session) -> None:
         "exchange_current_inf_60c": "4e-8",
         "potential_step_dissolution": "0.001",
         "shutdown_degradation_factor": "0.99",
+        "cost_usd_per_g": "204", "recycling_fraction": "0.85",
         # deliberately omitting 'is_system' — should default to system record
     }
     transport = _admin_client(db_session, admin)
@@ -91,6 +92,9 @@ async def test_admin_create_catalyst_produces_system_record(db_session) -> None:
         )).scalar_one()
         assert row.is_system is True, "Admin-created catalyst must be a system record"
         assert row.owner_id is None, "Admin-created catalyst must have owner_id=None"
+        # Cost must persist so the admin-created system catalyst is priceable.
+        assert row.cost_usd_per_g == 204.0
+        assert row.recycling_fraction == 0.85
     finally:
         app.dependency_overrides.clear()
 

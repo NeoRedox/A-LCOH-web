@@ -17,6 +17,9 @@ CATALYST_FLOAT_FIELDS: tuple[str, ...] = (
     "exchange_current_298k", "hfr_growth_constant", "initial_loading",
     "peak_dissolution", "contact_resistance", "exchange_current_inf_60c",
     "potential_step_dissolution", "shutdown_degradation_factor",
+    # Cost fields — required so a catalyst's price always enters the CAPEX/LCOH
+    # calculation (see docs/superpowers/specs/2026-05-26-catalyst-pricing-design.md).
+    "cost_usd_per_g", "recycling_fraction",
 )
 CATALYST_OPTIONAL_FLOAT_FIELDS: tuple[str, ...] = (
     "grc_thickness_cm3_per_mg", "grc_kinetic_constant",
@@ -59,9 +62,9 @@ def parse_catalyst_form(form: Mapping[str, Any]) -> dict[str, Any]:
     """Validate + coerce catalyst form fields into a model-ready dict.
 
     Trims name; rejects empty name and non-numeric floats. Optional GRC fields
-    become None when blank.
+    become None when blank. ``recycling_fraction`` must lie within [0, 1].
 
-    # Cyclomatic complexity: 5
+    # Cyclomatic complexity: 6
     # Algorithmic complexity: O(F) where F is number of fields
     """
     name = str(form.get("name", "")).strip()
@@ -73,6 +76,8 @@ def parse_catalyst_form(form: Mapping[str, Any]) -> dict[str, Any]:
     for field in CATALYST_OPTIONAL_FLOAT_FIELDS:
         raw = str(form.get(field, "")).strip()
         data[field] = float(raw) if raw else None
+    if not 0.0 <= data["recycling_fraction"] <= 1.0:
+        raise CatalogValidationError("bad_recycling")
     return data
 
 
@@ -198,3 +203,144 @@ async def assert_name_available(
         stmt = stmt.where(model.id != exclude_id)
     if (await db.execute(stmt)).first() is not None:
         raise CatalogValidationError("name_taken")
+
+
+# --- DB->engine resolution (shared by wizard async + optimization sync) -------
+#
+# The query statement and the dict-building/validation are pure helpers so the
+# async and sync resolvers differ only in how they execute the statement. This
+# keeps the DB->engine mapping in exactly one place (was inlined in wizard.py).
+
+
+def _catalyst_visible_stmt(name: str, owner_id: uuid.UUID):
+    """Select a catalyst visible to ``owner_id`` (system or own private; private
+    wins on a name clash via is_system ascending).
+
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1) (builds a statement)
+    """
+    from app.models.catalyst import Catalyst
+    return select(Catalyst).where(
+        Catalyst.name == name,
+        or_(Catalyst.is_system.is_(True), Catalyst.owner_id == owner_id),
+    ).order_by(Catalyst.is_system.asc())
+
+
+def _membrane_visible_stmt(name: str, owner_id: uuid.UUID):
+    """Select a membrane visible to ``owner_id`` (same rule as catalysts).
+
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1) (builds a statement)
+    """
+    from app.models.membrane import Membrane
+    return select(Membrane).where(
+        Membrane.name == name,
+        or_(Membrane.is_system.is_(True), Membrane.owner_id == owner_id),
+    ).order_by(Membrane.is_system.asc())
+
+
+def _build_catalyst_engine_data(name: str, row: Any) -> dict[str, Any]:
+    """Build ``_catalyst_db_data`` from a Catalyst row, failing closed.
+
+    Raises UserFacingError when the catalyst is missing/not visible, or has no
+    price defined — never lets a priceless catalyst silently reach the cost
+    calculation.
+
+    # Cyclomatic complexity: 3
+    # Algorithmic complexity: O(1)
+    """
+    from app.core.errors import UserFacingError
+    if row is None:
+        raise UserFacingError(
+            f"Catalyst '{name}' was not found or is not available to you."
+        )
+    if row.cost_usd_per_g is None or row.recycling_fraction is None:
+        raise UserFacingError(
+            f"Catalyst '{name}' has no price defined. Edit it to set a cost "
+            f"(USD/g) and recycling fraction before running."
+        )
+    return {
+        "name": row.name,
+        "exchange_current_298k": row.exchange_current_298k,
+        "hfr_growth_constant": row.hfr_growth_constant,
+        "initial_loading": row.initial_loading,
+        "peak_dissolution": row.peak_dissolution,
+        "contact_resistance": row.contact_resistance,
+        "exchange_current_inf_60c": row.exchange_current_inf_60c,
+        "potential_step_dissolution": row.potential_step_dissolution,
+        "shutdown_degradation_factor": row.shutdown_degradation_factor,
+        "grc_thickness_cm3_per_mg": row.grc_thickness_cm3_per_mg,
+        "grc_kinetic_constant": row.grc_kinetic_constant,
+        "cost_usd_per_g": row.cost_usd_per_g,
+        "recycling_fraction": row.recycling_fraction,
+    }
+
+
+def _build_membrane_engine_data(name: str, row: Any) -> dict[str, Any]:
+    """Build ``_membrane_db_data`` from a Membrane row, failing closed when
+    missing/not visible. Membranes carry no cost (refcode does not price them).
+
+    # Cyclomatic complexity: 2
+    # Algorithmic complexity: O(1)
+    """
+    from app.core.errors import UserFacingError
+    if row is None:
+        raise UserFacingError(
+            f"Membrane '{name}' was not found or is not available to you."
+        )
+    return {
+        "name": row.name,
+        "initial_thickness_cm": row.initial_thickness_cm,
+        "density_g_per_cm3": row.density_g_per_cm3,
+        "frr_data": row.frr_data,
+        "f_mass_fraction": row.f_mass_fraction,
+        "water_content_lambda": row.water_content_lambda,
+    }
+
+
+async def resolve_catalyst_engine_data(
+    db: AsyncSession, name: str, owner_id: uuid.UUID,
+) -> dict[str, Any]:
+    """Async: resolve a catalyst by name into the engine ``_catalyst_db_data`` dict.
+
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(log N) (partial-index lookup, LIMIT 1)
+    """
+    row = (await db.execute(_catalyst_visible_stmt(name, owner_id))).scalars().first()
+    return _build_catalyst_engine_data(name, row)
+
+
+def resolve_catalyst_engine_data_sync(
+    db: Any, name: str, owner_id: uuid.UUID,
+) -> dict[str, Any]:
+    """Sync (Celery): resolve a catalyst into ``_catalyst_db_data``.
+
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(log N)
+    """
+    row = db.execute(_catalyst_visible_stmt(name, owner_id)).scalars().first()
+    return _build_catalyst_engine_data(name, row)
+
+
+async def resolve_membrane_engine_data(
+    db: AsyncSession, name: str, owner_id: uuid.UUID,
+) -> dict[str, Any]:
+    """Async: resolve a membrane by name into the engine ``_membrane_db_data`` dict.
+
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(log N)
+    """
+    row = (await db.execute(_membrane_visible_stmt(name, owner_id))).scalars().first()
+    return _build_membrane_engine_data(name, row)
+
+
+def resolve_membrane_engine_data_sync(
+    db: Any, name: str, owner_id: uuid.UUID,
+) -> dict[str, Any]:
+    """Sync (Celery): resolve a membrane into ``_membrane_db_data``.
+
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(log N)
+    """
+    row = db.execute(_membrane_visible_stmt(name, owner_id)).scalars().first()
+    return _build_membrane_engine_data(name, row)

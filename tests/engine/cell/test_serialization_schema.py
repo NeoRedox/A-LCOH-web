@@ -33,6 +33,8 @@ CATALYST_KEYS = {
     "HFR_growth_const",
     "grc_thickness_cm3_per_mg",
     "grc_kinetic_constant",
+    "cost_usd_per_g",
+    "recycling_fraction",
 }
 CELL_KEYS = {
     "operating_Temperature_K",

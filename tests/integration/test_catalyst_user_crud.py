@@ -28,6 +28,7 @@ _CAT_FORM = {
     "initial_loading": "1.5", "peak_dissolution": "6.4e-4", "contact_resistance": "0.03",
     "exchange_current_inf_60c": "4e-8", "potential_step_dissolution": "0.001",
     "shutdown_degradation_factor": "0.99",
+    "cost_usd_per_g": "204", "recycling_fraction": "0.85",
 }
 
 

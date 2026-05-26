@@ -69,7 +69,7 @@ async def _run_engine_background(
     Uses an independent DB session (not the request session) so it can
     commit after the request handler has already returned.
 
-    Cyclomatic complexity: 14
+    Cyclomatic complexity: 17
     Algorithmic complexity: O(N) where N is step_number (number of stages)
     """
     from app.engine.input_builder import cast_step_inputs
@@ -89,6 +89,29 @@ async def _run_engine_background(
             casted: dict[int, dict[str, Any]] = {
                 s: cast_step_inputs(s, raw) for s, raw in inputs_by_step.items()
             }
+
+            # Resolve catalyst/membrane DB data for stage 2 here — the single
+            # chokepoint every engine run passes through (the /run route AND the
+            # step-3 commit autorun). Doing it here (instead of in each launcher)
+            # means no caller can forget it, which is exactly the gap that crashed
+            # stage 2's CSV fallback for user catalysts (ref 5b564f03). Fails closed:
+            # a catalyst with no price raises UserFacingError, shown verbatim below.
+            s2 = casted.get(2)
+            if step_number >= 2 and s2 and s2.get("catalyst_name"):
+                from app.models.scenario import Scenario
+                from app.services import catalog_service as cs
+                owner_id = (await db.execute(
+                    sa_select(Scenario.user_id).where(Scenario.id == scenario_id)
+                )).scalar_one()
+                if "_catalyst_db_data" not in s2:
+                    s2["_catalyst_db_data"] = await cs.resolve_catalyst_engine_data(
+                        db, s2["catalyst_name"], owner_id,
+                    )
+                if s2.get("membrane_name") and "_membrane_db_data" not in s2:
+                    s2["_membrane_db_data"] = await cs.resolve_membrane_engine_data(
+                        db, s2["membrane_name"], owner_id,
+                    )
+                casted[2] = s2
 
             async def _set_stage(stage: int) -> None:
                 """Update current_stage on the DB step row and commit.
@@ -662,26 +685,10 @@ async def run_step(
         if step1_inputs.get("used_power_profile") == "Customized":
             csv_bytes = await _load_step1_csv(db, scenario_id)
 
-    # Inject DB-loaded catalyst/membrane data into step 2 inputs so the
-    # engine reads from DB instead of CSV files.
-    # Resolve catalyst/membrane DB data via the shared resolver (same logic used
-    # by the optimization task). Fails closed: a catalyst with no price defined
-    # surfaces a user-facing error instead of crashing later in stage 4.
-    from app.services import catalog_service as cs
-    from app.core.errors import UserFacingError
-    step2_inputs = inputs_by_step.get(2, {})
-    try:
-        if step2_inputs.get("catalyst_name") and "_catalyst_db_data" not in step2_inputs:
-            step2_inputs["_catalyst_db_data"] = await cs.resolve_catalyst_engine_data(
-                db, step2_inputs["catalyst_name"], user.id,
-            )
-        if step2_inputs.get("membrane_name") and "_membrane_db_data" not in step2_inputs:
-            step2_inputs["_membrane_db_data"] = await cs.resolve_membrane_engine_data(
-                db, step2_inputs["membrane_name"], user.id,
-            )
-    except UserFacingError as exc:
-        return _htmx_error(exc.message)
-    inputs_by_step[2] = step2_inputs
+    # NOTE: catalyst/membrane DB resolution happens inside _run_engine_background
+    # (the single chokepoint for every engine run), not here — so the /run route
+    # and the step-3 commit autorun share one implementation and neither can skip
+    # it. A catalyst with no price surfaces as the step's error_message via polling.
 
     # Mark step as running and set current_stage = 1 before launching the task
     now = datetime.now(timezone.utc)

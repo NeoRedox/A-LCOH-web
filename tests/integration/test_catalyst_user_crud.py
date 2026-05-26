@@ -84,6 +84,33 @@ async def test_paid_user_create_sets_owner_and_private(db_session) -> None:
         app.dependency_overrides.clear()
 
 
+async def test_catalysts_page_shows_price_column(db_session) -> None:
+    """The /catalysts table renders a Price column with each catalyst's USD/g cost.
+
+    # Cyclomatic complexity: 1
+    # Algorithmic complexity: O(1)
+    """
+    user = await _user(db_session)
+    cat = Catalyst(
+        name=f"PricedCat-{uuid.uuid4().hex[:8]}", exchange_current_298k=1e-10,
+        hfr_growth_constant=4e-7, initial_loading=1.5, peak_dissolution=6.4e-4,
+        contact_resistance=0.03, exchange_current_inf_60c=4e-8,
+        potential_step_dissolution=0.001, shutdown_degradation_factor=0.99,
+        cost_usd_per_g=321.0, recycling_fraction=0.7, is_system=False, owner_id=user.id,
+    )
+    db_session.add(cat)
+    await db_session.flush()
+    transport = _client(db_session, user)
+    try:
+        async with AsyncClient(transport=transport, base_url="http://t") as c:
+            r = await c.get("/catalysts")
+        assert r.status_code == 200
+        assert "Price" in r.text  # column header
+        assert "321" in r.text    # the catalyst's USD/g price rendered
+    finally:
+        app.dependency_overrides.clear()
+
+
 async def test_user_cannot_edit_other_users_private(db_session) -> None:
     owner = await _user(db_session)
     other = await _user(db_session)

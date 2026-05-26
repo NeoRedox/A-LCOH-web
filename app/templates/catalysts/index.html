@@ -41,6 +41,7 @@
                         <th>Loading (mg/cm²)</th>
                         <th>Contact R (Ω·cm²)</th>
                         <th>Peak diss. (µg/h/cm²)</th>
+                        <th>Price (USD/g)</th>
                         <th>System</th>
                         <th class="text-end">Actions</th>
                     </tr>
@@ -54,6 +55,7 @@
                         <td>{{ cat.initial_loading }}</td>
                         <td>{{ cat.contact_resistance }}</td>
                         <td>{{ cat.peak_dissolution }}</td>
+                        <td>{{ cat.cost_usd_per_g if cat.cost_usd_per_g is not none else '—' }}</td>
                         <td>
                             {% if cat.is_system %}
                             <span class="badge bg-secondary">Yes</span>
@@ -80,7 +82,7 @@
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="8" class="text-center text-muted py-4">
+                        <td colspan="9" class="text-center text-muted py-4">
                             No catalysts in the library yet.
                         </td>
                     </tr>
